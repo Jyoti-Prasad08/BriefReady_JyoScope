@@ -1,0 +1,151 @@
+import { NextResponse } from "next/server";
+import { buildBrief } from "@/lib/core/briefBuilder";
+import { assertSafetyInvariants } from "@/lib/core/invariants";
+import { monotonicMerge, verifyTrackBProposals } from "@/lib/core/merge";
+import { segmentText } from "@/lib/core/segmenter";
+import { analyzeDeterministic } from "@/lib/core/trackA";
+import { extractWithGemini } from "@/lib/llm/gemini";
+import { ProjectTypeSchema, type ProjectType } from "@/lib/schemas";
+import {
+  checkIpRateLimit,
+  detectPromptInjection,
+  extractClientIp,
+  validateInputLength,
+} from "@/lib/security/guard";
+
+export async function POST(request: Request): Promise<NextResponse> {
+  const ip = extractClientIp(request);
+  const rate = checkIpRateLimit(ip);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please wait before trying again." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      }
+    );
+  }
+
+  let body: {
+    maskedText?: unknown;
+    projectType?: unknown;
+    simulateOutage?: unknown;
+  };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+  }
+
+  const lengthCheck = validateInputLength(body?.maskedText);
+  if (!lengthCheck.ok) {
+    return NextResponse.json(
+      { error: lengthCheck.error },
+      { status: lengthCheck.status }
+    );
+  }
+  const maskedText = lengthCheck.text;
+
+  let projectTypeOverride: ProjectType | undefined;
+  if (body?.projectType !== undefined && body?.projectType !== null) {
+    const parsedType = ProjectTypeSchema.safeParse(body.projectType);
+    if (!parsedType.success) {
+      return NextResponse.json(
+        { error: "Invalid projectType." },
+        { status: 400 }
+      );
+    }
+    projectTypeOverride = parsedType.data;
+  }
+
+  const simulateOutage = body?.simulateOutage === true;
+  const injection = detectPromptInjection(maskedText);
+
+  const trackA = analyzeDeterministic(maskedText, {
+    projectType: projectTypeOverride,
+    maskedSource: maskedText,
+  });
+
+  if (simulateOutage) {
+    assertSafetyInvariants(trackA.ledger);
+    const { draft, checklist, topBlockers } = buildBrief(trackA.ledger);
+    return NextResponse.json(
+      {
+        mode: "deterministic_fallback",
+        fallbackReason: "simulated_outage",
+        ledger: trackA.ledger,
+        draft,
+        checklist,
+        topBlockers,
+        promptInjectionDetected: injection.flagged,
+      },
+      { status: 200 }
+    );
+  }
+
+  try {
+    const geminiRes = await extractWithGemini(maskedText, {
+      projectTypeHint: projectTypeOverride,
+    });
+
+    if (!geminiRes.ok) {
+      assertSafetyInvariants(trackA.ledger);
+      const { draft, checklist, topBlockers } = buildBrief(trackA.ledger);
+      return NextResponse.json(
+        {
+          mode: "deterministic_fallback",
+          fallbackReason: geminiRes.reason,
+          ledger: trackA.ledger,
+          draft,
+          checklist,
+          topBlockers,
+          promptInjectionDetected: injection.flagged,
+        },
+        { status: 200 }
+      );
+    }
+
+    const clauses = segmentText(maskedText);
+    const verifiedTrackB = verifyTrackBProposals(
+      maskedText,
+      maskedText,
+      [],
+      geminiRes.data.requirements,
+      clauses,
+      0
+    );
+
+    const mergedLedger = monotonicMerge(trackA.ledger, verifiedTrackB, {
+      projectType: projectTypeOverride ?? geminiRes.data.project_type,
+    });
+    const { draft, checklist, topBlockers } = buildBrief(mergedLedger);
+    assertSafetyInvariants(mergedLedger, draft);
+
+    return NextResponse.json(
+      {
+        mode: "hybrid_verified",
+        ledger: mergedLedger,
+        draft,
+        checklist,
+        topBlockers,
+        promptInjectionDetected: injection.flagged,
+      },
+      { status: 200 }
+    );
+  } catch {
+    assertSafetyInvariants(trackA.ledger);
+    const { draft, checklist, topBlockers } = buildBrief(trackA.ledger);
+    return NextResponse.json(
+      {
+        mode: "deterministic_fallback",
+        fallbackReason: "unexpected_error",
+        ledger: trackA.ledger,
+        draft,
+        checklist,
+        topBlockers,
+        promptInjectionDetected: injection.flagged,
+      },
+      { status: 200 }
+    );
+  }
+}

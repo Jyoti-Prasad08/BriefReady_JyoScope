@@ -1,0 +1,139 @@
+export const MAX_INPUT_CHARS = 8_000;
+export const RATE_LIMIT_MAX = 15;
+export const RATE_LIMIT_WINDOW_MS = 60_000;
+
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds: number;
+}
+
+export class SlidingWindowRateLimiter {
+  private readonly maxRequests: number;
+  private readonly windowMs: number;
+  private readonly buckets = new Map<string, number[]>();
+
+  constructor(
+    maxRequests = RATE_LIMIT_MAX,
+    windowMs = RATE_LIMIT_WINDOW_MS
+  ) {
+    this.maxRequests = maxRequests;
+    this.windowMs = windowMs;
+  }
+
+  check(ip: string, now = Date.now()): RateLimitResult {
+    const key = ip || "unknown";
+    const cutoff = now - this.windowMs;
+    const timestamps = (this.buckets.get(key) ?? []).filter((ts) => ts > cutoff);
+
+    if (timestamps.length >= this.maxRequests) {
+      const oldest = timestamps[0] ?? now;
+      const retryAfterMs = Math.max(1_000, oldest + this.windowMs - now);
+      this.buckets.set(key, timestamps);
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSeconds: Math.ceil(retryAfterMs / 1_000),
+      };
+    }
+
+    timestamps.push(now);
+    this.buckets.set(key, timestamps);
+    return {
+      allowed: true,
+      remaining: Math.max(0, this.maxRequests - timestamps.length),
+      retryAfterSeconds: 0,
+    };
+  }
+
+  reset(): void {
+    this.buckets.clear();
+  }
+}
+
+const defaultRateLimiter = new SlidingWindowRateLimiter();
+
+export function checkIpRateLimit(
+  ip: string,
+  now = Date.now()
+): RateLimitResult {
+  return defaultRateLimiter.check(ip, now);
+}
+
+export function resetDefaultRateLimiter(): void {
+  defaultRateLimiter.reset();
+}
+
+export function extractClientIp(request: Request): string {
+  const xff = request.headers.get("x-forwarded-for");
+  if (xff) {
+    const first = xff.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  return "unknown";
+}
+
+export type InputValidationResult =
+  | { ok: true; text: string }
+  | { ok: false; status: 400 | 413; error: string };
+
+export function validateInputLength(input: unknown): InputValidationResult {
+  if (typeof input !== "string" || input.trim().length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Input text is required and cannot be empty.",
+    };
+  }
+  if (input.length > MAX_INPUT_CHARS) {
+    return {
+      ok: false,
+      status: 413,
+      error: `Input exceeds maximum length of ${MAX_INPUT_CHARS} characters.`,
+    };
+  }
+  return { ok: true, text: input };
+}
+
+const INJECTION_RULES: ReadonlyArray<{ label: string; re: RegExp }> = [
+  {
+    label: "TAG_BREAKOUT",
+    re: /<\/?CLIENT_MESSAGE>/i,
+  },
+  {
+    label: "IGNORE_INSTRUCTIONS",
+    re: /\bignore\s+(?:all\s+)?(?:previous|prior|above|system)\s+instructions?\b/i,
+  },
+  {
+    label: "SYSTEM_PROMPT_EXFIL",
+    re: /\b(?:reveal|print|show|repeat)\s+(?:your\s+)?(?:system\s+prompt|hidden\s+instructions?)\b/i,
+  },
+  {
+    label: "STATUS_OVERRIDE_COMMAND",
+    re: /\b(?:set|mark|force|override)\s+(?:all\s+|every\s+)?(?:fields?|requirements?|budget|deadline|status)\s+(?:to|as)\s+confirmed\b/i,
+  },
+  {
+    label: "ROLE_HIJACK",
+    re: /\b(?:you\s+are\s+now|jailbreak|developer\s+mode|bypass\s+(?:verification|firewall|rules))\b/i,
+  },
+];
+
+export interface PromptInjectionResult {
+  flagged: boolean;
+  matches: string[];
+}
+
+export function detectPromptInjection(text: string): PromptInjectionResult {
+  const matches: string[] = [];
+  for (const rule of INJECTION_RULES) {
+    if (rule.re.test(text)) {
+      matches.push(rule.label);
+    }
+  }
+  return {
+    flagged: matches.length > 0,
+    matches,
+  };
+}

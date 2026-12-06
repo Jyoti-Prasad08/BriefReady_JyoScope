@@ -1,0 +1,376 @@
+import type {
+  DecisionKey,
+  DraftField,
+  DraftQuestion,
+  ProjectType,
+  RequirementStatus,
+  ScopeLedger,
+  UserDraft,
+  VerifiedRequirement,
+} from "../schemas";
+import {
+  DECISION_ORDER,
+  DECISION_RUBRIC,
+  formatCanonicalQuestion,
+  getOrderedDecisions,
+  selectTopBlockers,
+} from "./rubric";
+import { composeSignOff, type SignOffOptions } from "./signoff";
+
+export const TBC_TEXT = "To be confirmed";
+
+export interface ChecklistItem {
+  id: string;
+  decision: DecisionKey;
+  label: string;
+  summary: string;
+  status: RequirementStatus;
+  sourceRequirementId: string;
+}
+
+export interface DeliverablesChecklist {
+  deliverables: ChecklistItem[];
+  responsibilities: ChecklistItem[];
+  notIncluded: ChecklistItem[];
+  toBeConfirmed: ChecklistItem[];
+}
+
+export interface DraftBriefResult {
+  draft: UserDraft;
+  checklist: DeliverablesChecklist;
+  topBlockers: DecisionKey[];
+}
+
+function buildFieldForDecision(
+  decision: DecisionKey,
+  activeReqs: VerifiedRequirement[]
+): DraftField {
+  const label = DECISION_RUBRIC[decision].label;
+  const forKey = activeReqs.filter((r) => r.decision === decision);
+
+  const conflictItems = forKey.filter(
+    (r) => r.final_status === "Conflict Locked"
+  );
+  if (conflictItems.length > 0) {
+    return {
+      decision,
+      label,
+      value: TBC_TEXT,
+      status: "Conflict Locked",
+      edited: false,
+      source_requirement_ids: [],
+    };
+  }
+
+  const confirmedItems = forKey.filter((r) => r.final_status === "Confirmed");
+  if (confirmedItems.length > 0) {
+    return {
+      decision,
+      label,
+      value: confirmedItems.map((i) => i.summary).join("; "),
+      status: "Confirmed",
+      edited: false,
+      source_requirement_ids: confirmedItems.map((i) => i.id),
+    };
+  }
+
+  if (decision === "exclusions") {
+    const excludedItems = forKey.filter((r) => r.final_status === "Excluded");
+    if (excludedItems.length > 0) {
+      return {
+        decision,
+        label,
+        value: excludedItems.map((i) => i.summary).join("; "),
+        status: "Excluded",
+        edited: false,
+        source_requirement_ids: excludedItems.map((i) => i.id),
+      };
+    }
+  }
+
+  if (forKey.some((r) => r.final_status === "Needs Review")) {
+    return {
+      decision,
+      label,
+      value: TBC_TEXT,
+      status: "Needs Review",
+      edited: false,
+      source_requirement_ids: [],
+    };
+  }
+
+  if (forKey.some((r) => r.final_status === "Unclear")) {
+    return {
+      decision,
+      label,
+      value: TBC_TEXT,
+      status: "Unclear",
+      edited: false,
+      source_requirement_ids: [],
+    };
+  }
+
+  return {
+    decision,
+    label,
+    value: TBC_TEXT,
+    status: "Missing",
+    edited: false,
+    source_requirement_ids: [],
+  };
+}
+
+function buildDeliverablesChecklist(
+  activeReqs: VerifiedRequirement[],
+  fields: Partial<Record<DecisionKey, DraftField>>,
+  topBlockers: DecisionKey[]
+): DeliverablesChecklist {
+  const deliverables: ChecklistItem[] = [];
+  const responsibilities: ChecklistItem[] = [];
+  const notIncluded: ChecklistItem[] = [];
+  const toBeConfirmed: ChecklistItem[] = [];
+
+  for (const req of activeReqs) {
+    const label = DECISION_RUBRIC[req.decision].label;
+    const item: ChecklistItem = {
+      id: req.id,
+      decision: req.decision,
+      label,
+      summary: req.summary,
+      status: req.final_status,
+      sourceRequirementId: req.id,
+    };
+
+    if (req.final_status === "Excluded") {
+      notIncluded.push(item);
+    } else if (req.final_status === "Confirmed") {
+      if (
+        req.facet === "responsibility" ||
+        req.decision === "responsibilities" ||
+        req.decision === "content" ||
+        req.decision === "hosting_deploy"
+      ) {
+        responsibilities.push(item);
+      } else {
+        deliverables.push(item);
+      }
+    } else if (
+      req.final_status === "Unclear" ||
+      req.final_status === "Needs Review" ||
+      req.final_status === "Conflict Locked"
+    ) {
+      toBeConfirmed.push(item);
+    }
+  }
+
+  const coveredDecisionsInTbc = new Set(toBeConfirmed.map((i) => i.decision));
+  for (const blocker of topBlockers) {
+    if (!coveredDecisionsInTbc.has(blocker)) {
+      const field = fields[blocker];
+      toBeConfirmed.push({
+        id: `tbc_${blocker}`,
+        decision: blocker,
+        label: DECISION_RUBRIC[blocker].label,
+        summary: TBC_TEXT,
+        status: field?.status ?? "Missing",
+        sourceRequirementId: "",
+      });
+    }
+  }
+
+  return {
+    deliverables,
+    responsibilities,
+    notIncluded,
+    toBeConfirmed,
+  };
+}
+
+function buildPriorityQuestions(
+  projectType: ProjectType,
+  activeReqs: VerifiedRequirement[],
+  fields: Partial<Record<DecisionKey, DraftField>>,
+  existingQuestions?: DraftQuestion[]
+): DraftQuestion[] {
+  const existingByDecision = new Map<DecisionKey, DraftQuestion>(
+    (existingQuestions ?? []).map((q) => [q.decision, q])
+  );
+
+  const ordered = getOrderedDecisions(projectType);
+  const questions: DraftQuestion[] = [];
+  const seenDecisions = new Set<DecisionKey>();
+
+  // First pass: decisions with Unclear / Needs Review / Conflict Locked items, ordered by rubric priority
+  // Second pass: Missing decisions, ordered by rubric priority
+  const sortedOpen = [...ordered].sort((a, b) => {
+    const sa = fields[a.key]?.status ?? "Missing";
+    const sb = fields[b.key]?.status ?? "Missing";
+    const hasUnclearA = sa === "Unclear" || sa === "Needs Review" || sa === "Conflict Locked";
+    const hasUnclearB = sb === "Unclear" || sb === "Needs Review" || sb === "Conflict Locked";
+    if (hasUnclearA !== hasUnclearB) {
+      return hasUnclearA ? -1 : 1;
+    }
+    return 0;
+  });
+
+  for (const entry of sortedOpen) {
+    if (questions.length >= 5) break;
+    if (seenDecisions.has(entry.key)) continue;
+
+    const field = fields[entry.key];
+    const status = field?.status ?? "Missing";
+    const hasUnclearItem = activeReqs.some(
+      (r) =>
+        r.decision === entry.key &&
+        (r.final_status === "Unclear" ||
+          r.final_status === "Needs Review" ||
+          r.final_status === "Conflict Locked")
+    );
+
+    if (status === "Confirmed" && !hasUnclearItem) continue;
+    if (status === "Excluded" && !hasUnclearItem) continue;
+
+    seenDecisions.add(entry.key);
+
+    const vagueReq = activeReqs.find(
+      (r) =>
+        r.decision === entry.key &&
+        (r.final_status === "Unclear" || r.final_status === "Needs Review") &&
+        Boolean(r.evidence_quote)
+    );
+    const vagueQuote = vagueReq?.evidence_quote ?? null;
+    const prev = existingByDecision.get(entry.key);
+
+    questions.push({
+      id: `q_${entry.key}`,
+      decision: entry.key,
+      question: formatCanonicalQuestion(entry.key, vagueQuote),
+      vague_quote: vagueQuote,
+      answered: prev?.answered ?? false,
+      answered_in_turn: prev?.answered_in_turn ?? null,
+    });
+  }
+
+  return questions;
+}
+
+export function formatQuestionsAsChat(
+  questions: DraftQuestion[],
+  clientName?: string
+): string {
+  if (questions.length === 0) {
+    return "All key project details are confirmed — no open questions right now.";
+  }
+  const greeting = clientName?.trim() ? `Hi ${clientName.trim()}, ` : "Hi! ";
+  const lines = [
+    `${greeting}just ${questions.length} quick question${questions.length === 1 ? "" : "s"} to lock in the scope:`,
+    ...questions.map((q, idx) => `${idx + 1}. ${q.question}`),
+  ];
+  return lines.join("\n");
+}
+
+export function formatQuestionsAsEmail(
+  questions: DraftQuestion[],
+  options?: {
+    projectType?: ProjectType;
+    subject?: string;
+    recipientName?: string;
+    senderName?: string;
+  }
+): string {
+  const projectLabel = options?.projectType
+    ? `${options.projectType} project`
+    : "project";
+  const subject =
+    options?.subject?.trim() ||
+    `Quick scope questions for your ${projectLabel}`;
+  const recipient = options?.recipientName?.trim() || "there";
+  const sender = options?.senderName?.trim() || "Team";
+
+  if (questions.length === 0) {
+    return [
+      `Subject: ${subject}`,
+      "",
+      `Hi ${recipient},`,
+      "",
+      "Thank you for sharing the details. Everything needed for our initial scope summary is confirmed.",
+      "",
+      "Best regards,",
+      sender,
+    ].join("\n");
+  }
+
+  const lines = [
+    `Subject: ${subject}`,
+    "",
+    `Hi ${recipient},`,
+    "",
+    `Thanks for sharing your requirements for the ${projectLabel}. Before we finalize the scope, could you please confirm these ${questions.length} details?`,
+    "",
+    ...questions.map((q, idx) => `${idx + 1}. ${q.question}`),
+    "",
+    "Once you reply with these details, I will update the scope summary right away.",
+    "",
+    "Best regards,",
+    sender,
+  ];
+  return lines.join("\n");
+}
+
+export function buildBrief(
+  ledger: ScopeLedger,
+  options?: {
+    existingDraft?: UserDraft;
+    signOffOptions?: SignOffOptions;
+  }
+): DraftBriefResult {
+  const activeReqs = ledger.requirements.filter(
+    (r) => r.superseded_by_turn === null
+  );
+  const latestTurn =
+    ledger.turns.length > 0
+      ? Math.max(...ledger.turns.map((t) => t.turn_id))
+      : 0;
+
+  const fields: Partial<Record<DecisionKey, DraftField>> = {};
+  const statuses: Partial<Record<DecisionKey, RequirementStatus>> = {};
+
+  for (const decision of DECISION_ORDER) {
+    const existingField = options?.existingDraft?.fields[decision];
+    if (existingField?.edited) {
+      fields[decision] = existingField;
+      statuses[decision] = existingField.status;
+    } else {
+      const built = buildFieldForDecision(decision, activeReqs);
+      fields[decision] = built;
+      statuses[decision] = built.status;
+    }
+  }
+
+  const topBlockers = selectTopBlockers(statuses, ledger.project_type, {
+    max: 7,
+  });
+  const checklist = buildDeliverablesChecklist(activeReqs, fields, topBlockers);
+  const questions = buildPriorityQuestions(
+    ledger.project_type,
+    activeReqs,
+    fields,
+    options?.existingDraft?.questions
+  );
+  const signOffText = composeSignOff(ledger, options?.signOffOptions);
+
+  const draft: UserDraft = {
+    ledger_id: ledger.id,
+    project_type: ledger.project_type,
+    fields,
+    questions,
+    sign_off_text: signOffText,
+    updated_at_turn: latestTurn,
+  };
+
+  return {
+    draft,
+    checklist,
+    topBlockers,
+  };
+}

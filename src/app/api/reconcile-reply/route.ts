@@ -1,0 +1,155 @@
+import { NextResponse } from "next/server";
+import { buildBrief } from "@/lib/core/briefBuilder";
+import { assertSafetyInvariants } from "@/lib/core/invariants";
+import { reconcileTurn } from "@/lib/core/ledger";
+import { monotonicMerge, verifyTrackBProposals } from "@/lib/core/merge";
+import { segmentText } from "@/lib/core/segmenter";
+import { analyzeDeterministic } from "@/lib/core/trackA";
+import { extractWithGemini } from "@/lib/llm/gemini";
+import {
+  ScopeLedgerSchema,
+  UserDraftSchema,
+  type UserDraft,
+  type VerifiedRequirement,
+} from "@/lib/schemas";
+import {
+  checkIpRateLimit,
+  detectPromptInjection,
+  extractClientIp,
+  validateInputLength,
+} from "@/lib/security/guard";
+
+export async function POST(request: Request): Promise<NextResponse> {
+  const ip = extractClientIp(request);
+  const rate = checkIpRateLimit(ip);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please wait before trying again." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      }
+    );
+  }
+
+  let body: {
+    ledger?: unknown;
+    maskedReplyText?: unknown;
+    existingDraft?: unknown;
+    simulateOutage?: unknown;
+  };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+  }
+
+  const lengthCheck = validateInputLength(body?.maskedReplyText);
+  if (!lengthCheck.ok) {
+    return NextResponse.json(
+      { error: lengthCheck.error },
+      { status: lengthCheck.status }
+    );
+  }
+  const maskedReplyText = lengthCheck.text;
+
+  const parsedLedger = ScopeLedgerSchema.safeParse(body?.ledger);
+  if (!parsedLedger.success) {
+    return NextResponse.json(
+      { error: "Valid ScopeLedger is required." },
+      { status: 400 }
+    );
+  }
+  const ledger = parsedLedger.data;
+
+  let existingDraft: UserDraft | undefined;
+  if (body?.existingDraft !== undefined && body?.existingDraft !== null) {
+    const parsedDraft = UserDraftSchema.safeParse(body.existingDraft);
+    if (parsedDraft.success) {
+      existingDraft = parsedDraft.data;
+    }
+  }
+
+  const simulateOutage = body?.simulateOutage === true;
+  const injection = detectPromptInjection(maskedReplyText);
+  const nextTurnId =
+    ledger.turns.length > 0
+      ? Math.max(...ledger.turns.map((t) => t.turn_id)) + 1
+      : 1;
+
+  const replyTrackA = analyzeDeterministic(maskedReplyText, {
+    projectType: ledger.project_type,
+    turnId: nextTurnId,
+    maskedSource: maskedReplyText,
+  });
+
+  let mode: "hybrid_verified" | "deterministic_fallback" =
+    "deterministic_fallback";
+  let fallbackReason: string | undefined = simulateOutage
+    ? "simulated_outage"
+    : undefined;
+  let replyClaims: VerifiedRequirement[] = replyTrackA.ledger.requirements;
+
+  if (!simulateOutage) {
+    try {
+      const geminiRes = await extractWithGemini(maskedReplyText, {
+        projectTypeHint: ledger.project_type,
+      });
+
+      if (geminiRes.ok) {
+        const replyClauses = segmentText(maskedReplyText);
+        const verifiedB = verifyTrackBProposals(
+          maskedReplyText,
+          maskedReplyText,
+          [],
+          geminiRes.data.requirements,
+          replyClauses,
+          nextTurnId
+        );
+        const mergedReply = monotonicMerge(replyTrackA.ledger, verifiedB, {
+          projectType: ledger.project_type,
+        });
+        replyClaims = mergedReply.requirements;
+        mode = "hybrid_verified";
+        fallbackReason = undefined;
+      } else {
+        fallbackReason = geminiRes.reason;
+      }
+    } catch {
+      fallbackReason = "unexpected_error";
+    }
+  }
+
+  const reconciled = reconcileTurn(
+    ledger,
+    nextTurnId,
+    maskedReplyText,
+    replyClaims,
+    {
+      maskedReply: maskedReplyText,
+      existingDraft,
+    }
+  );
+
+  const { draft: previewDraft, checklist: previewChecklist, topBlockers } =
+    buildBrief(reconciled.previewLedger, { existingDraft });
+
+  assertSafetyInvariants(reconciled.previewLedger, previewDraft);
+
+  return NextResponse.json(
+    {
+      mode,
+      ...(fallbackReason ? { fallbackReason } : {}),
+      diff: reconciled.diffActions,
+      previewLedger: reconciled.previewLedger,
+      previewDraft,
+      previewChecklist,
+      topBlockers,
+      answeredDecisions: reconciled.answeredDecisions,
+      nextTurnId,
+      ignoredStale: reconciled.ignoredStale,
+      promptInjectionDetected: injection.flagged,
+    },
+    { status: 200 }
+  );
+}

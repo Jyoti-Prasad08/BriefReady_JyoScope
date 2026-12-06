@@ -1,0 +1,541 @@
+import type {
+  DecisionKey,
+  ProjectType,
+  ProposedRequirement,
+  RequirementStatus,
+  ScopeLedger,
+  VerifiedRequirement,
+} from "../schemas";
+import { selectTopBlockers } from "./rubric";
+import { segmentText, type Clause } from "./segmenter";
+import {
+  hasNegationCue,
+  hasNonBudgetCurrencyCue,
+  isHandoffClause,
+  verifyRequirement,
+} from "./verifier";
+
+export interface TrackAResult {
+  ledger: ScopeLedger;
+  topBlockers: DecisionKey[];
+  projectType: ProjectType;
+}
+
+const APP_SIGNALS_RE =
+  /\b(?:mobile\s*app|ios\s*app|android\s*app|react\s+native|flutter|apk|app\s+store|play\s+store|push\s+notifications?)\b/i;
+const DESIGN_SIGNALS_RE =
+  /\b(?:logo\s+design|brand\s+(?:identity|guidelines)|figma|ui\/ux|brochure|flyer|poster|illustration|packaging\s+design|typography)\b/i;
+const WEBSITE_SIGNALS_RE =
+  /\b(?:website|web\s*site|landing\s+page|wordpress|shopify|webflow|woocommerce|next\.js|web\s*app|pages?|domain|hosting)\b/i;
+
+export function detectProjectType(rawText: string): ProjectType {
+  if (APP_SIGNALS_RE.test(rawText)) return "app";
+  if (DESIGN_SIGNALS_RE.test(rawText) && !WEBSITE_SIGNALS_RE.test(rawText)) {
+    return "design";
+  }
+  if (WEBSITE_SIGNALS_RE.test(rawText)) return "website";
+  return "general";
+}
+
+function slugifySlot(prefix: string, quote: string, fallbackIdx: number): string {
+  const slug = quote
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 32);
+  return slug ? `${prefix}_${slug}` : `${prefix}_${fallbackIdx}`;
+}
+
+const DELIVERABLE_RE =
+  /\b(?:\d+(?:-|\s)?pages?\s+)?(?:[a-z]+\s+){0,3}(?:website|web\s*app|mobile\s*app|app|portal|store|shop|landing\s+page|logo|brand\s+identity|branding|dashboard|platform|redesign)\b/i;
+
+const PAGES_COUNT_RE =
+  /\b\d+\s*(?:-|\s)?(?:pages?|screens?|sections?|views?|tabs?)\b/i;
+
+const PAGE_NAMES_RE =
+  /\b(?:(?:home|about|contact|menu|gallery|pricing|services|faq|catalog|catalogue|cart|checkout|profile|settings|admin)\s+(?:and\s+)?(?:home|about|contact|menu|gallery|pricing|services|faq|catalog|catalogue|cart|checkout|profile|settings|admin\s+)?pages?|home\s+and\s+menu\s+pages?)\b/i;
+
+const FEATURE_PATTERNS: readonly RegExp[] = [
+  /\bappointment\s+booking\b/i,
+  /\bWhatsApp\s+(?:chat|integration|button|notifications?|alerts?)\b/i,
+  /\bonline\s+(?:ordering|booking|checkout|payments?)\b/i,
+  /\border\s+inquiry\s+form\b/i,
+  /\bcontact\s+form\b/i,
+  /\b(?:card|upi|razorpay|stripe)\s+payment(?:s)?\b/i,
+  /\b(?:user\s+)?(?:login|signup|authentication|auth)\b/i,
+  /\bpush\s+notifications?\b/i,
+  /\bsearch\s+(?:and\s+)?filter(?:s|ing)?\b/i,
+  /\bloyalty\s+points?\s+module\b/i,
+  /\blive\s+inventory\s+sync\b/i,
+  /\bdark\s+mode\b/i,
+  /\badmin\s+panel\b/i,
+  /\banalytics\b/i,
+  /\bnewsletter\b/i,
+  /\btestimonials?\b/i,
+];
+
+const DEADLINE_CONCRETE_RE =
+  /(?:\b(?:by|before|on|deadline(?:\s+is)?|launch(?:\s+by|\s+on)?|go\s+live(?:\s+by|\s+on)?|within|in)\s+(?:\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d+\s*(?:[-–]\s*\d+\s*)?(?:days?|weeks?|months?))|~?\d+\s*(?:days?|weeks?|months?)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:asap|quickly|urgently|immediately|jaldi)\b)/i;
+
+const BUDGET_RE =
+  /(?:\b(?:around|approx(?:imately)?|roughly|lagbhag|kareeb|budget(?:\s+is|\s+of|\s+cap)?)\s+)?(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|lakh|lakhs|lac|lacs|crore|crores|cr))?(?:\s*[-–to]+\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)?\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|lakh|lakhs|lac|lacs|crore|crores|cr))?)?/i;
+
+const VAGUE_DESIGN_RE =
+  /\b(?:modern(?:\s+and\s+clean)?|clean(?:\s+and\s+modern)?|sleek|minimalist|brand\s+guidelines|have\s+a\s+logo|need\s+a\s+logo)\b/i;
+
+const CONTENT_RE =
+  /\b(?:copywriting|we\s+will\s+(?:write|provide)\s+(?:the\s+)?(?:copy|text|content)|stock\s+photos?|content\s+is\s+(?:ready|not\s+ready))\b/i;
+
+const PLATFORM_RE =
+  /\b(?:wordpress|shopify|webflow|next\.js|react\s+native|react|flutter|woocommerce|wix|squarespace|supabase|firebase)\b/i;
+
+const HOSTING_RE =
+  /\b(?:godaddy|cloudflare|vercel|aws|cpanel|hosting|domain\s+setup|ssl|dns)\b/i;
+
+const TERMS_RE =
+  /\b(?:\d+\s+rounds?\s+of\s+revisions?|revisions?|milestone|advance|deposit|sign-?off|warranty)\b/i;
+
+const OBLIGATION_VERB_RE =
+  /\b(?:must|need\s+to|needs\s+to|should|has\s+to|have\s+to|required|mandatory)\b/i;
+
+function pushVerified(
+  out: VerifiedRequirement[],
+  seenKeys: Set<string>,
+  rawSource: string,
+  proposal: ProposedRequirement,
+  clauses: Clause[],
+  turnId: number,
+  counter: number
+): void {
+  const dedupKey = `${proposal.decision}:${proposal.slot_key}:${proposal.proposed_status}`;
+  if (seenKeys.has(dedupKey)) return;
+  seenKeys.add(dedupKey);
+
+  const verified = verifyRequirement(rawSource, proposal, clauses, turnId, {
+    id: `ta_${turnId}_${counter}_${proposal.decision}_${proposal.slot_key}`,
+    source: "trackA",
+  });
+  out.push(verified);
+}
+
+export function extractTrackARequirements(
+  rawSource: string,
+  clauses: Clause[],
+  turnId: number
+): VerifiedRequirement[] {
+  const results: VerifiedRequirement[] = [];
+  const seenKeys = new Set<string>();
+  let seq = 0;
+
+  for (const clause of clauses) {
+    let matchedCategories = 0;
+    const text = clause.text;
+
+    // 1. Exclusions (English + Hinglish negations)
+    if (clause.role === "exclusion" || hasNegationCue(text)) {
+      matchedCategories++;
+      const rationaleSuffix =
+        clause.rationaleNotes.length > 0
+          ? ` (Note: ${clause.rationaleNotes.join("; ")})`
+          : "";
+      let emittedFeatureExcl = false;
+      for (const fRe of FEATURE_PATTERNS) {
+        const fMatch = fRe.exec(text);
+        if (fMatch) {
+          emittedFeatureExcl = true;
+          pushVerified(
+            results,
+            seenKeys,
+            rawSource,
+            {
+              decision: "exclusions",
+              slot_key: slugifySlot("excl", fMatch[0], clause.index),
+              proposed_status: "Excluded",
+              facet: "requirement",
+              summary: `${fMatch[0].trim()}${rationaleSuffix}`,
+              evidence_quote: fMatch[0].trim(),
+              contradicts_slot_key: null,
+            },
+            clauses,
+            turnId,
+            seq++
+          );
+        }
+      }
+      if (!emittedFeatureExcl) {
+        pushVerified(
+          results,
+          seenKeys,
+          rawSource,
+          {
+            decision: "exclusions",
+            slot_key: slugifySlot("excl", text, clause.index),
+            proposed_status: "Excluded",
+            facet: "requirement",
+            summary: `${text.trim()}${rationaleSuffix}`,
+            evidence_quote: text,
+            contradicts_slot_key: null,
+          },
+          clauses,
+          turnId,
+          seq++
+        );
+      }
+      continue;
+    }
+
+    // 2. Handoff / Client Responsibility clauses (NEVER confirm deadline here)
+    if (clause.isHandoff || isHandoffClause(text)) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "responsibilities",
+          slot_key: slugifySlot("handoff", text, clause.index),
+          proposed_status: "Confirmed",
+          facet: "responsibility",
+          summary: text.trim(),
+          evidence_quote: text,
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++
+      );
+      // Do NOT run deadline extraction on handoff clauses; continue to check other non-deadline signals if any
+    }
+
+    // 3. Deliverable
+    const delivMatch = DELIVERABLE_RE.exec(text);
+    if (delivMatch) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "deliverable",
+          slot_key: "primary_deliverable",
+          proposed_status: "Confirmed",
+          facet: "requirement",
+          summary: delivMatch[0].trim(),
+          evidence_quote: delivMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++
+      );
+    }
+
+    // 4. Pages / Scope
+    const pagesMatch = PAGES_COUNT_RE.exec(text) ?? PAGE_NAMES_RE.exec(text);
+    if (pagesMatch) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "pages_scope",
+          slot_key: slugifySlot("pages", pagesMatch[0], clause.index),
+          proposed_status: "Confirmed",
+          facet: "requirement",
+          summary: pagesMatch[0].trim(),
+          evidence_quote: pagesMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++
+      );
+    }
+
+    // 5. Features
+    for (const fRe of FEATURE_PATTERNS) {
+      const fMatch = fRe.exec(text);
+      if (fMatch) {
+        matchedCategories++;
+        pushVerified(
+          results,
+          seenKeys,
+          rawSource,
+          {
+            decision: "features",
+            slot_key: slugifySlot("feat", fMatch[0], clause.index),
+            proposed_status: "Confirmed",
+            facet: "requirement",
+            summary: fMatch[0].trim(),
+            evidence_quote: fMatch[0].trim(),
+            contradicts_slot_key: null,
+          },
+          clauses,
+          turnId,
+          seq++
+        );
+      }
+    }
+
+    // 6. Deadline (blocked inside handoff clauses)
+    if (!clause.isHandoff && !isHandoffClause(text)) {
+      const dlMatch = DEADLINE_CONCRETE_RE.exec(text);
+      if (dlMatch) {
+        matchedCategories++;
+        pushVerified(
+          results,
+          seenKeys,
+          rawSource,
+          {
+            decision: "deadline",
+            slot_key: "target_deadline",
+            proposed_status: "Confirmed",
+            facet: "constraint",
+            summary: dlMatch[0].trim(),
+            evidence_quote: dlMatch[0].trim(),
+            contradicts_slot_key: null,
+          },
+          clauses,
+          turnId,
+          seq++
+        );
+      }
+    }
+
+    // 7. Budget
+    const budgetMatch = BUDGET_RE.exec(text);
+    if (budgetMatch) {
+      matchedCategories++;
+      if (!hasNonBudgetCurrencyCue(text)) {
+        pushVerified(
+          results,
+          seenKeys,
+          rawSource,
+          {
+            decision: "budget",
+            slot_key: "project_budget",
+            proposed_status: "Confirmed",
+            facet: "constraint",
+            summary: budgetMatch[0].trim(),
+            evidence_quote: budgetMatch[0].trim(),
+            contradicts_slot_key: null,
+          },
+          clauses,
+          turnId,
+          seq++
+        );
+      }
+    }
+
+    // 8. Brand & Design Assets / Vague design terms
+    const designMatch = VAGUE_DESIGN_RE.exec(text);
+    if (designMatch) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "assets_design",
+          slot_key: slugifySlot("design", designMatch[0], clause.index),
+          proposed_status: "Confirmed",
+          facet: "requirement",
+          summary: designMatch[0].trim(),
+          evidence_quote: designMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++
+      );
+    }
+
+    // 9. Content
+    const contentMatch = CONTENT_RE.exec(text);
+    if (contentMatch) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "content",
+          slot_key: "content_ownership",
+          proposed_status: "Confirmed",
+          facet: "responsibility",
+          summary: contentMatch[0].trim(),
+          evidence_quote: contentMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++
+      );
+    }
+
+    // 10. Platform / Tech
+    const platMatch = PLATFORM_RE.exec(text);
+    if (platMatch) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "platform_tech",
+          slot_key: slugifySlot("tech", platMatch[0], clause.index),
+          proposed_status: "Confirmed",
+          facet: "constraint",
+          summary: platMatch[0].trim(),
+          evidence_quote: platMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++
+      );
+    }
+
+    // 11. Hosting / Deploy
+    const hostMatch = HOSTING_RE.exec(text);
+    if (hostMatch && !hasNonBudgetCurrencyCue(text)) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "hosting_deploy",
+          slot_key: slugifySlot("host", hostMatch[0], clause.index),
+          proposed_status: "Confirmed",
+          facet: "responsibility",
+          summary: hostMatch[0].trim(),
+          evidence_quote: hostMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++
+      );
+    }
+
+    // 12. Terms & Acceptance
+    const termsMatch = TERMS_RE.exec(text);
+    if (termsMatch) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "terms_acceptance",
+          slot_key: slugifySlot("terms", termsMatch[0], clause.index),
+          proposed_status: "Confirmed",
+          facet: "acceptance",
+          summary: termsMatch[0].trim(),
+          evidence_quote: termsMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++
+      );
+    }
+
+    // Fallback bucket: unmapped definite obligation clause -> Needs Review
+    if (
+      matchedCategories === 0 &&
+      clause.role === "request" &&
+      OBLIGATION_VERB_RE.test(text)
+    ) {
+      results.push({
+        id: `ta_${turnId}_unmapped_${clause.index}`,
+        decision: "features",
+        slot_key: `unmapped_clause_${clause.index}`,
+        proposed_status: "Confirmed",
+        facet: "requirement",
+        summary: text.trim(),
+        evidence_quote: text,
+        contradicts_slot_key: null,
+        origin_turn_id: turnId,
+        superseded_by_turn: null,
+        final_status: "Needs Review",
+        source: "trackA",
+        verification_status: "verified_exact",
+        span: { startChar: clause.startChar, endChar: clause.endChar },
+        verifierTrace: ["TRACK_A_UNMAPPED_REQUIREMENT"],
+      });
+    }
+  }
+
+  return results;
+}
+
+export function analyzeDeterministic(
+  rawSource: string,
+  options?: {
+    projectType?: ProjectType;
+    ledgerId?: string;
+    turnId?: number;
+    maskedSource?: string;
+  }
+): TrackAResult {
+  const turnId = options?.turnId ?? 0;
+  const projectType = options?.projectType ?? detectProjectType(rawSource);
+  const clauses = segmentText(rawSource);
+  const requirements = extractTrackARequirements(rawSource, clauses, turnId);
+
+  const ledger: ScopeLedger = {
+    id: options?.ledgerId ?? "ledger_local",
+    project_type: projectType,
+    turns: [
+      {
+        turn_id: turnId,
+        raw_source: rawSource,
+        masked_source: options?.maskedSource ?? rawSource,
+      },
+    ],
+    requirements,
+    diff_actions: [],
+  };
+
+  const statuses: Partial<Record<DecisionKey, RequirementStatus>> = {};
+  for (const key of [
+    "deliverable",
+    "pages_scope",
+    "features",
+    "exclusions",
+    "deadline",
+    "budget",
+    "content",
+    "assets_design",
+    "responsibilities",
+    "platform_tech",
+    "hosting_deploy",
+    "terms_acceptance",
+  ] as const) {
+    const forKey = requirements.filter((r) => r.decision === key);
+    if (forKey.some((r) => r.final_status === "Conflict Locked")) {
+      statuses[key] = "Conflict Locked";
+    } else if (forKey.some((r) => r.final_status === "Confirmed")) {
+      statuses[key] = "Confirmed";
+    } else if (key === "exclusions" && forKey.some((r) => r.final_status === "Excluded")) {
+      statuses[key] = "Excluded";
+    } else if (forKey.some((r) => r.final_status === "Needs Review")) {
+      statuses[key] = "Needs Review";
+    } else if (forKey.some((r) => r.final_status === "Unclear")) {
+      statuses[key] = "Unclear";
+    } else {
+      statuses[key] = "Missing";
+    }
+  }
+
+  const topBlockers = selectTopBlockers(statuses, projectType, { max: 7 });
+
+  return {
+    ledger,
+    topBlockers,
+    projectType,
+  };
+}
