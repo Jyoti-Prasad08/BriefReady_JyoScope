@@ -118,8 +118,14 @@ export function getGeminiModel(override?: string): string {
   return override?.trim() || process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 }
 
+// export function getGeminiJsonSchema(): unknown {
+//   return z.toJSONSchema(GeminiExtractionSchema);
+// }
+
 export function getGeminiJsonSchema(): unknown {
-  return z.toJSONSchema(GeminiExtractionSchema);
+  const schema = z.toJSONSchema(GeminiExtractionSchema) as Record<string, unknown>;
+  delete schema.$schema;
+  return schema;
 }
 
 export function buildExtractionPrompt(
@@ -169,8 +175,20 @@ function classifyProviderError(
   return "api_error";
 }
 
+// function createSdkGenerateFn(apiKey: string): GeminiGenerateFn {
+//   const ai = new GoogleGenAI({ apiKey });
+//   return async (params) => {
+//     const response = await ai.models.generateContent({
+//       model: params.model,
+//       contents: params.contents,
+//       config: params.config,
+//     });
+//     return response.text ?? "";
+//   };
+// }
+
 function createSdkGenerateFn(apiKey: string): GeminiGenerateFn {
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
   return async (params) => {
     const response = await ai.models.generateContent({
       model: params.model,
@@ -235,7 +253,19 @@ export async function extractWithGemini(
             abortSignal: controller.signal,
           },
         });
+      // } catch (err) {
+      //   const reason = classifyProviderError(err, controller.signal.aborted);
+      //   // 0 retries on 429 / 503 / timeout / network errors
+      //   return {
+      //     ok: false,
+      //     reason,
+      //     error: err instanceof Error ? err.message : "Gemini request failed",
+      //     attempts,
+      //   };
+      // }
+
       } catch (err) {
+        console.error("[Gemini extract error]:", err);
         const reason = classifyProviderError(err, controller.signal.aborted);
         // 0 retries on 429 / 503 / timeout / network errors
         return {
