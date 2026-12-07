@@ -122,10 +122,45 @@ export function getGeminiModel(override?: string): string {
 //   return z.toJSONSchema(GeminiExtractionSchema);
 // }
 
+// export function getGeminiJsonSchema(): unknown {
+//   const schema = z.toJSONSchema(GeminiExtractionSchema) as Record<string, unknown>;
+//   delete schema.$schema;
+//   return schema;
+// }
+
+const HEAVY_SCHEMA_KEYS = new Set([
+  "$schema",
+  "minLength",
+  "maxLength",
+  "pattern",
+  "format",
+  "minItems",
+  "maxItems",
+  "minimum",
+  "maximum",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "additionalProperties",
+]);
+
+function simplifySchemaForGemini(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map(simplifySchemaForGemini);
+  }
+  if (node && typeof node === "object") {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+      if (!HEAVY_SCHEMA_KEYS.has(key)) {
+        cleaned[key] = simplifySchemaForGemini(value);
+      }
+    }
+    return cleaned;
+  }
+  return node;
+}
+
 export function getGeminiJsonSchema(): unknown {
-  const schema = z.toJSONSchema(GeminiExtractionSchema) as Record<string, unknown>;
-  delete schema.$schema;
-  return schema;
+  return simplifySchemaForGemini(z.toJSONSchema(GeminiExtractionSchema));
 }
 
 export function buildExtractionPrompt(
