@@ -1,0 +1,336 @@
+"use client";
+
+import React, { useMemo } from "react";
+import { DECISION_RUBRIC } from "@/lib/core/rubric";
+import type {
+  RequirementStatus,
+  ScopeLedger,
+  VerifiedRequirement,
+} from "@/lib/schemas";
+import { StatusBadge } from "./StatusBadge";
+
+const STATUS_HIGHLIGHT_PRIORITY: Record<RequirementStatus, number> = {
+  "Conflict Locked": 5,
+  Confirmed: 4,
+  "Needs Review": 3,
+  Unclear: 2,
+  Excluded: 1,
+  Missing: 0,
+};
+
+function getHighlightClasses(
+  status: RequirementStatus,
+  isSelected: boolean
+): string {
+  const ring = isSelected ? "ring-2 ring-slate-900 ring-offset-1" : "";
+  switch (status) {
+    case "Confirmed":
+      return `bg-emerald-100/80 text-emerald-950 border-b-2 border-emerald-600 hover:bg-emerald-200/80 ${ring}`;
+    case "Unclear":
+      return `bg-amber-100/80 text-amber-950 border-b-2 border-dashed border-amber-600 hover:bg-amber-200/80 ${ring}`;
+    case "Needs Review":
+      return `bg-orange-100/80 text-orange-950 border-b-2 border-dashed border-orange-600 hover:bg-orange-200/80 ${ring}`;
+    case "Excluded":
+      return `bg-slate-200/80 text-slate-800 border-b-2 border-slate-500 line-through decoration-slate-500/70 hover:bg-slate-300/80 ${ring}`;
+    case "Conflict Locked":
+      return `bg-rose-100/90 text-rose-950 border-b-2 border-double border-rose-600 hover:bg-rose-200/80 ${ring}`;
+    default:
+      return "";
+  }
+}
+
+interface TextSegment {
+  start: number;
+  end: number;
+  text: string;
+  matchingReqs: VerifiedRequirement[];
+  primaryReq: VerifiedRequirement | null;
+}
+
+function buildSegments(
+  rawSource: string,
+  reqs: VerifiedRequirement[],
+  selectedRequirementId: string | null
+): TextSegment[] {
+  const withSpans = reqs.filter(
+    (r) =>
+      r.span !== null &&
+      r.span.startChar >= 0 &&
+      r.span.endChar > r.span.startChar &&
+      r.span.endChar <= rawSource.length &&
+      r.final_status !== "Missing"
+  );
+
+  if (withSpans.length === 0) {
+    return [
+      {
+        start: 0,
+        end: rawSource.length,
+        text: rawSource,
+        matchingReqs: [],
+        primaryReq: null,
+      },
+    ];
+  }
+
+  const boundarySet = new Set<number>([0, rawSource.length]);
+  for (const r of withSpans) {
+    if (r.span) {
+      boundarySet.add(r.span.startChar);
+      boundarySet.add(r.span.endChar);
+    }
+  }
+  const boundaries = [...boundarySet].sort((a, b) => a - b);
+
+  const segments: TextSegment[] = [];
+  for (let i = 0; i < boundaries.length - 1; i++) {
+    const start = boundaries[i];
+    const end = boundaries[i + 1];
+    if (end <= start) continue;
+
+    const matchingReqs = withSpans.filter(
+      (r) => r.span && r.span.startChar <= start && end <= r.span.endChar
+    );
+
+    let primaryReq: VerifiedRequirement | null = null;
+    if (matchingReqs.length > 0) {
+      primaryReq = [...matchingReqs].sort((a, b) => {
+        if (a.id === selectedRequirementId) return -1;
+        if (b.id === selectedRequirementId) return 1;
+        return (
+          STATUS_HIGHLIGHT_PRIORITY[b.final_status] -
+          STATUS_HIGHLIGHT_PRIORITY[a.final_status]
+        );
+      })[0];
+    }
+
+    segments.push({
+      start,
+      end,
+      text: rawSource.slice(start, end),
+      matchingReqs,
+      primaryReq,
+    });
+  }
+
+  return segments;
+}
+
+export function VerbatimPane({
+  ledger,
+  selectedRequirementId,
+  onSelectRequirement,
+}: {
+  ledger: ScopeLedger | null;
+  selectedRequirementId: string | null;
+  onSelectRequirement: (id: string | null) => void;
+}) {
+  const turns = useMemo(() => {
+    if (!ledger) return [];
+    // Round 2 scope: Turn 0..1 immutable verbatim view
+    return ledger.turns.filter((t) => t.turn_id <= 1);
+  }, [ledger]);
+
+  const selectedReq = useMemo(() => {
+    if (!ledger || !selectedRequirementId) return null;
+    return (
+      ledger.requirements.find((r) => r.id === selectedRequirementId) ?? null
+    );
+  }, [ledger, selectedRequirementId]);
+
+  const selectedTurnRaw = useMemo(() => {
+    if (!ledger || !selectedReq) return "";
+    return (
+      ledger.turns.find((t) => t.turn_id === selectedReq.origin_turn_id)
+        ?.raw_source ?? ""
+    );
+  }, [ledger, selectedReq]);
+
+  if (!ledger) {
+    return (
+      <section
+        aria-label="Verbatim Source View"
+        className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center"
+      >
+        <p className="text-sm font-medium text-slate-700">
+          Verbatim Evidence View
+        </p>
+        <p className="mt-1 text-xs text-slate-500">
+          Paste a client message above and click Audit Scope to inspect color-coded evidence spans and firewall rules.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-label="Verbatim Source View"
+      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">
+            Immutable Verbatim Source (Turn 0{turns.length > 1 ? "..1" : ""})
+          </h2>
+          <p className="text-xs text-slate-500">
+            Click any highlighted phrase to inspect the exact span and firewall trace.
+          </p>
+        </div>
+
+        {/* Highlight Legend */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <StatusBadge variant="Confirmed" />
+          <StatusBadge variant="Unclear" />
+          <StatusBadge variant="Excluded" />
+          <StatusBadge variant="Conflict Locked" />
+        </div>
+      </div>
+
+      {/* Turn 0..1 blocks */}
+      <div className="mt-3 space-y-4">
+        {turns.map((turn) => {
+          const turnReqs = ledger.requirements.filter(
+            (r) =>
+              r.origin_turn_id === turn.turn_id &&
+              (r.superseded_by_turn === null ||
+                r.final_status === "Conflict Locked")
+          );
+          const segments = buildSegments(
+            turn.raw_source,
+            turnReqs,
+            selectedRequirementId
+          );
+
+          return (
+            <div
+              key={turn.turn_id}
+              className="rounded-lg border border-slate-200 bg-slate-50/60 p-3"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                  Turn {turn.turn_id} ·{" "}
+                  {turn.turn_id === 0 ? "Original Request" : "Client Reply"}
+                </span>
+                <span className="font-mono text-[11px] text-slate-500">
+                  {turn.raw_source.length} chars · Read-only
+                </span>
+              </div>
+
+              <div className="whitespace-pre-wrap break-words font-sans text-sm leading-7 text-slate-900">
+                {segments.map((seg, idx) => {
+                  const req = seg.primaryReq;
+                  if (!req) {
+                    return <span key={idx}>{seg.text}</span>;
+                  }
+                  const isSelected = seg.matchingReqs.some(
+                    (m) => m.id === selectedRequirementId
+                  );
+                  return (
+                    <button
+                      key={`${req.id}_${idx}`}
+                      type="button"
+                      onClick={() =>
+                        onSelectRequirement(isSelected ? null : req.id)
+                      }
+                      title={`${DECISION_RUBRIC[req.decision].label} (${req.final_status}) — click to inspect verifierTrace`}
+                      className={`inline min-h-[28px] cursor-pointer rounded-sm px-0.5 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-slate-900 ${getHighlightClasses(
+                        req.final_status,
+                        isSelected
+                      )}`}
+                    >
+                      {seg.text}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Click-to-inspect verifierTrace[] Popover */}
+      {selectedReq && (
+        <div
+          role="region"
+          aria-label="Verifier Trace Inspector"
+          className="mt-4 rounded-xl border border-slate-300 bg-slate-900 p-4 text-slate-100 shadow-lg"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  {DECISION_RUBRIC[selectedReq.decision].label}
+                </span>
+                <StatusBadge variant={selectedReq.final_status} />
+              </div>
+              <p className="text-sm font-medium text-white">
+                {selectedReq.summary}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectRequirement(null)}
+              className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="mt-3 grid gap-2 rounded-lg bg-slate-800/80 p-3 text-xs sm:grid-cols-2">
+            <div>
+              <span className="text-slate-400">Source & Method:</span>{" "}
+              <span className="font-mono text-slate-100">
+                {selectedReq.source} / {selectedReq.verification_status}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400">Turn & Exact Span:</span>{" "}
+              <span className="font-mono text-slate-100">
+                Turn {selectedReq.origin_turn_id} ·{" "}
+                {selectedReq.span
+                  ? `[${selectedReq.span.startChar}, ${selectedReq.span.endChar})`
+                  : "none"}
+              </span>
+            </div>
+          </div>
+
+          {selectedReq.span && (
+            <div className="mt-2 rounded-lg border border-slate-700 bg-slate-950/60 p-2.5 text-xs">
+              <span className="text-slate-400">Raw Verbatim Slice: </span>
+              <span className="font-mono text-emerald-300">
+                &ldquo;
+                {selectedTurnRaw.slice(
+                  selectedReq.span.startChar,
+                  selectedReq.span.endChar
+                )}
+                &rdquo;
+              </span>
+            </div>
+          )}
+
+          <div className="mt-3">
+            <p className="text-xs font-semibold text-slate-300">
+              verifierTrace[] ({selectedReq.verifierTrace.length})
+            </p>
+            {selectedReq.verifierTrace.length === 0 ? (
+              <p className="mt-1 text-xs text-emerald-300">
+                Passed all 5 firewall checks without downgrades.
+              </p>
+            ) : (
+              <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                {selectedReq.verifierTrace.map((rule, idx) => (
+                  <li
+                    key={`${rule}_${idx}`}
+                    className="rounded border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 font-mono text-[11px] text-amber-200"
+                  >
+                    {rule}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

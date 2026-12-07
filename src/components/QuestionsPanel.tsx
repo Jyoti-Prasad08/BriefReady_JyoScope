@@ -1,0 +1,248 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  formatQuestionsAsChat,
+  formatQuestionsAsEmail,
+} from "@/lib/core/briefBuilder";
+import { DECISION_RUBRIC } from "@/lib/core/rubric";
+import type { DraftQuestion, ProjectType } from "@/lib/schemas";
+import { StatusBadge } from "./StatusBadge";
+
+export function QuestionsPanel({
+  questions,
+  projectType,
+  tone,
+  onChangeTone,
+  onChangeQuestions,
+  onCopy,
+}: {
+  questions: DraftQuestion[];
+  projectType: ProjectType;
+  tone: "chat" | "email";
+  onChangeTone: (tone: "chat" | "email") => void;
+  onChangeQuestions: (next: DraftQuestion[]) => void;
+  onCopy: (text: string) => void;
+}) {
+  const [clientName, setClientName] = useState("");
+  const [senderName, setSenderName] = useState("");
+
+  const activeQuestions = useMemo(
+    () => questions.filter((q) => !q.answered),
+    [questions]
+  );
+
+  const formattedMessage = useMemo(() => {
+    if (tone === "chat") {
+      return formatQuestionsAsChat(activeQuestions, clientName);
+    }
+    return formatQuestionsAsEmail(activeQuestions, {
+      projectType,
+      recipientName: clientName,
+      senderName,
+    });
+  }, [tone, activeQuestions, clientName, projectType, senderName]);
+
+  const handleEditQuestion = (id: string, text: string) => {
+    onChangeQuestions(
+      questions.map((q) => (q.id === id ? { ...q, question: text } : q))
+    );
+  };
+
+  const handleToggleAnswered = (id: string) => {
+    onChangeQuestions(
+      questions.map((q) =>
+        q.id === id ? { ...q, answered: !q.answered } : q
+      )
+    );
+  };
+
+  const handleMove = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= questions.length) return;
+    const copy = [...questions];
+    const [item] = copy.splice(index, 1);
+    copy.splice(target, 0, item);
+    onChangeQuestions(copy);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">
+            Top Priority Questions ({activeQuestions.length} open / {questions.length} total)
+          </h3>
+          <p className="text-xs text-slate-500">
+            Edit, reorder, or mark questions answered before copying to send to your client.
+          </p>
+        </div>
+
+        {/* Concise Chat / Formal Email Toggle */}
+        <div
+          className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1"
+          role="group"
+          aria-label="Message tone"
+        >
+          <button
+            type="button"
+            onClick={() => onChangeTone("chat")}
+            aria-pressed={tone === "chat"}
+            className={`min-h-[44px] rounded-md px-3 text-xs font-semibold transition-colors ${
+              tone === "chat"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Concise Chat
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeTone("email")}
+            aria-pressed={tone === "email"}
+            className={`min-h-[44px] rounded-md px-3 text-xs font-semibold transition-colors ${
+              tone === "email"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Formal Email
+          </button>
+        </div>
+      </div>
+
+      {/* Editable Ranked Questions */}
+      {questions.length === 0 ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
+          All key scope decisions are confirmed — no open questions needed.
+        </div>
+      ) : (
+        <ol className="space-y-2.5">
+          {questions.map((q, idx) => (
+            <li
+              key={q.id}
+              className={`rounded-xl border p-3 ${
+                q.answered
+                  ? "border-emerald-200 bg-emerald-50/40"
+                  : "border-slate-200 bg-white"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                    {idx + 1}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-700">
+                    {DECISION_RUBRIC[q.decision].label}
+                  </span>
+                  {q.answered ? (
+                    <StatusBadge
+                      variant="Confirmed"
+                      customLabel={
+                        q.answered_in_turn !== null
+                          ? `Answered (Turn ${q.answered_in_turn})`
+                          : "Answered"
+                      }
+                    />
+                  ) : (
+                    <StatusBadge variant="Unclear" customLabel="Open" />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => handleMove(idx, -1)}
+                    aria-label={`Move question ${idx + 1} up`}
+                    className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    Up
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === questions.length - 1}
+                    onClick={() => handleMove(idx, 1)}
+                    aria-label={`Move question ${idx + 1} down`}
+                    className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    Down
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleAnswered(q.id)}
+                    className="min-h-[44px] rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    {q.answered ? "Reopen" : "Mark Answered"}
+                  </button>
+                </div>
+              </div>
+
+              <textarea
+                value={q.question}
+                onChange={(e) => handleEditQuestion(q.id, e.target.value)}
+                rows={2}
+                aria-label={`Question ${idx + 1} text`}
+                className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {/* Optional Names + Formatted Copy Preview */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="q-client-name"
+              className="block text-xs font-medium text-slate-700"
+            >
+              Client Name (optional)
+            </label>
+            <input
+              id="q-client-name"
+              type="text"
+              value={clientName}
+              onChange={(e) => setClientName(e.target.value)}
+              placeholder="e.g. Rohan"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900"
+            />
+          </div>
+          {tone === "email" && (
+            <div>
+              <label
+                htmlFor="q-sender-name"
+                className="block text-xs font-medium text-slate-700"
+              >
+                Your Name (optional)
+              </label>
+              <input
+                id="q-sender-name"
+                type="text"
+                value={senderName}
+                onChange={(e) => setSenderName(e.target.value)}
+                placeholder="e.g. Priya"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900"
+              />
+            </div>
+          )}
+        </div>
+
+        <pre className="mt-3 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-3 font-sans text-xs leading-relaxed text-slate-800">
+          {formattedMessage}
+        </pre>
+
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            onClick={() => onCopy(formattedMessage)}
+            className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+          >
+            Copy {tone === "chat" ? "Chat Message" : "Email Draft"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

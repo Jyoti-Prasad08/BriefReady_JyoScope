@@ -1,0 +1,246 @@
+"use client";
+
+import React, { useState } from "react";
+import type { ChecklistItem, DeliverablesChecklist } from "@/lib/core/briefBuilder";
+import type { DecisionKey, RequirementStatus } from "@/lib/schemas";
+import type { CustomChecklistItem } from "@/lib/storage/drafts";
+import { StatusBadge } from "./StatusBadge";
+
+type GroupKey = "deliverables" | "responsibilities" | "notIncluded" | "toBeConfirmed";
+
+const GROUP_CONFIG: readonly {
+  key: GroupKey;
+  title: string;
+  subtitle: string;
+  allowCheckboxes: boolean;
+  defaultDecision: DecisionKey;
+  defaultStatus: RequirementStatus;
+}[] = [
+  {
+    key: "deliverables",
+    title: "Deliverables",
+    subtitle: "Confirmed build outputs and features.",
+    allowCheckboxes: true,
+    defaultDecision: "deliverable",
+    defaultStatus: "Confirmed",
+  },
+  {
+    key: "responsibilities",
+    title: "Responsibilities",
+    subtitle: "Handoffs, content ownership, hosting, and acceptance terms.",
+    allowCheckboxes: true,
+    defaultDecision: "responsibilities",
+    defaultStatus: "Confirmed",
+  },
+  {
+    key: "notIncluded",
+    title: "Not Included",
+    subtitle: "Explicitly excluded items (zero checkboxes — never tick as deliverables).",
+    allowCheckboxes: false,
+    defaultDecision: "exclusions",
+    defaultStatus: "Excluded",
+  },
+  {
+    key: "toBeConfirmed",
+    title: "To Be Confirmed",
+    subtitle: "Open, unclear, or conflict-locked gaps to resolve before final sign-off.",
+    allowCheckboxes: true,
+    defaultDecision: "features",
+    defaultStatus: "Unclear",
+  },
+];
+
+export function ChecklistPanel({
+  checklist,
+  checkedIds,
+  removedIds,
+  customItems,
+  onToggleCheck,
+  onAddCustomItem,
+  onRemoveItem,
+}: {
+  checklist: DeliverablesChecklist;
+  checkedIds: string[];
+  removedIds: string[];
+  customItems: CustomChecklistItem[];
+  onToggleCheck: (id: string) => void;
+  onAddCustomItem: (
+    group: GroupKey,
+    summary: string,
+    decision: DecisionKey,
+    status: RequirementStatus
+  ) => void;
+  onRemoveItem: (id: string, isCustom: boolean) => void;
+}) {
+  const [draftInputs, setDraftInputs] = useState<Record<GroupKey, string>>({
+    deliverables: "",
+    responsibilities: "",
+    notIncluded: "",
+    toBeConfirmed: "",
+  });
+
+  const checkedSet = new Set(checkedIds);
+  const removedSet = new Set(removedIds);
+
+  const handleAdd = (
+    group: GroupKey,
+    decision: DecisionKey,
+    status: RequirementStatus
+  ) => {
+    const text = draftInputs[group].trim();
+    if (!text) return;
+    onAddCustomItem(group, text, decision, status);
+    setDraftInputs((prev) => ({ ...prev, [group]: "" }));
+  };
+
+  return (
+    <div className="space-y-4">
+      {GROUP_CONFIG.map((group) => {
+        const baseItems: (ChecklistItem & { isCustom?: boolean })[] = checklist[
+          group.key
+        ]
+          .filter((item) => !removedSet.has(item.id))
+          .map((item) => ({ ...item, isCustom: false }));
+
+        const addedItems: (ChecklistItem & { isCustom?: boolean })[] =
+          customItems
+            .filter((c) => c.group === group.key)
+            .map((c) => ({
+              id: c.id,
+              decision: c.decision,
+              label: c.label,
+              summary: c.summary,
+              status: c.status,
+              sourceRequirementId: "",
+              isCustom: true,
+            }));
+
+        const items = [...baseItems, ...addedItems];
+
+        return (
+          <section
+            key={group.key}
+            aria-label={group.title}
+            className={`rounded-xl border p-4 ${
+              group.key === "notIncluded"
+                ? "border-slate-300 bg-slate-50/80"
+                : "border-slate-200 bg-white"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {group.title} ({items.length})
+                </h3>
+                <p className="text-xs text-slate-500">{group.subtitle}</p>
+              </div>
+              {group.key === "notIncluded" && (
+                <StatusBadge variant="Excluded" customLabel="Zero Checkboxes" />
+              )}
+            </div>
+
+            {items.length === 0 ? (
+              <p className="mt-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-3 py-2.5 text-xs text-slate-500">
+                No items in {group.title.toLowerCase()} yet.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {items.map((item) => {
+                  const isChecked = checkedSet.has(item.id);
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                    >
+                      {group.allowCheckboxes ? (
+                        <label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-3 text-sm text-slate-900">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => onToggleCheck(item.id)}
+                            className="h-5 w-5 shrink-0 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                          />
+                          <span
+                            className={
+                              isChecked ? "line-through text-slate-400" : ""
+                            }
+                          >
+                            <span className="font-medium text-slate-700">
+                              {item.label}:
+                            </span>{" "}
+                            {item.summary}
+                          </span>
+                        </label>
+                      ) : (
+                        <div className="flex min-h-[44px] flex-1 items-center gap-2.5 text-sm text-slate-800">
+                          <StatusBadge variant="Excluded" />
+                          <span>{item.summary}</span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        {group.allowCheckboxes && (
+                          <StatusBadge variant={item.status} />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onRemoveItem(item.id, Boolean(item.isCustom))
+                          }
+                          aria-label={`Remove ${item.summary}`}
+                          className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {/* Add custom item */}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={draftInputs[group.key]}
+                onChange={(e) =>
+                  setDraftInputs((prev) => ({
+                    ...prev,
+                    [group.key]: e.target.value,
+                  }))
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAdd(
+                      group.key,
+                      group.defaultDecision,
+                      group.defaultStatus
+                    );
+                  }
+                }}
+                placeholder={`Add ${group.title.toLowerCase()} item...`}
+                aria-label={`Add item to ${group.title}`}
+                className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  handleAdd(
+                    group.key,
+                    group.defaultDecision,
+                    group.defaultStatus
+                  )
+                }
+                className="min-h-[44px] rounded-lg border border-slate-300 bg-slate-50 px-4 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                Add
+              </button>
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

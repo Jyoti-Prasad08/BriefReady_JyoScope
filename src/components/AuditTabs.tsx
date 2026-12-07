@@ -1,0 +1,458 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import type { DeliverablesChecklist } from "@/lib/core/briefBuilder";
+import { DECISION_ORDER, DECISION_RUBRIC } from "@/lib/core/rubric";
+import type {
+  DecisionKey,
+  DraftQuestion,
+  RequirementStatus,
+  ScopeLedger,
+  UserDraft,
+  VerifiedRequirement,
+} from "@/lib/schemas";
+import type {
+  CustomChecklistItem,
+  SignOffPreferences,
+} from "@/lib/storage/drafts";
+import { BriefEditor } from "./BriefEditor";
+import { ChecklistPanel } from "./ChecklistPanel";
+import { ConflictCard } from "./ConflictCard";
+import { QuestionsPanel } from "./QuestionsPanel";
+import { SignOffPanel } from "./SignOffPanel";
+import { StatusBadge } from "./StatusBadge";
+
+export type AuditTabId =
+  | "audit"
+  | "brief"
+  | "checklist"
+  | "questions"
+  | "signoff";
+
+const TABS: readonly { id: AuditTabId; label: string }[] = [
+  { id: "audit", label: "Audit" },
+  { id: "brief", label: "Brief" },
+  { id: "checklist", label: "Checklist" },
+  { id: "questions", label: "Priority Qs" },
+  { id: "signoff", label: "Sign-Off" },
+];
+
+export function AuditTabs({
+  activeTab,
+  onChangeTab,
+  ledger,
+  draft,
+  checklist,
+  topBlockers,
+  selectedRequirementId,
+  onSelectRequirement,
+  onEditBriefField,
+  onResetBriefField,
+  onResolveConflict,
+  checkedChecklistIds,
+  removedChecklistIds,
+  customChecklistItems,
+  onToggleChecklist,
+  onAddChecklistItem,
+  onRemoveChecklistItem,
+  questionTone,
+  onChangeQuestionTone,
+  onChangeQuestions,
+  signOffOptions,
+  onChangeSignOffOptions,
+  onCopy,
+}: {
+  activeTab: AuditTabId;
+  onChangeTab: (tab: AuditTabId) => void;
+  ledger: ScopeLedger | null;
+  draft: UserDraft | null;
+  checklist: DeliverablesChecklist | null;
+  topBlockers: DecisionKey[];
+  selectedRequirementId: string | null;
+  onSelectRequirement: (id: string | null) => void;
+  onEditBriefField: (decision: DecisionKey, value: string) => void;
+  onResetBriefField: (decision: DecisionKey) => void;
+  onResolveConflict: (actionId: string, choice: "keep_a" | "keep_b") => void;
+  checkedChecklistIds: string[];
+  removedChecklistIds: string[];
+  customChecklistItems: CustomChecklistItem[];
+  onToggleChecklist: (id: string) => void;
+  onAddChecklistItem: (
+    group: "deliverables" | "responsibilities" | "notIncluded" | "toBeConfirmed",
+    summary: string,
+    decision: DecisionKey,
+    status: RequirementStatus
+  ) => void;
+  onRemoveChecklistItem: (id: string, isCustom: boolean) => void;
+  questionTone: "chat" | "email";
+  onChangeQuestionTone: (tone: "chat" | "email") => void;
+  onChangeQuestions: (next: DraftQuestion[]) => void;
+  signOffOptions: SignOffPreferences;
+  onChangeSignOffOptions: (next: SignOffPreferences) => void;
+  onCopy: (text: string) => void;
+}) {
+  const [secondaryDrawerOpen, setSecondaryDrawerOpen] = useState(false);
+
+  const activeReqs = useMemo(() => {
+    if (!ledger) return [];
+    return ledger.requirements.filter((r) => r.superseded_by_turn === null);
+  }, [ledger]);
+
+  const unresolvedConflicts = useMemo(() => {
+    if (!ledger) return [];
+    return ledger.diff_actions.filter(
+      (d) => d.action === "CONFLICT_LOCK" && d.requires_user_resolution
+    );
+  }, [ledger]);
+
+  const readinessStats = useMemo(() => {
+    if (!draft) {
+      return {
+        resolvedCount: 0,
+        confirmedReqs: [] as VerifiedRequirement[],
+        excludedReqs: [] as VerifiedRequirement[],
+        unclearReqs: [] as VerifiedRequirement[],
+        needsReviewReqs: [] as VerifiedRequirement[],
+        conflictReqs: [] as VerifiedRequirement[],
+        secondaryMissing: [] as DecisionKey[],
+      };
+    }
+
+    let resolvedCount = 0;
+    const openDecisions: DecisionKey[] = [];
+    for (const d of DECISION_ORDER) {
+      const field = draft.fields[d];
+      const status = field?.status ?? "Missing";
+      if (
+        status === "Confirmed" ||
+        (d === "exclusions" && status === "Excluded")
+      ) {
+        resolvedCount++;
+      } else {
+        openDecisions.push(d);
+      }
+    }
+
+    const topSet = new Set(topBlockers);
+    const secondaryMissing = openDecisions.filter((d) => !topSet.has(d));
+
+    return {
+      resolvedCount,
+      confirmedReqs: activeReqs.filter((r) => r.final_status === "Confirmed"),
+      excludedReqs: activeReqs.filter((r) => r.final_status === "Excluded"),
+      unclearReqs: activeReqs.filter((r) => r.final_status === "Unclear"),
+      needsReviewReqs: activeReqs.filter(
+        (r) => r.final_status === "Needs Review"
+      ),
+      conflictReqs: activeReqs.filter(
+        (r) => r.final_status === "Conflict Locked"
+      ),
+      secondaryMissing,
+    };
+  }, [draft, activeReqs, topBlockers]);
+
+  if (!ledger || !draft || !checklist) {
+    return (
+      <section
+        aria-label="Audit Results"
+        className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center"
+      >
+        <h2 className="text-base font-semibold text-slate-800">
+          Ready to Audit Client Scope
+        </h2>
+        <p className="mt-1.5 text-sm text-slate-500">
+          Pick one of the 6 sample presets or paste a client message to run the instant deterministic rules engine and verified AI audit.
+        </p>
+      </section>
+    );
+  }
+
+  const readinessPct = Math.round((readinessStats.resolvedCount / 12) * 100);
+
+  return (
+    <section
+      aria-label="Audit Workspace Tabs"
+      className="rounded-xl border border-slate-200 bg-white shadow-sm"
+    >
+      {/* 5-Tab Bar */}
+      <div
+        role="tablist"
+        aria-label="Scope Workbench Views"
+        className="flex flex-wrap border-b border-slate-200 bg-slate-50/70 px-2 pt-2"
+      >
+        {TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => onChangeTab(tab.id)}
+              className={`min-h-[44px] rounded-t-lg border-b-2 px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                isActive
+                  ? "border-slate-900 bg-white text-slate-900"
+                  : "border-transparent text-slate-600 hover:bg-white/60 hover:text-slate-900"
+              }`}
+            >
+              {tab.label}
+              {tab.id === "audit" && unresolvedConflicts.length > 0 && (
+                <span className="ml-1.5 inline-flex items-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {unresolvedConflicts.length}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tab Content */}
+      <div className="p-4">
+        {activeTab === "audit" && (
+          <div role="tabpanel" aria-label="Audit Summary" className="space-y-5">
+            {/* Readiness X/12 Meter */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Scope Readiness: {readinessStats.resolvedCount} / 12 Decisions
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Detected project type:{" "}
+                    <span className="font-semibold capitalize text-slate-800">
+                      {ledger.project_type}
+                    </span>
+                  </p>
+                </div>
+                <span className="font-mono text-lg font-bold text-slate-900">
+                  {readinessPct}%
+                </span>
+              </div>
+
+              <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all"
+                  style={{ width: `${readinessPct}%` }}
+                />
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <StatusBadge
+                  variant="Confirmed"
+                  customLabel={`Confirmed (${readinessStats.confirmedReqs.length})`}
+                />
+                <StatusBadge
+                  variant="Excluded"
+                  customLabel={`Excluded (${readinessStats.excludedReqs.length})`}
+                />
+                <StatusBadge
+                  variant="Unclear"
+                  customLabel={`Unclear (${readinessStats.unclearReqs.length})`}
+                />
+                <StatusBadge
+                  variant="Needs Review"
+                  customLabel={`Needs Review (${readinessStats.needsReviewReqs.length})`}
+                />
+                <StatusBadge
+                  variant="Conflict Locked"
+                  customLabel={`Conflict Locked (${readinessStats.conflictReqs.length})`}
+                />
+              </div>
+            </div>
+
+            {/* Active Conflict Cards */}
+            {unresolvedConflicts.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-rose-900">
+                  Conflicts Requiring Resolution ({unresolvedConflicts.length})
+                </h3>
+                {unresolvedConflicts.map((action) => (
+                  <ConflictCard
+                    key={action.id}
+                    ledger={ledger}
+                    action={action}
+                    onResolve={onResolveConflict}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Verified & Flagged Requirement Cards */}
+            <div className="space-y-2.5">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Extracted Claims ({activeReqs.length})
+              </h3>
+              {activeReqs.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-slate-200 p-4 text-xs text-slate-500">
+                  No explicit requirements were verified from the text yet. Review the missing blockers below.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {activeReqs.map((req) => {
+                    const isSelected = req.id === selectedRequirementId;
+                    return (
+                      <button
+                        key={req.id}
+                        type="button"
+                        onClick={() =>
+                          onSelectRequirement(isSelected ? null : req.id)
+                        }
+                        className={`flex min-h-[44px] w-full flex-col gap-1 rounded-xl border p-3 text-left transition-colors ${
+                          isSelected
+                            ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
+                            : "border-slate-200 bg-white hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-semibold text-slate-700">
+                              {DECISION_RUBRIC[req.decision].label}
+                            </span>
+                            <StatusBadge variant={req.final_status} />
+                          </div>
+                          <span className="font-mono text-[11px] text-slate-500">
+                            Turn {req.origin_turn_id} · {req.source}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-900">{req.summary}</p>
+                        {req.verifierTrace.length > 0 && (
+                          <p className="font-mono text-[11px] text-amber-800">
+                            Firewall: {req.verifierTrace.join(", ")}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Top 5-7 Missing Blockers */}
+            <div className="space-y-2.5">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Top Missing & Open Blockers ({topBlockers.length})
+              </h3>
+              {topBlockers.length === 0 ? (
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
+                  Zero open blockers — all 12 scope decisions are settled.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {topBlockers.map((decision) => {
+                    const meta = DECISION_RUBRIC[decision];
+                    const status = draft.fields[decision]?.status ?? "Missing";
+                    return (
+                      <li
+                        key={decision}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5"
+                      >
+                        <div>
+                          <span className="text-sm font-medium text-slate-900">
+                            {meta.label}
+                          </span>
+                          <p className="text-xs text-slate-500">
+                            {meta.canonicalQuestion}
+                          </p>
+                        </div>
+                        <StatusBadge variant={status} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {/* Expandable Secondary Drawer */}
+              {readinessStats.secondaryMissing.length > 0 && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    aria-expanded={secondaryDrawerOpen}
+                    onClick={() => setSecondaryDrawerOpen((v) => !v)}
+                    className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-white px-3 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    {secondaryDrawerOpen ? "Hide" : "Show"} secondary open decisions (
+                    {readinessStats.secondaryMissing.length})
+                  </button>
+
+                  {secondaryDrawerOpen && (
+                    <ul className="mt-2 space-y-2">
+                      {readinessStats.secondaryMissing.map((decision) => {
+                        const meta = DECISION_RUBRIC[decision];
+                        const status =
+                          draft.fields[decision]?.status ?? "Missing";
+                        return (
+                          <li
+                            key={decision}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5"
+                          >
+                            <div>
+                              <span className="text-sm font-medium text-slate-800">
+                                {meta.label}
+                              </span>
+                              <p className="text-xs text-slate-500">
+                                {meta.canonicalQuestion}
+                              </p>
+                            </div>
+                            <StatusBadge variant={status} />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === "brief" && (
+          <div role="tabpanel" aria-label="Brief Editor">
+            <BriefEditor
+              draft={draft}
+              onEditField={onEditBriefField}
+              onResetField={onResetBriefField}
+            />
+          </div>
+        )}
+
+        {activeTab === "checklist" && (
+          <div role="tabpanel" aria-label="Deliverables Checklist">
+            <ChecklistPanel
+              checklist={checklist}
+              checkedIds={checkedChecklistIds}
+              removedIds={removedChecklistIds}
+              customItems={customChecklistItems}
+              onToggleCheck={onToggleChecklist}
+              onAddCustomItem={onAddChecklistItem}
+              onRemoveItem={onRemoveChecklistItem}
+            />
+          </div>
+        )}
+
+        {activeTab === "questions" && (
+          <div role="tabpanel" aria-label="Priority Questions">
+            <QuestionsPanel
+              questions={draft.questions}
+              projectType={ledger.project_type}
+              tone={questionTone}
+              onChangeTone={onChangeQuestionTone}
+              onChangeQuestions={onChangeQuestions}
+              onCopy={onCopy}
+            />
+          </div>
+        )}
+
+        {activeTab === "signoff" && (
+          <div role="tabpanel" aria-label="Scope Sign-Off">
+            <SignOffPanel
+              ledger={ledger}
+              options={signOffOptions}
+              onChangeOptions={onChangeSignOffOptions}
+              onCopy={onCopy}
+            />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

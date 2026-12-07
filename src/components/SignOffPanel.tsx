@@ -1,0 +1,158 @@
+"use client";
+
+import React, { useMemo } from "react";
+import { composeSignOff } from "@/lib/core/signoff";
+import type { ScopeLedger } from "@/lib/schemas";
+import type { SignOffPreferences } from "@/lib/storage/drafts";
+
+export function SignOffPanel({
+  ledger,
+  options,
+  onChangeOptions,
+  onCopy,
+}: {
+  ledger: ScopeLedger;
+  options: SignOffPreferences;
+  onChangeOptions: (next: SignOffPreferences) => void;
+  onCopy: (text: string) => void;
+}) {
+  const signOffText = useMemo(
+    () =>
+      composeSignOff(ledger, {
+        includeExcluded: options.includeExcluded,
+        includeRevisions: options.includeRevisions,
+        revisionsCount: options.revisionsCount,
+        projectTitle: options.projectTitle,
+      }),
+    [ledger, options]
+  );
+
+  const handleDownloadMd = () => {
+    const content = `# ${
+      options.projectTitle.trim() || "Project"
+    } — Scope Sign-Off\n\n${signOffText}\n`;
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "scope-signoff.md";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <h3 className="text-sm font-semibold text-slate-900">
+          Deterministic Default-Free Sign-Off
+        </h3>
+        <p className="mt-1 text-xs text-slate-600">
+          Generated 100% deterministically from verified ledger facts. Unconfirmed decisions always appear as &ldquo;To be confirmed&rdquo;, and revisions appear only if opted in below.
+        </p>
+
+        <div className="mt-3 space-y-3">
+          <div>
+            <label
+              htmlFor="signoff-title"
+              className="block text-xs font-medium text-slate-700"
+            >
+              Project Title (optional)
+            </label>
+            <input
+              id="signoff-title"
+              type="text"
+              value={options.projectTitle}
+              onChange={(e) =>
+                onChangeOptions({ ...options, projectTitle: e.target.value })
+              }
+              placeholder="e.g. Aroma Bakery Website"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800">
+              <input
+                type="checkbox"
+                checked={options.includeExcluded}
+                onChange={(e) =>
+                  onChangeOptions({
+                    ...options,
+                    includeExcluded: e.target.checked,
+                  })
+                }
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              <span>Include Explicitly Excluded Section</span>
+            </label>
+
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800">
+              <input
+                type="checkbox"
+                checked={options.includeRevisions}
+                onChange={(e) =>
+                  onChangeOptions({
+                    ...options,
+                    includeRevisions: e.target.checked,
+                  })
+                }
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              <span>Opt-in: Include Revisions Clause</span>
+            </label>
+
+            {options.includeRevisions && (
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="revisions-count"
+                  className="text-xs font-medium text-slate-700"
+                >
+                  Rounds:
+                </label>
+                <select
+                  id="revisions-count"
+                  value={options.revisionsCount}
+                  onChange={(e) =>
+                    onChangeOptions({
+                      ...options,
+                      revisionsCount: Number(e.target.value),
+                    })
+                  }
+                  className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900"
+                >
+                  <option value={1}>1 round</option>
+                  <option value={2}>2 rounds</option>
+                  <option value={3}>3 rounds</option>
+                  <option value={5}>5 rounds</option>
+                </select>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-white p-4 font-sans text-sm leading-relaxed text-slate-900">
+        {signOffText}
+      </pre>
+
+      <div className="flex flex-wrap justify-end gap-3">
+        <button
+          type="button"
+          onClick={handleDownloadMd}
+          className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+        >
+          Download .md
+        </button>
+        <button
+          type="button"
+          onClick={() => onCopy(signOffText)}
+          className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+        >
+          Copy Sign-Off
+        </button>
+      </div>
+    </div>
+  );
+}

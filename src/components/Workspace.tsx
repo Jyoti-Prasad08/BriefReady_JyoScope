@@ -1,0 +1,945 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { buildBrief, type DeliverablesChecklist } from "@/lib/core/briefBuilder";
+import { assertSafetyInvariants } from "@/lib/core/invariants";
+import { resolveConflictAction } from "@/lib/core/ledger";
+import {
+  maskWithOffsetMap,
+  projectMaskedSpanToRaw,
+  type OffsetSegment,
+} from "@/lib/core/privacy";
+import { DECISION_RUBRIC } from "@/lib/core/rubric";
+import { analyzeDeterministic } from "@/lib/core/trackA";
+import type {
+  DecisionKey,
+  DraftQuestion,
+  RequirementStatus,
+  ScopeLedger,
+  UserDraft,
+  VerifiedRequirement,
+} from "@/lib/schemas";
+import {
+  clearSavedDraft,
+  loadSavedDraft,
+  saveDraft,
+  type CustomChecklistItem,
+  type SignOffPreferences,
+} from "@/lib/storage/drafts";
+import { AuditTabs, type AuditTabId } from "./AuditTabs";
+import { InputComposer, type ProjectTypeChoice } from "./InputComposer";
+import { copyWithFallback, ManualCopyModal } from "./ManualCopyModal";
+import {
+  ReplyLoopModal,
+  type ReconcilePreviewPayload,
+} from "./ReplyLoopModal";
+import { VerbatimPane } from "./VerbatimPane";
+
+type AnalysisMode =
+  | "idle"
+  | "trackA_only"
+  | "hybrid_verified"
+  | "deterministic_fallback";
+
+interface WorkspaceSnapshot {
+  rawText: string;
+  analyzedRawText: string | null;
+  projectTypeChoice: ProjectTypeChoice;
+  simulateOutage: boolean;
+  analysisMode: AnalysisMode;
+  fallbackReason: string | null;
+  promptInjectionDetected: boolean;
+  ledger: ScopeLedger | null;
+  apiLedger: ScopeLedger | null;
+  draft: UserDraft | null;
+  checkedChecklistIds: string[];
+  removedChecklistIds: string[];
+  customChecklistItems: CustomChecklistItem[];
+  questionTone: "chat" | "email";
+  signOffOptions: SignOffPreferences;
+}
+
+const DEFAULT_SIGNOFF_OPTIONS: SignOffPreferences = {
+  includeExcluded: true,
+  includeRevisions: false,
+  revisionsCount: 2,
+  projectTitle: "",
+};
+
+const MAX_UNDO_STEPS = 10;
+
+function restoreRawPlaceholdersInSummary(
+  summary: string,
+  segments: OffsetSegment[],
+  rawSource: string
+): string {
+  let out = summary;
+  for (const seg of segments) {
+    if (seg.isPii && seg.placeholder && out.includes(seg.placeholder)) {
+      out = out.split(seg.placeholder).join(rawSource.slice(seg.rawStart, seg.rawEnd));
+    }
+  }
+  return out;
+}
+
+function projectTurnRequirementsToRaw(
+  requirements: VerifiedRequirement[],
+  turnId: number,
+  rawSource: string,
+  segments: OffsetSegment[]
+): VerifiedRequirement[] {
+  return requirements.map((req) => {
+    if (req.origin_turn_id !== turnId || !req.span) {
+      return req;
+    }
+    const proj = projectMaskedSpanToRaw(
+      segments,
+      req.span.startChar,
+      req.span.endChar
+    );
+    const rawSlice = rawSource.slice(proj.startChar, proj.endChar);
+    const nextSummary = proj.touchesPii
+      ? restoreRawPlaceholdersInSummary(req.summary, segments, rawSource)
+      : req.summary;
+    return {
+      ...req,
+      summary: nextSummary,
+      evidence_quote: rawSlice,
+      span: { startChar: proj.startChar, endChar: proj.endChar },
+    };
+  });
+}
+
+function projectInitialServerLedgerToRaw(
+  serverLedger: ScopeLedger,
+  rawText: string,
+  maskedText: string,
+  segments: OffsetSegment[]
+): ScopeLedger {
+  const projectedReqs = projectTurnRequirementsToRaw(
+    serverLedger.requirements,
+    0,
+    rawText,
+    segments
+  );
+  return {
+    ...serverLedger,
+    turns: serverLedger.turns.map((t) =>
+      t.turn_id === 0
+        ? { ...t, raw_source: rawText, masked_source: maskedText }
+        : t
+    ),
+    requirements: projectedReqs,
+  };
+}
+
+export function Workspace() {
+  const [hydrated, setHydrated] = useState(false);
+  const [corruptRecovered, setCorruptRecovered] = useState(false);
+
+  const [rawText, setRawText] = useState("");
+  const [analyzedRawText, setAnalyzedRawText] = useState<string | null>(null);
+  const [projectTypeChoice, setProjectTypeChoice] =
+    useState<ProjectTypeChoice>("auto");
+  const [simulateOutage, setSimulateOutage] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisMode, setAnalysisMode] = useState<AnalysisMode>("idle");
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const [promptInjectionDetected, setPromptInjectionDetected] = useState(false);
+
+  const [ledger, setLedger] = useState<ScopeLedger | null>(null);
+  const [apiLedger, setApiLedger] = useState<ScopeLedger | null>(null);
+  const [draft, setDraft] = useState<UserDraft | null>(null);
+
+  const [checkedChecklistIds, setCheckedChecklistIds] = useState<string[]>([]);
+  const [removedChecklistIds, setRemovedChecklistIds] = useState<string[]>([]);
+  const [customChecklistItems, setCustomChecklistItems] = useState<
+    CustomChecklistItem[]
+  >([]);
+  const [questionTone, setQuestionTone] = useState<"chat" | "email">("chat");
+  const [signOffOptions, setSignOffOptions] = useState<SignOffPreferences>(
+    DEFAULT_SIGNOFF_OPTIONS
+  );
+
+  const [activeTab, setActiveTab] = useState<AuditTabId>("audit");
+  const [selectedRequirementId, setSelectedRequirementId] = useState<
+    string | null
+  >(null);
+  const [mobileShowOriginal, setMobileShowOriginal] = useState(false);
+
+  const [replyModalOpen, setReplyModalOpen] = useState(false);
+  const [manualCopyText, setManualCopyText] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<WorkspaceSnapshot[]>([]);
+
+  const analyzeSeqRef = useRef(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Rehydrate versioned localStorage safely on mount without SSR hydration mismatch
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const loaded = loadSavedDraft();
+      if (loaded.corruptRecovered) {
+        setCorruptRecovered(true);
+      }
+      if (loaded.draft) {
+        const d = loaded.draft;
+        setRawText(d.rawText);
+        setAnalyzedRawText(d.analyzedRawText);
+        setProjectTypeChoice(d.projectTypeChoice);
+        setSimulateOutage(d.simulateOutage);
+        setAnalysisMode(d.analysisMode);
+        setFallbackReason(d.fallbackReason);
+        setPromptInjectionDetected(d.promptInjectionDetected);
+        setLedger(d.ledger);
+        setApiLedger(d.apiLedger ?? d.ledger);
+        setDraft(d.draft);
+        setQuestionTone(d.questionTone);
+        setCheckedChecklistIds(d.checkedChecklistIds);
+        setRemovedChecklistIds(d.removedChecklistIds);
+        setCustomChecklistItems(d.customChecklistItems);
+        setSignOffOptions(d.signOffOptions);
+      }
+      setHydrated(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Persist to versioned localStorage whenever workspace state changes
+  useEffect(() => {
+    if (!hydrated) return;
+    saveDraft({
+      rawText,
+      analyzedRawText,
+      projectTypeChoice,
+      simulateOutage,
+      analysisMode,
+      fallbackReason,
+      promptInjectionDetected,
+      ledger,
+      apiLedger,
+      draft,
+      questionTone,
+      checkedChecklistIds,
+      removedChecklistIds,
+      customChecklistItems,
+      signOffOptions,
+    });
+  }, [
+    hydrated,
+    rawText,
+    analyzedRawText,
+    projectTypeChoice,
+    simulateOutage,
+    analysisMode,
+    fallbackReason,
+    promptInjectionDetected,
+    ledger,
+    apiLedger,
+    draft,
+    questionTone,
+    checkedChecklistIds,
+    removedChecklistIds,
+    customChecklistItems,
+    signOffOptions,
+  ]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2600);
+  }, []);
+
+  const currentSnapshot = useCallback(
+    (): WorkspaceSnapshot => ({
+      rawText,
+      analyzedRawText,
+      projectTypeChoice,
+      simulateOutage,
+      analysisMode,
+      fallbackReason,
+      promptInjectionDetected,
+      ledger,
+      apiLedger,
+      draft,
+      checkedChecklistIds,
+      removedChecklistIds,
+      customChecklistItems,
+      questionTone,
+      signOffOptions,
+    }),
+    [
+      rawText,
+      analyzedRawText,
+      projectTypeChoice,
+      simulateOutage,
+      analysisMode,
+      fallbackReason,
+      promptInjectionDetected,
+      ledger,
+      apiLedger,
+      draft,
+      checkedChecklistIds,
+      removedChecklistIds,
+      customChecklistItems,
+      questionTone,
+      signOffOptions,
+    ]
+  );
+
+  const pushUndo = useCallback(() => {
+    const snap = currentSnapshot();
+    setUndoStack((prev) => [...prev.slice(-(MAX_UNDO_STEPS - 1)), snap]);
+  }, [currentSnapshot]);
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    setUndoStack((s) => s.slice(0, -1));
+    setRawText(prev.rawText);
+    setAnalyzedRawText(prev.analyzedRawText);
+    setProjectTypeChoice(prev.projectTypeChoice);
+    setSimulateOutage(prev.simulateOutage);
+    setAnalysisMode(prev.analysisMode);
+    setFallbackReason(prev.fallbackReason);
+    setPromptInjectionDetected(prev.promptInjectionDetected);
+    setLedger(prev.ledger);
+    setApiLedger(prev.apiLedger);
+    setDraft(prev.draft);
+    setCheckedChecklistIds(prev.checkedChecklistIds);
+    setRemovedChecklistIds(prev.removedChecklistIds);
+    setCustomChecklistItems(prev.customChecklistItems);
+    setQuestionTone(prev.questionTone);
+    setSignOffOptions(prev.signOffOptions);
+    setSelectedRequirementId(null);
+    showToast("Reverted last change");
+  };
+
+  const handleClearSavedData = () => {
+    clearSavedDraft();
+    setRawText("");
+    setAnalyzedRawText(null);
+    setProjectTypeChoice("auto");
+    setSimulateOutage(false);
+    setAnalysisMode("idle");
+    setFallbackReason(null);
+    setPromptInjectionDetected(false);
+    setLedger(null);
+    setApiLedger(null);
+    setDraft(null);
+    setCheckedChecklistIds([]);
+    setRemovedChecklistIds([]);
+    setCustomChecklistItems([]);
+    setQuestionTone("chat");
+    setSignOffOptions(DEFAULT_SIGNOFF_OPTIONS);
+    setSelectedRequirementId(null);
+    setUndoStack([]);
+    setCorruptRecovered(false);
+    showToast("Saved data cleared");
+  };
+
+  // Recompute checklist & topBlockers deterministically from current ledger + draft
+  const derivedBrief = useMemo(() => {
+    if (!ledger) return null;
+    return buildBrief(ledger, {
+      existingDraft: draft ?? undefined,
+      signOffOptions: {
+        includeExcluded: signOffOptions.includeExcluded,
+        includeRevisions: signOffOptions.includeRevisions,
+        revisionsCount: signOffOptions.revisionsCount,
+        projectTitle: signOffOptions.projectTitle,
+      },
+    });
+  }, [ledger, draft, signOffOptions]);
+
+  const checklist: DeliverablesChecklist | null =
+    derivedBrief?.checklist ?? null;
+  const topBlockers: DecisionKey[] = derivedBrief?.topBlockers ?? [];
+
+  const handleAnalyze = async () => {
+    if (!rawText.trim() || rawText.length > 8000) return;
+
+    if (ledger) {
+      pushUndo();
+    }
+
+    const requestId = ++analyzeSeqRef.current;
+    const targetRaw = rawText;
+    const overrideType =
+      projectTypeChoice === "auto" ? undefined : projectTypeChoice;
+
+    // 1. Instant <20ms browser Track A execution
+    const maskRes = maskWithOffsetMap(targetRaw);
+    const localTrackA = analyzeDeterministic(targetRaw, {
+      projectType: overrideType,
+      maskedSource: maskRes.maskedText,
+    });
+    const maskedTrackA = analyzeDeterministic(maskRes.maskedText, {
+      projectType: overrideType,
+      maskedSource: maskRes.maskedText,
+    });
+    const localBuilt = buildBrief(localTrackA.ledger);
+    assertSafetyInvariants(localTrackA.ledger, localBuilt.draft);
+
+    setLedger(localTrackA.ledger);
+    setApiLedger(maskedTrackA.ledger);
+    setDraft(localBuilt.draft);
+    setAnalyzedRawText(targetRaw);
+    setAnalysisMode("trackA_only");
+    setFallbackReason(null);
+    setPromptInjectionDetected(false);
+    setSelectedRequirementId(null);
+    setCheckedChecklistIds([]);
+    setRemovedChecklistIds([]);
+
+    // 2. Call /api/analyze with PII-masked text and merge verified hybrid result
+    setIsAnalyzing(true);
+    try {
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          maskedText: maskRes.maskedText,
+          projectType: overrideType,
+          simulateOutage,
+        }),
+      });
+
+      if (requestId !== analyzeSeqRef.current) return;
+
+      if (!response.ok) {
+        setAnalysisMode("deterministic_fallback");
+        setFallbackReason(`http_${response.status}`);
+        return;
+      }
+
+      const json = (await response.json()) as {
+        mode: "hybrid_verified" | "deterministic_fallback";
+        fallbackReason?: string;
+        ledger: ScopeLedger;
+        promptInjectionDetected?: boolean;
+      };
+
+      if (requestId !== analyzeSeqRef.current) return;
+
+      const projectedLedger = projectInitialServerLedgerToRaw(
+        json.ledger,
+        targetRaw,
+        maskRes.maskedText,
+        maskRes.segments
+      );
+      const hybridBuilt = buildBrief(projectedLedger);
+      assertSafetyInvariants(projectedLedger, hybridBuilt.draft);
+
+      setApiLedger(json.ledger);
+      setLedger(projectedLedger);
+      setDraft(hybridBuilt.draft);
+      setAnalysisMode(json.mode);
+      setFallbackReason(json.fallbackReason ?? null);
+      setPromptInjectionDetected(Boolean(json.promptInjectionDetected));
+    } catch {
+      if (requestId !== analyzeSeqRef.current) return;
+      setAnalysisMode("deterministic_fallback");
+      setFallbackReason("network_error");
+    } finally {
+      if (requestId === analyzeSeqRef.current) {
+        setIsAnalyzing(false);
+      }
+    }
+  };
+
+  const handleEditBriefField = (decision: DecisionKey, value: string) => {
+    if (!draft) return;
+    const prevField = draft.fields[decision];
+    if (!prevField?.edited) {
+      pushUndo();
+    }
+    const meta = DECISION_RUBRIC[decision];
+    const nextStatus: RequirementStatus =
+      value.trim() && value.trim() !== "To be confirmed"
+        ? prevField?.status === "Excluded"
+          ? "Excluded"
+          : "Confirmed"
+        : prevField?.status ?? "Missing";
+
+    setDraft({
+      ...draft,
+      fields: {
+        ...draft.fields,
+        [decision]: {
+          decision,
+          label: prevField?.label ?? meta.label,
+          value,
+          status: nextStatus,
+          edited: true,
+          source_requirement_ids: prevField?.source_requirement_ids ?? [],
+        },
+      },
+    });
+  };
+
+  const handleResetBriefField = (decision: DecisionKey) => {
+    if (!draft || !ledger) return;
+    pushUndo();
+    const cleanedDraft: UserDraft = {
+      ...draft,
+      fields: {
+        ...draft.fields,
+        [decision]: {
+          ...(draft.fields[decision] ?? {
+            decision,
+            label: DECISION_RUBRIC[decision].label,
+            value: "To be confirmed",
+            status: "Missing",
+            source_requirement_ids: [],
+          }),
+          edited: false,
+        },
+      },
+    };
+    const rebuilt = buildBrief(ledger, { existingDraft: cleanedDraft });
+    assertSafetyInvariants(ledger, rebuilt.draft);
+    setDraft(rebuilt.draft);
+    showToast(`Reset ${DECISION_RUBRIC[decision].label}`);
+  };
+
+  const handleResolveConflict = (
+    actionId: string,
+    choice: "keep_a" | "keep_b"
+  ) => {
+    if (!ledger) return;
+    pushUndo();
+    const resolved = resolveConflictAction(ledger, actionId, choice);
+    if (!resolved.resolved) return;
+
+    const apiResolved = apiLedger
+      ? resolveConflictAction(apiLedger, actionId, choice).ledger
+      : null;
+
+    const rebuilt = buildBrief(resolved.ledger, {
+      existingDraft: draft ?? undefined,
+    });
+    assertSafetyInvariants(resolved.ledger, rebuilt.draft);
+
+    setLedger(resolved.ledger);
+    if (apiResolved) setApiLedger(apiResolved);
+    setDraft(rebuilt.draft);
+    showToast(choice === "keep_a" ? "Kept Option A" : "Kept Option B");
+  };
+
+  const handleApplyReplyDiff = (payload: ReconcilePreviewPayload) => {
+    if (!ledger || !apiLedger) return;
+    pushUndo();
+
+    const nextTurnId = payload.nextTurnId;
+    const serverPreview = payload.previewLedger;
+
+    // Preserve Turn 0 raw spans & text, and project Turn k spans back to rawReplyText
+    const existingTurn0 = ledger.turns.find((t) => t.turn_id === 0);
+    const turn0ReqById = new Map(
+      ledger.requirements
+        .filter((r) => r.origin_turn_id === 0)
+        .map((r) => [r.id, r])
+    );
+
+    const projectedTurnReqs = projectTurnRequirementsToRaw(
+      serverPreview.requirements,
+      nextTurnId,
+      payload.rawReplyText,
+      payload.replySegments
+    );
+
+    // Handle PROTECTED_DIFF choices (Keep Edit vs Replace with Client Reply)
+    const nextDraft = draft ? { ...draft, fields: { ...draft.fields } } : undefined;
+    const replacedReqIds = new Set<string>();
+    const keptEditReqIds = new Set<string>();
+
+    for (const action of payload.diff) {
+      if (action.action !== "PROTECTED_DIFF") continue;
+      const choice =
+        payload.protectedChoices[action.id] ?? "keep_edit";
+      if (choice === "replace_with_incoming") {
+        replacedReqIds.add(action.incoming_requirement_id);
+        if (nextDraft && nextDraft.fields[action.decision]) {
+          nextDraft.fields[action.decision] = {
+            ...nextDraft.fields[action.decision]!,
+            edited: false,
+          };
+        }
+      } else {
+        keptEditReqIds.add(action.incoming_requirement_id);
+      }
+    }
+
+    const mergedReqs = projectedTurnReqs.map((r) => {
+      if (r.origin_turn_id === 0) {
+        const rawT0 = turn0ReqById.get(r.id);
+        if (rawT0) {
+          return {
+            ...r,
+            summary: rawT0.summary,
+            evidence_quote: rawT0.evidence_quote,
+            span: rawT0.span,
+          };
+        }
+      }
+      if (replacedReqIds.has(r.id)) {
+        const restored =
+          r.proposed_status === "Excluded" ? "Excluded" : "Confirmed";
+        return { ...r, final_status: restored as RequirementStatus };
+      }
+      return r;
+    });
+
+    const updatedDiffActions = serverPreview.diff_actions.map((d) => {
+      if (d.action !== "PROTECTED_DIFF") return d;
+      const choice = payload.protectedChoices[d.id] ?? "keep_edit";
+      return {
+        ...d,
+        requires_user_resolution: false,
+        resolution: choice,
+      };
+    });
+
+    const nextRawLedger: ScopeLedger = {
+      ...serverPreview,
+      turns: serverPreview.turns.map((t) => {
+        if (t.turn_id === 0 && existingTurn0) return existingTurn0;
+        if (t.turn_id === nextTurnId) {
+          return {
+            ...t,
+            raw_source: payload.rawReplyText,
+            masked_source: payload.maskedReplyText,
+          };
+        }
+        return t;
+      }),
+      requirements: mergedReqs,
+      diff_actions: updatedDiffActions,
+    };
+
+    const built = buildBrief(nextRawLedger, { existingDraft: nextDraft });
+    // Mark answered questions from PROMOTE/SUPERSEDE diff actions
+    const answeredSet = new Set(
+      payload.diff
+        .filter((d) => d.action === "PROMOTE" || d.action === "SUPERSEDE")
+        .map((d) => d.decision)
+    );
+    const updatedQuestions = built.draft.questions.map((q) =>
+      answeredSet.has(q.decision)
+        ? { ...q, answered: true, answered_in_turn: nextTurnId }
+        : q
+    );
+    const finalDraft: UserDraft = { ...built.draft, questions: updatedQuestions };
+
+    assertSafetyInvariants(nextRawLedger, finalDraft);
+
+    setLedger(nextRawLedger);
+    setApiLedger({ ...serverPreview, diff_actions: updatedDiffActions });
+    setDraft(finalDraft);
+    setReplyModalOpen(false);
+    showToast(`Applied Turn ${nextTurnId} reply updates`);
+  };
+
+  const handleToggleChecklist = (id: string) => {
+    pushUndo();
+    setCheckedChecklistIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleAddChecklistItem = (
+    group: "deliverables" | "responsibilities" | "notIncluded" | "toBeConfirmed",
+    summary: string,
+    decision: DecisionKey,
+    status: RequirementStatus
+  ) => {
+    pushUndo();
+    const item: CustomChecklistItem = {
+      id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      group,
+      decision,
+      label: DECISION_RUBRIC[decision].label,
+      summary,
+      status,
+    };
+    setCustomChecklistItems((prev) => [...prev, item]);
+  };
+
+  const handleRemoveChecklistItem = (id: string, isCustom: boolean) => {
+    pushUndo();
+    if (isCustom) {
+      setCustomChecklistItems((prev) => prev.filter((c) => c.id !== id));
+    } else {
+      setRemovedChecklistIds((prev) =>
+        prev.includes(id) ? prev : [...prev, id]
+      );
+    }
+  };
+
+  const handleChangeQuestions = (next: DraftQuestion[]) => {
+    if (!draft) return;
+    pushUndo();
+    setDraft({ ...draft, questions: next });
+  };
+
+  const handleCopy = (text: string) => {
+    void copyWithFallback(
+      text,
+      () => showToast("Copied to clipboard"),
+      (blockedText) => setManualCopyText(blockedText)
+    );
+  };
+
+  const isStale =
+    ledger !== null &&
+    analyzedRawText !== null &&
+    rawText !== analyzedRawText;
+
+  const hasTurn1Applied = Boolean(ledger && ledger.turns.some((t) => t.turn_id >= 1));
+
+  return (
+    <div className="min-h-screen bg-slate-100/70 text-slate-900">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white">
+              BR
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-base font-bold tracking-tight text-slate-900">
+                  BriefReady v2.0
+                </h1>
+                {analysisMode !== "idle" && (
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      analysisMode === "hybrid_verified"
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                        : analysisMode === "trackA_only"
+                          ? "border-sky-300 bg-sky-50 text-sky-800"
+                          : "border-amber-300 bg-amber-50 text-amber-900"
+                    }`}
+                  >
+                    {analysisMode === "hybrid_verified"
+                      ? "Hybrid Verified"
+                      : analysisMode === "trackA_only"
+                        ? "Instant Track A..."
+                        : `Fallback Rules (${fallbackReason ?? "offline"})`}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500">
+                Evidence-first client scoping workbench · Zero login · Local draft persistence
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {ledger && (
+              <button
+                type="button"
+                disabled={hasTurn1Applied}
+                onClick={() => setReplyModalOpen(true)}
+                className="min-h-[44px] rounded-lg border border-slate-900 bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:border-emerald-300 disabled:bg-emerald-50 disabled:text-emerald-800"
+              >
+                {hasTurn1Applied
+                  ? "Client Reply Applied (Turn 1)"
+                  : "Paste Client Reply"}
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={undoStack.length === 0}
+              onClick={handleUndo}
+              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              Undo ({undoStack.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClearSavedData}
+              className="min-h-[44px] rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+            >
+              Clear Saved Data
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main id="main-content" className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+        {/* Corrupt localStorage Recovery Notice */}
+        {corruptRecovered && (
+          <div
+            role="status"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+          >
+            <span>
+              Recovered cleanly from corrupted browser storage. Your workspace has been reset.
+            </span>
+            <button
+              type="button"
+              onClick={() => setCorruptRecovered(false)}
+              className="min-h-[44px] rounded-lg border border-amber-300 bg-white px-3 font-medium text-amber-900"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Prompt Injection Guard Notice */}
+        {promptInjectionDetected && (
+          <div
+            role="status"
+            className="mb-4 rounded-xl border border-orange-300 bg-orange-50 px-4 py-3 text-xs text-orange-950"
+          >
+            <strong>Untrusted-Input Guard Triggered:</strong> Instruction-like text was detected inside the client message. The fail-closed firewall treated it strictly as untrusted data.
+          </div>
+        )}
+
+        {/* Stale-Result Warning Banner */}
+        {isStale && (
+          <div
+            role="alert"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm"
+          >
+            <span>
+              <strong>Stale Results:</strong> You edited the client message after the last audit. Re-audit to update highlights and scope fields.
+            </span>
+            <button
+              type="button"
+              onClick={handleAnalyze}
+              disabled={isAnalyzing || rawText.length > 8000 || !rawText.trim()}
+              className="min-h-[44px] rounded-lg bg-amber-900 px-4 text-xs font-semibold text-white hover:bg-amber-950"
+            >
+              Re-Audit Now
+            </button>
+          </div>
+        )}
+
+        {/* Mobile Stacked View Toggle (< lg) */}
+        <div className="mb-4 flex gap-2 lg:hidden" role="group" aria-label="Mobile pane toggle">
+          <button
+            type="button"
+            onClick={() => setMobileShowOriginal(false)}
+            aria-pressed={!mobileShowOriginal}
+            className={`min-h-[44px] flex-1 rounded-lg border text-xs font-semibold ${
+              !mobileShowOriginal
+                ? "border-slate-900 bg-slate-900 text-white"
+                : "border-slate-300 bg-white text-slate-700"
+            }`}
+          >
+            Audit & Brief
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileShowOriginal(true)}
+            aria-pressed={mobileShowOriginal}
+            className={`min-h-[44px] flex-1 rounded-lg border text-xs font-semibold ${
+              mobileShowOriginal
+                ? "border-slate-900 bg-slate-900 text-white"
+                : "border-slate-300 bg-white text-slate-700"
+            }`}
+          >
+            View Original
+          </button>
+        </div>
+
+        {/* Desktop Split-Screen / Mobile Stacked Grid */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+          {/* Left Pane: Input Composer + Verbatim Source */}
+          <div
+            className={`space-y-5 lg:col-span-5 ${
+              mobileShowOriginal ? "block" : "block"
+            }`}
+          >
+            <InputComposer
+              rawText={rawText}
+              onChangeRawText={setRawText}
+              projectTypeChoice={projectTypeChoice}
+              onChangeProjectType={setProjectTypeChoice}
+              simulateOutage={simulateOutage}
+              onToggleOutage={setSimulateOutage}
+              onAnalyze={handleAnalyze}
+              isAnalyzing={isAnalyzing}
+              hasResult={ledger !== null}
+            />
+
+            <div className={mobileShowOriginal ? "block" : "hidden lg:block"}>
+              <VerbatimPane
+                ledger={ledger}
+                selectedRequirementId={selectedRequirementId}
+                onSelectRequirement={(id) => {
+                  setSelectedRequirementId(id);
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Right Pane: 5-Tab Audit Workbench */}
+          <div
+            className={`lg:col-span-7 ${
+              mobileShowOriginal ? "hidden lg:block" : "block"
+            }`}
+          >
+            <AuditTabs
+              activeTab={activeTab}
+              onChangeTab={setActiveTab}
+              ledger={ledger}
+              draft={draft}
+              checklist={checklist}
+              topBlockers={topBlockers}
+              selectedRequirementId={selectedRequirementId}
+              onSelectRequirement={(id) => {
+                setSelectedRequirementId(id);
+              }}
+              onEditBriefField={handleEditBriefField}
+              onResetBriefField={handleResetBriefField}
+              onResolveConflict={handleResolveConflict}
+              checkedChecklistIds={checkedChecklistIds}
+              removedChecklistIds={removedChecklistIds}
+              customChecklistItems={customChecklistItems}
+              onToggleChecklist={handleToggleChecklist}
+              onAddChecklistItem={handleAddChecklistItem}
+              onRemoveChecklistItem={handleRemoveChecklistItem}
+              questionTone={questionTone}
+              onChangeQuestionTone={setQuestionTone}
+              onChangeQuestions={handleChangeQuestions}
+              signOffOptions={signOffOptions}
+              onChangeSignOffOptions={setSignOffOptions}
+              onCopy={handleCopy}
+            />
+          </div>
+        </div>
+      </main>
+
+      {/* Modals & Toasts */}
+      <ReplyLoopModal
+        isOpen={replyModalOpen}
+        apiLedger={apiLedger}
+        existingDraft={draft}
+        simulateOutage={simulateOutage}
+        onClose={() => setReplyModalOpen(false)}
+        onApply={handleApplyReplyDiff}
+      />
+
+      <ManualCopyModal
+        text={manualCopyText}
+        onClose={() => setManualCopyText(null)}
+      />
+
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-lg"
+        >
+          {toastMessage}
+        </div>
+      )}
+    </div>
+  );
+}
