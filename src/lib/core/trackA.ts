@@ -50,6 +50,21 @@ function slugifySlot(prefix: string, quote: string, fallbackIdx: number): string
 const DELIVERABLE_RE =
   /\b(?:\d+(?:-|\s)?pages?\s+)?(?:[a-z]+\s+){0,3}(?:website|web\s*app|mobile\s*app|app|portal|store|shop|landing\s+page|logo|brand\s+identity|branding|dashboard|platform|redesign)\b/i;
 
+const DELIVERABLE_LEADING_FILLER_RE =
+  /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|please|kindly)\b[,\s]*/i;
+
+function tightenDeliverableQuote(matched: string): string {
+  let tightened = matched.trim();
+  while (true) {
+    const next = tightened
+      .replace(DELIVERABLE_LEADING_FILLER_RE, "")
+      .trimStart();
+    if (next === tightened || !next) break;
+    tightened = next;
+  }
+  return tightened;
+}
+
 const PAGES_COUNT_GLOBAL_RE =
   /\b\d+\s*(?:-|\s)?(?:pages?|screens?|sections?|views?|tabs?)\b/gi;
 
@@ -234,6 +249,7 @@ export function extractTrackARequirements(
     // 3. Deliverable
     const delivMatch = DELIVERABLE_RE.exec(text);
     if (delivMatch) {
+      const delivQuote = tightenDeliverableQuote(delivMatch[0]);
       matchedCategories++;
       pushVerified(
         results,
@@ -244,13 +260,14 @@ export function extractTrackARequirements(
           slot_key: "primary_deliverable",
           proposed_status: "Confirmed",
           facet: "requirement",
-          summary: delivMatch[0].trim(),
-          evidence_quote: delivMatch[0].trim(),
+          summary: delivQuote,
+          evidence_quote: delivQuote,
           contradicts_slot_key: null,
         },
         clauses,
         turnId,
-        seq++
+        seq++,
+        clause
       );
     }
 

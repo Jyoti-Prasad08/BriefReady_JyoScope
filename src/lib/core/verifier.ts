@@ -11,7 +11,7 @@ const NEGATION_PRE_RE =
   /\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\s+(?:need|want|include|add|build|put)|do\s+not\s+(?:need|want|include|add|build|put)|won'?t\s+need|not\s+(?:needed|required|now|this\s+phase)|leave\s+out|hold\s+off\s+on|never)\b/i;
 
 const NEGATION_POST_RE =
-  /\b(?:mat\s+(?:lagana|rakhna|dalna|daalna|banana|add\s+karna|karo)|nahi\s+(?:chahiye|chahie|lagana|rakhna)|nahin\s+(?:chahiye|chahie|lagana|rakhna)|nai\s+(?:chahiye|chahie)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
+  /\b(?:(?:bhi|hi|to|wala)\s+)?(?:(?:mat|nahi|nahin|nai)\s+(?:(?:bhi|hi|to|wala)\s+)?(?:lagana|add\s+karna|dalna|daalna|rakhna|banana|chahiye|chahie|karo|karna)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
 
 const FALSE_NEGATION_RE = /\b(?:no\s+(?:idea|problem|worries)|not\s+(?:sure|decided|only))\b/i;
 

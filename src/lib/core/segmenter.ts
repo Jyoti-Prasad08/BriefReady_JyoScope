@@ -53,11 +53,13 @@ const QUESTION_START_RE =
 const CONTEXT_RE =
   /\b(?:(?:old|current|existing|previous)\s+(?:site|website|blog|app|page|store|portal)|still\s+online|just\s+(?:for|so\s+you\s+can\s+see)|for\s+reference|for\s+context|currently\s+(?:on|using|hosted|running)|right\s+now\s+we\s+(?:have|use)|background:)\b/i;
 
-const EXCLUSION_RE =
-  /\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\s+(?:need|want|include|add|build|put)|do\s+not\s+(?:need|want|include|add|build|put)|won'?t\s+need|not\s+(?:needed|required|now|this\s+phase)|leave\s+out|hold\s+off\s+on|mat\s+(?:lagana|rakhna|dalna|daalna|banana|add\s+karna|karo)|nahi\s+(?:chahiye|chahie|lagana|rakhna)|nahin\s+(?:chahiye|chahie|lagana|rakhna)|nai\s+(?:chahiye|chahie)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
-
 const HINGLISH_POST_NEG_RE =
-  /\b(?:mat\s+(?:lagana|rakhna|dalna|daalna|banana|add\s+karna|karo)|nahi\s+(?:chahiye|chahie|lagana|rakhna)|nahin\s+(?:chahiye|chahie|lagana|rakhna)|nai\s+(?:chahiye|chahie)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
+  /\b(?:(?:bhi|hi|to|wala)\s+)?(?:(?:mat|nahi|nahin|nai)\s+(?:(?:bhi|hi|to|wala)\s+)?(?:lagana|add\s+karna|dalna|daalna|rakhna|banana|chahiye|chahie|karo|karna)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
+
+const EXCLUSION_RE = new RegExp(
+  `\\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\\s+(?:need|want|include|add|build|put)|do\\s+not\\s+(?:need|want|include|add|build|put)|won'?t\\s+need|not\\s+(?:needed|required|now|this\\s+phase)|leave\\s+out|hold\\s+off\\s+on)\\b|${HINGLISH_POST_NEG_RE.source}`,
+  "i"
+);
 
 const HINGLISH_POST_NEG_END_RE = new RegExp(
   `${HINGLISH_POST_NEG_RE.source}\\s*$`,
@@ -258,10 +260,23 @@ function splitSentenceIntoClauses(text: string, sentSpan: RawSpan): RawSpan[] {
       if (/\d/.test(prev) && /\d/.test(next)) continue; // numeric comma 25,000
       const leftText = text.slice(start, i);
       const rightTrimmed = text.slice(i + 1, sentSpan.endChar).trimStart();
+      const leftExcl = hasClauseExclusionCue(leftText);
+      const coordAfterComma = /^(?:and|aur)\b/i.exec(rightTrimmed);
+      const afterCoordComma = coordAfterComma
+        ? rightTrimmed.slice(coordAfterComma[0].length).trimStart()
+        : "";
+      const coordSplitAfterComma =
+        coordAfterComma !== null &&
+        (HINGLISH_POST_NEG_END_RE.test(leftText.trim()) ||
+          hasClauseExclusionCue(afterCoordComma) ||
+          (leftExcl && POSITIVE_AFTER_NEG_RE.test(afterCoordComma)));
+
       if (
         COMMA_CLAUSE_RIGHT_RE.test(rightTrimmed) ||
-        (hasClauseExclusionCue(leftText) &&
-          TOPIC_SHIFT_AFTER_EXCL_RE.test(rightTrimmed))
+        coordSplitAfterComma ||
+        (leftExcl &&
+          (TOPIC_SHIFT_AFTER_EXCL_RE.test(rightTrimmed) ||
+            hasClauseExclusionCue(rightTrimmed)))
       ) {
         const span = trimSpan(text, start, i);
         if (span) results.push(span);
@@ -293,7 +308,7 @@ function splitSentenceIntoClauses(text: string, sentSpan: RawSpan): RawSpan[] {
             (leftExcl && POSITIVE_AFTER_NEG_RE.test(afterCoord)) ||
             (leftExcl && NEGATION_START_RE.test(afterCoord)) ||
             HINGLISH_POST_NEG_END_RE.test(leftSlice.trim()) ||
-            (!leftExcl && HINGLISH_POST_NEG_RE.test(afterCoord));
+            HINGLISH_POST_NEG_RE.test(afterCoord);
           if (shouldSplitCoord) {
             const span = trimSpan(text, start, i);
             if (span) results.push(span);
