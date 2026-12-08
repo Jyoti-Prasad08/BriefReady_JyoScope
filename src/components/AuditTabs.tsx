@@ -189,6 +189,11 @@ export function AuditTabs({
     };
   }, [draft, activeReqs, topBlockers]);
 
+  const p0Blockers = useMemo(
+    () => (ledger ? quoteBlockers(ledger) : { open: 0, total: 0 }),
+    [ledger]
+  );
+
   if (!ledger || !draft || !checklist) {
     return (
       <section
@@ -206,7 +211,6 @@ export function AuditTabs({
   }
 
   const readinessPct = Math.round((readinessStats.resolvedCount / 12) * 100);
-  const p0Blockers = useMemo(() => quoteBlockers(ledger), [ledger]);
 
   return (
     <section
