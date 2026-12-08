@@ -50,7 +50,7 @@ export function SignOffPanel({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+      <div className="print-hide rounded-xl border border-slate-200 bg-slate-50 p-4">
         <h3 className="text-sm font-semibold text-slate-900">
           Deterministic Default-Free Sign-Off
         </h3>
@@ -143,7 +143,14 @@ export function SignOffPanel({
         {signOffText}
       </pre>
 
-      <div className="flex flex-wrap justify-end gap-3">
+      <div className="print-hide flex flex-wrap justify-end gap-3">
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+        >
+          Print / Save as PDF
+        </button>
         <button
           type="button"
           onClick={handleDownloadMd}

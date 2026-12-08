@@ -889,10 +889,10 @@ export function Workspace() {
         </div>
 
         {/* Desktop Split-Screen / Mobile Stacked Grid */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start print:block">
           {/* Left Pane: Input Composer + Verbatim Source */}
           <div
-            className={`space-y-5 lg:col-span-5 ${
+            className={`print-hide space-y-5 lg:col-span-5 ${
               mobileShowOriginal ? "block" : "block"
             }`}
           >

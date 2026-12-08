@@ -36,20 +36,33 @@ export function BriefEditor({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+      <div className="print-hide flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
         <span>
           Only verified Confirmed or Excluded details are auto-filled. Unresolved or Conflict Locked items remain <strong>{TBC}</strong>.
         </span>
-        <button
-          type="button"
-          onClick={() => onCopy(buildBriefText(ledger, draft.fields))}
-          className="min-h-[44px] shrink-0 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
-        >
-          Copy Brief
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="min-h-[44px] shrink-0 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+          >
+            Print / Save as PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => onCopy(buildBriefText(ledger, draft.fields))}
+            className="min-h-[44px] shrink-0 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            Copy Brief
+          </button>
+        </div>
       </div>
 
-      <div className="space-y-2.5">
+      <pre className="hidden whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-900 print:block">
+        {buildBriefText(ledger, draft.fields)}
+      </pre>
+
+      <div className="print-hide space-y-2.5">
         {DECISION_ORDER.map((decision) => {
           const meta = DECISION_RUBRIC[decision];
           const field: DraftField = draft.fields[decision] ?? {
