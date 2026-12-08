@@ -1,13 +1,19 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { z } from "zod";
 import {
+  DEFAULT_ATTEMPT_MS,
+  DEFAULT_MIN_RETRY_MS,
+  getDeadlineDefaultsFromEnv,
+  runWithDeadline,
+} from "./deadline";
+import {
   GeminiExtractionSchema,
   type GeminiExtraction,
   type ProjectType,
 } from "../schemas";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-export const DEFAULT_GEMINI_TIMEOUT_MS = 7_000;
+export const DEFAULT_GEMINI_TIMEOUT_MS = DEFAULT_ATTEMPT_MS;
 
 export type GeminiFailureReason =
   | "missing_api_key"
@@ -40,6 +46,9 @@ export interface GeminiExtractOptions {
   apiKey?: string;
   model?: string;
   timeoutMs?: number;
+  attemptMs?: number;
+  totalMs?: number;
+  minRetryMs?: number;
   projectTypeHint?: ProjectType;
   generateFn?: GeminiGenerateFn;
 }
@@ -181,32 +190,23 @@ export function buildExtractionPrompt(
   ].join("\n");
 }
 
-function classifyProviderError(
-  error: unknown,
-  aborted: boolean
-): GeminiFailureReason {
-  if (aborted) return "timeout";
-
-  const errObj = error as {
-    name?: string;
-    message?: string;
-    status?: number;
-    code?: number;
-  };
-  const name = errObj?.name ?? "";
-  const msg = errObj?.message ?? String(error ?? "");
-  const status = errObj?.status ?? errObj?.code;
-
-  if (name === "AbortError" || /\b(?:abort|aborted|timeout|timed out)\b/i.test(msg)) {
-    return "timeout";
-  }
-  if (status === 429 || /\b429\b|RESOURCE_EXHAUSTED|rate.?limit/i.test(msg)) {
-    return "rate_limited_429";
-  }
-  if (status === 503 || /\b503\b|UNAVAILABLE|overloaded/i.test(msg)) {
-    return "unavailable_503";
-  }
-  return "api_error";
+function logGeminiCall(entry: {
+  status: "ok" | "error";
+  reason: string | null;
+  ms: number;
+  attempts: number;
+  model: string;
+}): void {
+  console.info(
+    JSON.stringify({
+      evt: "gemini_call",
+      status: entry.status,
+      reason: entry.reason,
+      ms: entry.ms,
+      attempts: entry.attempts,
+      model: entry.model,
+    })
+  );
 }
 
 // function createSdkGenerateFn(apiKey: string): GeminiGenerateFn {
@@ -234,18 +234,27 @@ function createSdkGenerateFn(apiKey: string): GeminiGenerateFn {
 }
 
 /**
- * Calls Gemini with strict 7s AbortController timeout, minimal thinking,
- * native Zod v4 JSON schema, max 1 retry on JSON/Zod error ONLY, and 0 retries on 429/503/timeout.
+ * Calls Gemini with a shared totalMs deadline, per-attempt AbortController timeout
+ * (1 retry on timeout only when remaining >= minRetryMs), minimal thinking,
+ * native Zod v4 JSON schema, max 1 retry on JSON/Zod error, and 0 retries on 429/503.
  */
 export async function extractWithGemini(
   maskedText: string,
   options?: GeminiExtractOptions
 ): Promise<GeminiExtractResult> {
+  const model = getGeminiModel(options?.model);
   const apiKey = options?.apiKey ?? process.env.GEMINI_API_KEY?.trim();
   const generateFn =
     options?.generateFn ?? (apiKey ? createSdkGenerateFn(apiKey) : undefined);
 
   if (!generateFn) {
+    logGeminiCall({
+      status: "error",
+      reason: "missing_api_key",
+      ms: 0,
+      attempts: 0,
+      model,
+    });
     return {
       ok: false,
       reason: "missing_api_key",
@@ -254,99 +263,150 @@ export async function extractWithGemini(
     };
   }
 
-  const model = getGeminiModel(options?.model);
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_GEMINI_TIMEOUT_MS;
+  const envDefaults = getDeadlineDefaultsFromEnv();
+  const attemptMs =
+    options?.attemptMs ?? options?.timeoutMs ?? envDefaults.attemptMs;
+  const totalMs =
+    options?.totalMs ?? options?.timeoutMs ?? envDefaults.totalMs;
+  const minRetryMs = options?.minRetryMs ?? DEFAULT_MIN_RETRY_MS;
+
   const basePrompt = buildExtractionPrompt(maskedText, options?.projectTypeHint);
   const jsonSchema = getGeminiJsonSchema();
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const stageStart = Date.now();
+  const stageDeadline = stageStart + totalMs;
+  let totalAttempts = 0;
+  let timeoutRetryAvailable = true;
 
-  let attempts = 0;
+  for (let schemaAttempt = 1; schemaAttempt <= 2; schemaAttempt++) {
+    const remainingMs = stageDeadline - Date.now();
+    if (remainingMs <= 0) {
+      logGeminiCall({
+        status: "error",
+        reason: "timeout",
+        ms: Date.now() - stageStart,
+        attempts: totalAttempts,
+        model,
+      });
+      return {
+        ok: false,
+        reason: "timeout",
+        error: "Gemini deadline exceeded.",
+        attempts: totalAttempts,
+      };
+    }
 
-  try {
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      attempts = attempt;
-      const prompt =
-        attempt === 1
-          ? basePrompt
-          : `${basePrompt}\n\nPrevious output failed schema validation. Return strictly valid JSON matching the schema.`;
+    const prompt =
+      schemaAttempt === 1
+        ? basePrompt
+        : `${basePrompt}\n\nPrevious output failed schema validation. Return strictly valid JSON matching the schema.`;
 
-      let rawJson: string;
-      try {
-        rawJson = await generateFn({
+    const res = await runWithDeadline(
+      (signal) =>
+        generateFn({
           model,
           contents: prompt,
-          abortSignal: controller.signal,
+          abortSignal: signal,
           config: {
             systemInstruction: SYSTEM_INSTRUCTION,
             responseMimeType: "application/json",
             responseJsonSchema: jsonSchema,
             thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-            abortSignal: controller.signal,
+            abortSignal: signal,
           },
-        });
-      // } catch (err) {
-      //   const reason = classifyProviderError(err, controller.signal.aborted);
-      //   // 0 retries on 429 / 503 / timeout / network errors
-      //   return {
-      //     ok: false,
-      //     reason,
-      //     error: err instanceof Error ? err.message : "Gemini request failed",
-      //     attempts,
-      //   };
-      // }
-
-      } catch (err) {
-        console.error("[Gemini extract error]:", err);
-        const reason = classifyProviderError(err, controller.signal.aborted);
-        // 0 retries on 429 / 503 / timeout / network errors
-        return {
-          ok: false,
-          reason,
-          error: err instanceof Error ? err.message : "Gemini request failed",
-          attempts,
-        };
+        }),
+      {
+        attemptMs,
+        totalMs: remainingMs,
+        minRetryMs,
+        maxTimeoutRetries: timeoutRetryAvailable ? 1 : 0,
       }
+    );
 
-      try {
-        const parsed = JSON.parse(rawJson);
-        const validated = GeminiExtractionSchema.safeParse(parsed);
-        if (validated.success) {
-          return {
-            ok: true,
-            data: validated.data,
-            model,
-            attempts,
-          };
-        }
-        if (attempt === 2) {
-          return {
-            ok: false,
-            reason: "invalid_json_or_zod",
-            error: "Gemini response failed Zod schema validation.",
-            attempts,
-          };
-        }
-      } catch {
-        if (attempt === 2) {
-          return {
-            ok: false,
-            reason: "invalid_json_or_zod",
-            error: "Gemini response was not valid JSON.",
-            attempts,
-          };
-        }
-      }
+    totalAttempts += res.attempts;
+    if (res.attempts > 1) {
+      timeoutRetryAvailable = false;
     }
 
-    return {
-      ok: false,
-      reason: "invalid_json_or_zod",
-      error: "Gemini extraction failed validation.",
-      attempts,
-    };
-  } finally {
-    clearTimeout(timer);
+    if (!res.ok) {
+      logGeminiCall({
+        status: "error",
+        reason: res.reason,
+        ms: Date.now() - stageStart,
+        attempts: totalAttempts,
+        model,
+      });
+      return {
+        ok: false,
+        reason: res.reason,
+        error: res.error,
+        attempts: totalAttempts,
+      };
+    }
+
+    try {
+      const parsed = JSON.parse(res.value);
+      const validated = GeminiExtractionSchema.safeParse(parsed);
+      if (validated.success) {
+        logGeminiCall({
+          status: "ok",
+          reason: null,
+          ms: Date.now() - stageStart,
+          attempts: totalAttempts,
+          model,
+        });
+        return {
+          ok: true,
+          data: validated.data,
+          model,
+          attempts: totalAttempts,
+        };
+      }
+      if (schemaAttempt === 2) {
+        logGeminiCall({
+          status: "error",
+          reason: "invalid_json_or_zod",
+          ms: Date.now() - stageStart,
+          attempts: totalAttempts,
+          model,
+        });
+        return {
+          ok: false,
+          reason: "invalid_json_or_zod",
+          error: "Gemini response failed Zod schema validation.",
+          attempts: totalAttempts,
+        };
+      }
+    } catch {
+      if (schemaAttempt === 2) {
+        logGeminiCall({
+          status: "error",
+          reason: "invalid_json_or_zod",
+          ms: Date.now() - stageStart,
+          attempts: totalAttempts,
+          model,
+        });
+        return {
+          ok: false,
+          reason: "invalid_json_or_zod",
+          error: "Gemini response was not valid JSON.",
+          attempts: totalAttempts,
+        };
+      }
+    }
   }
+
+  logGeminiCall({
+    status: "error",
+    reason: "invalid_json_or_zod",
+    ms: Date.now() - stageStart,
+    attempts: totalAttempts,
+    model,
+  });
+  return {
+    ok: false,
+    reason: "invalid_json_or_zod",
+    error: "Gemini extraction failed validation.",
+    attempts: totalAttempts,
+  };
 }

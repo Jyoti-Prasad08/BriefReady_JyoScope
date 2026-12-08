@@ -395,10 +395,16 @@ export function Workspace() {
 
     // 2. Call /api/analyze with PII-masked text and merge verified hybrid result
     setIsAnalyzing(true);
+    const analyzeController = new AbortController();
+    const analyzeTimeoutId = window.setTimeout(
+      () => analyzeController.abort(),
+      29_000
+    );
     try {
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: analyzeController.signal,
         body: JSON.stringify({
           maskedText: maskRes.maskedText,
           projectType: overrideType,
@@ -438,11 +444,13 @@ export function Workspace() {
       setAnalysisMode(json.mode);
       setFallbackReason(json.fallbackReason ?? null);
       setPromptInjectionDetected(Boolean(json.promptInjectionDetected));
-    } catch {
+    } catch (err) {
       if (requestId !== analyzeSeqRef.current) return;
       setAnalysisMode("deterministic_fallback");
-      setFallbackReason("network_error");
+      const isAbort = err instanceof Error && err.name === "AbortError";
+      setFallbackReason(isAbort ? "timeout" : "network_error");
     } finally {
+      window.clearTimeout(analyzeTimeoutId);
       if (requestId === analyzeSeqRef.current) {
         setIsAnalyzing(false);
       }
@@ -723,6 +731,11 @@ export function Workspace() {
                       : analysisMode === "trackA_only"
                         ? "Instant Track A..."
                         : `Fallback Rules (${fallbackReason ?? "offline"})`}
+                  </span>
+                )}
+                {isAnalyzing && (
+                  <span className="text-[11px] font-medium text-slate-500">
+                    AI check running...
                   </span>
                 )}
               </div>

@@ -19,6 +19,8 @@ import {
   validateInputLength,
 } from "@/lib/security/guard";
 
+export const maxDuration = 30;
+
 export async function POST(request: Request): Promise<NextResponse> {
   const ip = extractClientIp(request);
   const rate = checkIpRateLimit(ip);
