@@ -5,7 +5,7 @@ import {
   formatQuestionsAsChat,
   formatQuestionsAsEmail,
 } from "@/lib/core/briefBuilder";
-import { DECISION_RUBRIC } from "@/lib/core/rubric";
+import { DECISION_RUBRIC, getDecisionPriority } from "@/lib/core/rubric";
 import type { DraftQuestion, ProjectType } from "@/lib/schemas";
 import { StatusBadge } from "./StatusBadge";
 
@@ -32,6 +32,19 @@ export function QuestionsPanel({
     () => questions.filter((q) => !q.answered),
     [questions]
   );
+
+  const { p0Count, kickoffCount } = useMemo(() => {
+    let p0 = 0;
+    let kickoff = 0;
+    for (const q of activeQuestions) {
+      if (getDecisionPriority(q.decision, projectType) === "P0") {
+        p0 += 1;
+      } else {
+        kickoff += 1;
+      }
+    }
+    return { p0Count: p0, kickoffCount: kickoff };
+  }, [activeQuestions, projectType]);
 
   const formattedMessage = useMemo(() => {
     if (tone === "chat") {
@@ -77,6 +90,9 @@ export function QuestionsPanel({
           <h3 className="text-sm font-semibold text-slate-900">
             Top Priority Questions ({activeQuestions.length} open / {questions.length} total)
           </h3>
+          <p className="text-xs font-medium text-slate-600">
+            {p0Count} before quoting (P0) · {kickoffCount} before kickoff (P1/P2)
+          </p>
           <p className="text-xs text-slate-500">
             Edit, reorder, or mark questions answered before copying to send to your client.
           </p>
@@ -122,36 +138,47 @@ export function QuestionsPanel({
         </div>
       ) : (
         <ol className="space-y-2.5">
-          {questions.map((q, idx) => (
-            <li
-              key={q.id}
-              className={`rounded-xl border p-3 ${
-                q.answered
-                  ? "border-emerald-200 bg-emerald-50/40"
-                  : "border-slate-200 bg-white"
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
-                    {idx + 1}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-700">
-                    {DECISION_RUBRIC[q.decision].label}
-                  </span>
-                  {q.answered ? (
-                    <StatusBadge
-                      variant="Confirmed"
-                      customLabel={
-                        q.answered_in_turn !== null
-                          ? `Answered (Turn ${q.answered_in_turn})`
-                          : "Answered"
-                      }
-                    />
-                  ) : (
-                    <StatusBadge variant="Unclear" customLabel="Open" />
-                  )}
-                </div>
+          {questions.map((q, idx) => {
+            const isP0 = getDecisionPriority(q.decision, projectType) === "P0";
+            return (
+              <li
+                key={q.id}
+                className={`rounded-xl border p-3 ${
+                  q.answered
+                    ? "border-emerald-200 bg-emerald-50/40"
+                    : "border-slate-200 bg-white"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                      {idx + 1}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-700">
+                      {DECISION_RUBRIC[q.decision].label}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                        isP0
+                          ? "border-amber-300 bg-amber-50 text-amber-800"
+                          : "border-slate-200 bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {isP0 ? "Ask before quoting" : "Ask before kickoff"}
+                    </span>
+                    {q.answered ? (
+                      <StatusBadge
+                        variant="Confirmed"
+                        customLabel={
+                          q.answered_in_turn !== null
+                            ? `Answered (Turn ${q.answered_in_turn})`
+                            : "Answered"
+                        }
+                      />
+                    ) : (
+                      <StatusBadge variant="Unclear" customLabel="Open" />
+                    )}
+                  </div>
 
                 <div className="flex flex-wrap items-center gap-1">
                   <button
@@ -189,13 +216,14 @@ export function QuestionsPanel({
                 aria-label={`Question ${idx + 1} text`}
                 className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
               />
-              {q.options && q.options.length > 0 && (
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Options are examples only — none assumed until confirmed.
-                </p>
-              )}
-            </li>
-          ))}
+                {q.options && q.options.length > 0 && (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Options are examples only — none assumed until confirmed.
+                  </p>
+                )}
+              </li>
+            );
+          })}
         </ol>
       )}
 

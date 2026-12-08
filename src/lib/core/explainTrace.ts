@@ -66,6 +66,10 @@ export function explainTrace(code: string, quote?: string | null): string {
       return "Flagged for review because the quote does not clearly support this scope category.";
     case "DOWNGRADE_MISSING_BUDGET_WORDING":
       return "Marked Unclear because the amount lacks clear budget or pricing wording in that sentence.";
+    case "AMBIGUOUS_REPEATED_QUOTE_POLARITY":
+      return "Flagged for review because this phrase appears in both included and excluded parts of the message.";
+    case "DOWNGRADE_TRUNCATED_QUANTITY":
+      return "Marked Unclear because a nearby qualifier or range was clipped off this figure.";
     case "CONFLICT_LOCK_INTRA_TURN":
       return "Conflict Locked because the message gives contradictory details for this item.";
     case "CONFLICT_LOCK_TURN":

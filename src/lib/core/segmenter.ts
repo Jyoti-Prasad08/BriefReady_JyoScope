@@ -60,7 +60,7 @@ const HINGLISH_POST_NEG_RE =
   /\b(?:(?:bhi|hi|to|wala)\s+)?(?:(?:mat|nahi|nahin|nai)\s+(?:(?:bhi|hi|to|wala)\s+)?(?:lagana|add\s+karna|dalna|daalna|rakhna|banana|chahiye|chahie|karo|karna)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
 
 const EXCLUSION_RE = new RegExp(
-  `\\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\\s+(?:need|want|include|add|build|put)|do\\s+not\\s+(?:need|want|include|add|build|put)|won'?t\\s+need|not\\s+(?:needed|required|now|this\\s+phase)|leave\\s+out|hold\\s+off\\s+on)\\b|${HINGLISH_POST_NEG_RE.source}`,
+  `\\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge)|do\\s+not\\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge)|won'?t\\s+need|not\\s+(?:needed|required|now|this\\s+phase)|leave\\s+out|hold\\s+off\\s+on)\\b|${HINGLISH_POST_NEG_RE.source}`,
   "i"
 );
 

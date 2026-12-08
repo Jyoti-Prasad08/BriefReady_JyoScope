@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
+import { maskWithOffsetMap } from "@/lib/core/privacy";
 import { composeSignOff } from "@/lib/core/signoff";
 import type { ScopeLedger, UserDraft } from "@/lib/schemas";
 import type { SignOffPreferences } from "@/lib/storage/drafts";
@@ -18,6 +19,8 @@ export function SignOffPanel({
   onChangeOptions: (next: SignOffPreferences) => void;
   onCopy: (text: string) => void;
 }) {
+  const [maskPii, setMaskPii] = useState(true);
+
   const signOffText = useMemo(
     () =>
       composeSignOff(
@@ -33,10 +36,15 @@ export function SignOffPanel({
     [ledger, options, draftFields]
   );
 
+  const displaySignOffText = useMemo(
+    () => (maskPii ? maskWithOffsetMap(signOffText).maskedText : signOffText),
+    [signOffText, maskPii]
+  );
+
   const handleDownloadMd = () => {
-    const content = `# ${
-      options.projectTitle.trim() || "Project"
-    } — Scope Sign-Off\n\n${signOffText}\n`;
+    const rawTitle = options.projectTitle.trim() || "Project";
+    const title = maskPii ? maskWithOffsetMap(rawTitle).maskedText : rawTitle;
+    const content = `# ${title} — Scope Sign-Off\n\n${displaySignOffText}\n`;
     const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -109,6 +117,16 @@ export function SignOffPanel({
               <span>Opt-in: Include Revisions Clause</span>
             </label>
 
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800">
+              <input
+                type="checkbox"
+                checked={maskPii}
+                onChange={(e) => setMaskPii(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              <span>Mask PII in sign-off / export</span>
+            </label>
+
             {options.includeRevisions && (
               <div className="flex items-center gap-2">
                 <label
@@ -140,7 +158,7 @@ export function SignOffPanel({
       </div>
 
       <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-white p-4 font-sans text-sm leading-relaxed text-slate-900">
-        {signOffText}
+        {displaySignOffText}
       </pre>
 
       <div className="print-hide flex flex-wrap justify-end gap-3">
@@ -160,7 +178,7 @@ export function SignOffPanel({
         </button>
         <button
           type="button"
-          onClick={() => onCopy(signOffText)}
+          onClick={() => onCopy(displaySignOffText)}
           className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
         >
           Copy Sign-Off

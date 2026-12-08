@@ -125,6 +125,9 @@ export function tokenizeWithOffsets(text: string): Token[] {
 }
 
 function hasValidBoundary(raw: string, start: number, end: number): boolean {
+  if (splitsSurrogate(raw, start, end)) {
+    return false;
+  }
   const first = raw[start] ?? "";
   const last = raw[end - 1] ?? "";
   const before = start > 0 ? raw[start - 1] : "";
@@ -144,6 +147,19 @@ function hasValidBoundary(raw: string, start: number, end: number): boolean {
     return false;
   }
   return true;
+}
+
+/**
+ * Returns true if start or end slices in the middle of a UTF-16 surrogate pair.
+ */
+export function splitsSurrogate(text: string, start: number, end: number): boolean {
+  const isSplitAt = (idx: number): boolean => {
+    if (idx <= 0 || idx >= text.length) return false;
+    const prev = text.charCodeAt(idx - 1);
+    const curr = text.charCodeAt(idx);
+    return prev >= 0xd800 && prev <= 0xdbff && curr >= 0xdc00 && curr <= 0xdfff;
+  };
+  return isSplitAt(start) || isSplitAt(end);
 }
 
 /**
@@ -202,6 +218,9 @@ export function alignTokensWithOffsets(
     if (allMatch) {
       const startChar = rawTokens[i].startChar;
       const endChar = rawTokens[i + quoteTokens.length - 1].endChar;
+      if (splitsSurrogate(raw, startChar, endChar)) {
+        continue;
+      }
       return {
         matched: true,
         startChar,
@@ -213,4 +232,71 @@ export function alignTokensWithOffsets(
   }
 
   return { matched: false, reason: "TOKEN_MISMATCH", span: null };
+}
+
+/**
+ * Finds all non-overlapping occurrences of quote in raw using strict boundaries
+ * and normalized token alignment with surrogate-pair safety.
+ */
+export function findAllAlignments(
+  raw: string,
+  quote: string
+): Array<{ startChar: number; endChar: number; method: "verified_exact" | "verified_normalized" }> {
+  const trimmedQuote = quote.trim();
+  if (!trimmedQuote) return [];
+
+  const matches: Array<{
+    startChar: number;
+    endChar: number;
+    method: "verified_exact" | "verified_normalized";
+  }> = [];
+
+  // Pass 1: Non-overlapping exact matches with strict word/numeric/surrogate boundaries
+  let searchFrom = 0;
+  while (searchFrom <= raw.length - trimmedQuote.length) {
+    const idx = raw.indexOf(trimmedQuote, searchFrom);
+    if (idx === -1) break;
+    const end = idx + trimmedQuote.length;
+    if (hasValidBoundary(raw, idx, end)) {
+      matches.push({ startChar: idx, endChar: end, method: "verified_exact" });
+      searchFrom = end;
+    } else {
+      searchFrom = idx + 1;
+    }
+  }
+
+  // Pass 2: Non-overlapping normalized token matches not overlapping Pass 1 matches
+  const rawTokens = tokenizeWithOffsets(raw);
+  const quoteTokens = tokenizeWithOffsets(trimmedQuote);
+  if (quoteTokens.length > 0) {
+    for (let i = 0; i <= rawTokens.length - quoteTokens.length; i++) {
+      let allMatch = true;
+      for (let j = 0; j < quoteTokens.length; j++) {
+        const rt = rawTokens[i + j];
+        const qt = quoteTokens[j];
+        if (rt.isNumeric !== qt.isNumeric || rt.isCurrency !== qt.isCurrency) {
+          allMatch = false;
+          break;
+        }
+        if (rt.normalized !== qt.normalized) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (!allMatch) continue;
+      const startChar = rawTokens[i].startChar;
+      const endChar = rawTokens[i + quoteTokens.length - 1].endChar;
+      if (splitsSurrogate(raw, startChar, endChar)) continue;
+      const overlaps = matches.some(
+        (m) => m.endChar > startChar && m.startChar < endChar
+      );
+      if (!overlaps) {
+        matches.push({ startChar, endChar, method: "verified_normalized" });
+        i += quoteTokens.length - 1;
+      }
+    }
+  }
+
+  matches.sort((a, b) => a.startChar - b.startChar);
+  return matches;
 }

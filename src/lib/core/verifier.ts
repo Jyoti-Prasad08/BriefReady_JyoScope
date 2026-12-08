@@ -4,7 +4,11 @@ import type {
   RequirementStatus,
   VerifiedRequirement,
 } from "../schemas";
-import { alignTokensWithOffsets, canonicalizeNumbers } from "./aligner";
+import {
+  alignTokensWithOffsets,
+  canonicalizeNumbers,
+  findAllAlignments,
+} from "./aligner";
 import type { Clause } from "./segmenter";
 
 export const VERIFIER_TRACE_CODES = [
@@ -22,6 +26,8 @@ export const VERIFIER_TRACE_CODES = [
   "REJECT_PII_ONLY_QUOTE",
   "DOWNGRADE_CATEGORY_MISMATCH",
   "DOWNGRADE_MISSING_BUDGET_WORDING",
+  "AMBIGUOUS_REPEATED_QUOTE_POLARITY",
+  "DOWNGRADE_TRUNCATED_QUANTITY",
 ] as const;
 
 export type VerifierTraceCode = (typeof VERIFIER_TRACE_CODES)[number];
@@ -35,7 +41,7 @@ export interface BlockedProposalEntry {
 }
 
 const NEGATION_PRE_RE =
-  /\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\s+(?:need|want|include|add|build|put)|do\s+not\s+(?:need|want|include|add|build|put)|won'?t\s+need|not\s+(?:needed|required|now|this\s+phase)|leave\s+out|hold\s+off\s+on|never)\b/i;
+  /\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge)|do\s+not\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge)|won'?t\s+need|not\s+(?:needed|required|now|this\s+phase)|leave\s+out|hold\s+off\s+on|never)\b/i;
 
 const NEGATION_POST_RE =
   /\b(?:(?:bhi|hi|to|wala)\s+)?(?:(?:mat|nahi|nahin|nai)\s+(?:(?:bhi|hi|to|wala)\s+)?(?:lagana|add\s+karna|dalna|daalna|rakhna|banana|chahiye|chahie|karo|karna)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
@@ -80,6 +86,12 @@ const VAGUE_SPEED_RE =
 
 const VAGUE_STYLE_RE =
   /\b(?:modern|clean|sleek|stylish|attractive|nice|good|great|best|premium|luxury|professional|fresh|catchy|minimal|minimalist)\b/i;
+
+const LITERAL_DOMAIN_PHRASE_RE =
+  /\b(?:fast[\s-]food|fast[\s-]track|clean\s+(?:energy|tech|room|beauty|water)|cleantech|simple\s+(?:syrup|interest)|modern\s+(?:art|history|medicine|physics)|basic\s+(?:plan|package|tier)|quick[\s-]commerce)\b/gi;
+
+const TRUNCATED_QUANTITY_PREFIX_RE =
+  /(?:~|±|\baround|\bapprox(?:imately)?\.?|\broughly|\bballpark|\babout|\bnearly|\balmost|\blagbhag|\bkareeb|\bqareeb|\bup\s*to|\bupto|\bunder|\bbelow|\bless\s+than|\bmax(?:imum)?|\d+(?:\.\d+)?\s*[-–])\s*$/i;
 
 const PII_PLACEHOLDER_RE = /\[(?:EMAIL|PHONE|UPI|URL|ID)_\d+\]/g;
 const RAW_PII_ONLY_RE =
@@ -131,6 +143,43 @@ export function hasUnquantifiedVagueTerm(text: string): boolean {
     }
   }
   return false;
+}
+
+function hasUnquantifiedVagueTermInContext(
+  rawSource: string,
+  startChar: number,
+  endChar: number,
+  matchedRaw: string
+): boolean {
+  if (!hasUnquantifiedVagueTerm(matchedRaw)) {
+    return false;
+  }
+  const winStart = Math.max(0, startChar - 20);
+  const winEnd = Math.min(rawSource.length, endChar + 20);
+  const windowText = rawSource.slice(winStart, winEnd);
+  const domainRanges: Array<{ start: number; end: number }> = [];
+
+  for (const m of windowText.matchAll(LITERAL_DOMAIN_PHRASE_RE)) {
+    if (m.index === undefined) continue;
+    domainRanges.push({
+      start: winStart + m.index,
+      end: winStart + m.index + m[0].length,
+    });
+  }
+  if (domainRanges.length === 0) {
+    return true;
+  }
+
+  let filtered = "";
+  for (let i = 0; i < matchedRaw.length; i++) {
+    const absIdx = startChar + i;
+    const inDomainPhrase = domainRanges.some(
+      (r) => absIdx >= r.start && absIdx < r.end
+    );
+    filtered += inDomainPhrase ? " " : matchedRaw[i];
+  }
+
+  return hasUnquantifiedVagueTerm(filtered);
 }
 
 export function isPiiOnlyQuote(quote: string): boolean {
@@ -203,6 +252,8 @@ export function quoteSupportsDecision(
 
 interface EnclosingWindow {
   text: string;
+  startChar: number;
+  endChar: number;
   role: Clause["role"];
   isHandoff: boolean;
   isRationale: boolean;
@@ -220,6 +271,8 @@ function getEnclosingWindow(
   if (exact) {
     return {
       text: exact.text,
+      startChar: exact.startChar,
+      endChar: exact.endChar,
       role: exact.role,
       isHandoff: exact.isHandoff,
       isRationale: exact.isRationale,
@@ -243,6 +296,8 @@ function getEnclosingWindow(
     )[0];
     return {
       text: overlapping.map((c) => c.text).join(" "),
+      startChar: overlapping[0].startChar,
+      endChar: overlapping[overlapping.length - 1].endChar,
       role: dominant.role,
       isHandoff: overlapping.some((c) => c.isHandoff),
       isRationale: overlapping.some((c) => c.isRationale),
@@ -251,6 +306,8 @@ function getEnclosingWindow(
 
   return {
     text: rawSource,
+    startChar: 0,
+    endChar: rawSource.length,
     role: "request",
     isHandoff: isHandoffClause(rawSource),
     isRationale: false,
@@ -382,12 +439,16 @@ export function verifyRequirement(
     align.endChar <= clauseHint.endChar
       ? {
           text: clauseHint.text,
+          startChar: clauseHint.startChar,
+          endChar: clauseHint.endChar,
           role: clauseHint.role,
           isHandoff: clauseHint.isHandoff,
           isRationale: clauseHint.isRationale,
         }
       : getEnclosingWindow(rawSource, clauses, align.startChar, align.endChar);
   let status: RequirementStatus = proposal.proposed_status;
+  let finalSpan = align.span;
+  let finalProposal = proposal;
 
   if (clause.role === "instruction") {
     trace.push("REJECT_INSTRUCTION_QUARANTINE");
@@ -402,7 +463,32 @@ export function verifyRequirement(
     );
   }
 
-  if (clause.role === "context" || clause.role === "question" || clause.isRationale) {
+  const hasOppositeRepeatedPolarity = (() => {
+    if (!quoteInput.trim()) return false;
+    const allMatches = findAllAlignments(rawSource, quoteInput);
+    if (allMatches.length < 2) return false;
+    let hasNegatedClause = false;
+    let hasPositiveRequestClause = false;
+    for (const m of allMatches) {
+      const win = getEnclosingWindow(rawSource, clauses, m.startChar, m.endChar);
+      if (win.role === "exclusion" || hasNegationCue(win.text)) {
+        hasNegatedClause = true;
+      } else if (win.role === "request" && !hasNegationCue(win.text)) {
+        hasPositiveRequestClause = true;
+      }
+      if (hasNegatedClause && hasPositiveRequestClause) return true;
+    }
+    return false;
+  })();
+
+  if (
+    !clauseHint &&
+    (status === "Confirmed" || status === "Excluded") &&
+    hasOppositeRepeatedPolarity
+  ) {
+    trace.push("AMBIGUOUS_REPEATED_QUOTE_POLARITY");
+    status = "Needs Review";
+  } else if (clause.role === "context" || clause.role === "question" || clause.isRationale) {
     trace.push(`DOWNGRADE_CLAUSE_ROLE:${clause.role}`);
     status = "Unclear";
   } else if (
@@ -440,7 +526,24 @@ export function verifyRequirement(
     trace.push("DOWNGRADE_APPROX_NUMBER_GUARD");
     status = "Unclear";
   } else if (
-    (hasUnquantifiedVagueTerm(matchedRaw) ||
+    ["budget", "pages_scope", "deadline"].includes(proposal.decision) &&
+    status === "Confirmed" &&
+    TRUNCATED_QUANTITY_PREFIX_RE.test(
+      rawSource.slice(
+        Math.max(clause.startChar, align.startChar - 14),
+        align.startChar
+      )
+    )
+  ) {
+    trace.push("DOWNGRADE_TRUNCATED_QUANTITY");
+    status = "Unclear";
+  } else if (
+    (hasUnquantifiedVagueTermInContext(
+      rawSource,
+      align.startChar,
+      align.endChar,
+      matchedRaw
+    ) ||
       (proposal.decision === "deadline" &&
         VAGUE_FESTIVAL_DEADLINE_RE.test(matchedRaw) &&
         !CALENDAR_DATE_RE.test(matchedRaw))) &&
@@ -448,6 +551,20 @@ export function verifyRequirement(
   ) {
     trace.push("DOWNGRADE_VAGUE_TERM_GUARD");
     status = "Unclear";
+  }
+
+  // Full-clause negation preservation: expand clipped negated quotes so negation is never stripped
+  if (
+    status === "Excluded" &&
+    (clause.role === "exclusion" || hasNegationCue(clause.text)) &&
+    !hasNegationCue(matchedRaw) &&
+    clause.text.length <= 140
+  ) {
+    const expandedQuote = rawSource.slice(clause.startChar, clause.endChar);
+    if (expandedQuote.length <= 140 && hasNegationCue(expandedQuote)) {
+      finalSpan = { startChar: clause.startChar, endChar: clause.endChar };
+      finalProposal = { ...proposal, evidence_quote: expandedQuote };
+    }
   }
 
   // Stage 4: PII-only quote rejection & Category-Quote Relevance Guard
@@ -472,11 +589,11 @@ export function verifyRequirement(
 
   // Stage 5: Emit VerifiedRequirement with exact span and trace
   return buildVerified(
-    proposal,
+    finalProposal,
     turnId,
     status,
     align.method,
-    align.span,
+    finalSpan,
     trace,
     options
   );

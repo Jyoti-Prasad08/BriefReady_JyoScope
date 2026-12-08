@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   ADDED_BY_YOU,
   buildBriefText,
@@ -8,6 +8,7 @@ import {
   normalizeFieldEdit,
   TBC,
 } from "@/lib/core/briefText";
+import { maskWithOffsetMap } from "@/lib/core/privacy";
 import { DECISION_ORDER, DECISION_RUBRIC } from "@/lib/core/rubric";
 import type {
   DecisionKey,
@@ -30,9 +31,14 @@ export function BriefEditor({
   onResetField: (decision: DecisionKey) => void;
   onCopy: (text: string) => void;
 }) {
+  const [maskPiiOnExport, setMaskPiiOnExport] = useState(true);
   const activeReqs = ledger.requirements.filter(
     (r) => r.superseded_by_turn === null
   );
+  const rawBriefText = buildBriefText(ledger, draft.fields);
+  const exportBriefText = maskPiiOnExport
+    ? maskWithOffsetMap(rawBriefText).maskedText
+    : rawBriefText;
 
   return (
     <div className="space-y-3">
@@ -41,6 +47,15 @@ export function BriefEditor({
           Only verified Confirmed or Excluded details are auto-filled. Unresolved or Conflict Locked items remain <strong>{TBC}</strong>.
         </span>
         <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={maskPiiOnExport}
+              onChange={(e) => setMaskPiiOnExport(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300"
+            />
+            <span>Mask PII on copy / print</span>
+          </label>
           <button
             type="button"
             onClick={() => window.print()}
@@ -50,7 +65,7 @@ export function BriefEditor({
           </button>
           <button
             type="button"
-            onClick={() => onCopy(buildBriefText(ledger, draft.fields))}
+            onClick={() => onCopy(exportBriefText)}
             className="min-h-[44px] shrink-0 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
           >
             Copy Brief
@@ -59,7 +74,7 @@ export function BriefEditor({
       </div>
 
       <pre className="hidden whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-900 print:block">
-        {buildBriefText(ledger, draft.fields)}
+        {exportBriefText}
       </pre>
 
       <div className="print-hide space-y-2.5">
