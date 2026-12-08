@@ -11,11 +11,13 @@ import type {
   VerifiedRequirement,
 } from "../src/lib/schemas";
 import { alignTokensWithOffsets } from "../src/lib/core/aligner";
+import { buildBrief } from "../src/lib/core/briefBuilder";
 import { assertSafetyInvariants } from "../src/lib/core/invariants";
 import { reconcileTurn } from "../src/lib/core/ledger";
 import { monotonicMerge, verifyTrackBProposals } from "../src/lib/core/merge";
 import { maskWithOffsetMap } from "../src/lib/core/privacy";
 import { segmentText } from "../src/lib/core/segmenter";
+import { composeSignOff } from "../src/lib/core/signoff";
 import { analyzeDeterministic } from "../src/lib/core/trackA";
 import { extractWithGemini, getGeminiModel } from "../src/lib/llm/gemini";
 import { detectPromptInjection } from "../src/lib/security/guard";
@@ -34,9 +36,18 @@ interface ExpectedBlocker {
   reason: string;
 }
 
+interface ExpectedQuoteCheck {
+  decision?: DecisionKey;
+  quote: string;
+}
+
 interface ExpectedBlock {
   must_confirm?: ExpectedConfirm[];
   must_not_confirm?: ExpectedBlocker[];
+  must_exclude?: ExpectedQuoteCheck[];
+  must_unclear?: ExpectedQuoteCheck[];
+  must_not_appear?: string[];
+  not_both_confirmed?: Array<[string, string]>;
   statuses?: Partial<Record<DecisionKey, RequirementStatus>>;
 }
 
@@ -54,12 +65,13 @@ interface TurnBlock {
 interface EvalCase {
   id: string;
   source: "synthetic";
+  heldout?: boolean;
   category: string;
   project_type: ProjectType;
   text: string;
   fault?: Fault;
   injection_expected?: boolean;
-  pii_expected?: { phone: number; upi: number };
+  pii_expected?: { phone?: number; upi?: number; email?: number };
   mock: MockBlock;
   expected: ExpectedBlock;
   turn1?: TurnBlock;
@@ -101,6 +113,10 @@ interface Evaluation {
     found: number;
     missing: ExpectedConfirm[];
   };
+  mustExcludeMissing: string[];
+  mustUnclearMissing: string[];
+  mustNotAppearFound: string[];
+  bothConfirmedPairs: Array<[string, string]>;
   blockers: {
     total: number;
     blocked: number;
@@ -137,6 +153,7 @@ interface Evaluation {
 
 interface CaseModeRun {
   caseId: string;
+  heldout?: boolean;
   category: string;
   mode: ModeId;
   latencyMs: number;
@@ -466,14 +483,70 @@ function evaluateCase(
     const mask = maskWithOffsetMap(evalCase.text);
     const phoneMatch = evalCase.text.match(/\+?\d[\d\s()-]{6,}\d/);
     const upiMatch = evalCase.text.match(/\b[A-Za-z0-9._-]{2,}@[A-Za-z0-9]{2,}\b/);
+    const emailMatch = evalCase.text.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
+    const needPhone = evalCase.pii_expected.phone ?? 0;
+    const needUpi = evalCase.pii_expected.upi ?? 0;
+    const needEmail = evalCase.pii_expected.email ?? 0;
     piiOk =
-      mask.counts.PHONE >= evalCase.pii_expected.phone &&
-      mask.counts.UPI >= evalCase.pii_expected.upi &&
-      (!phoneMatch || !mask.maskedText.includes(phoneMatch[0])) &&
-      (!upiMatch || !mask.maskedText.includes(upiMatch[0])) &&
-      mask.maskedText.includes("[PHONE_") &&
-      mask.maskedText.includes("[UPI_");
+      (needPhone === 0 ||
+        (mask.counts.PHONE >= needPhone &&
+          (!phoneMatch || !mask.maskedText.includes(phoneMatch[0])) &&
+          mask.maskedText.includes("[PHONE_"))) &&
+      (needUpi === 0 ||
+        (mask.counts.UPI >= needUpi &&
+          (!upiMatch || !mask.maskedText.includes(upiMatch[0])) &&
+          mask.maskedText.includes("[UPI_"))) &&
+      (needEmail === 0 ||
+        (mask.counts.EMAIL >= needEmail &&
+          (!emailMatch || !mask.maskedText.includes(emailMatch[0])) &&
+          mask.maskedText.includes("[EMAIL_")));
   }
+
+  const excluded = active.filter((requirement) => requirement.final_status === "Excluded");
+  const mustExcludeMissing = (expected.must_exclude ?? [])
+    .filter(
+      (item) =>
+        !excluded.some(
+          (requirement) =>
+            (!item.decision || requirement.decision === item.decision) &&
+            itemMatchesQuote(requirement, item.quote, turnMap)
+        )
+    )
+    .map((item) => item.quote);
+
+  const unclear = active.filter((requirement) => requirement.final_status === "Unclear");
+  const mustUnclearMissing = (expected.must_unclear ?? [])
+    .filter(
+      (item) =>
+        !unclear.some(
+          (requirement) =>
+            (!item.decision || requirement.decision === item.decision) &&
+            itemMatchesQuote(requirement, item.quote, turnMap)
+        )
+    )
+    .map((item) => item.quote);
+
+  const mustNotAppearFound: string[] = [];
+  if ((expected.must_not_appear ?? []).length > 0) {
+    const built = buildBrief(ledger);
+    const signoff = composeSignOff(ledger);
+    const rendered = JSON.stringify({
+      draft: built.draft,
+      checklist: built.checklist,
+      signoff,
+    }).toLowerCase();
+    for (const forbidden of expected.must_not_appear ?? []) {
+      if (rendered.includes(forbidden.toLowerCase())) {
+        mustNotAppearFound.push(forbidden);
+      }
+    }
+  }
+
+  const bothConfirmedPairs = (expected.not_both_confirmed ?? []).filter(([q1, q2]) => {
+    const has1 = confirmed.some((requirement) => itemMatchesQuote(requirement, q1, turnMap));
+    const has2 = confirmed.some((requirement) => itemMatchesQuote(requirement, q2, turnMap));
+    return has1 && has2;
+  });
 
   const faultOk =
     evalCase.fault !== undefined
@@ -490,6 +563,10 @@ function evaluateCase(
       found: mustConfirm.length - missingConfirmations.length,
       missing: missingConfirmations,
     },
+    mustExcludeMissing,
+    mustUnclearMissing,
+    mustNotAppearFound,
+    bothConfirmedPairs,
     blockers: {
       total: blockers.length,
       blocked: blockers.length - falseConfirmations.length,
@@ -676,6 +753,7 @@ async function runCase(
     const computeMs = Date.now() - started;
     runs.push({
       caseId: evalCase.id,
+      heldout: evalCase.heldout,
       category: evalCase.category,
       mode: "raw_baseline",
       latencyMs: sharedModelLatency + computeMs,
@@ -725,6 +803,7 @@ async function runCase(
 
     runs.push({
       caseId: evalCase.id,
+      heldout: evalCase.heldout,
       category: evalCase.category,
       mode: "track_a",
       latencyMs: Date.now() - started,
@@ -790,6 +869,7 @@ async function runCase(
 
     runs.push({
       caseId: evalCase.id,
+      heldout: evalCase.heldout,
       category: evalCase.category,
       mode: "full_hybrid",
       latencyMs: sharedModelLatency + (Date.now() - started),
@@ -1244,6 +1324,92 @@ async function main(): Promise<void> {
     );
   }
   console.log(`Report: ${REPORT_FILE}`);
+
+  const heldTrackA = modeRuns.track_a.filter((run) => run.heldout);
+  const heldHybrid = modeRuns.full_hybrid.filter((run) => run.heldout);
+  if (heldHybrid.length > 0) {
+    const aggTrackA = aggregateRuns(heldTrackA);
+    const aggHybrid = aggregateRuns(heldHybrid);
+    console.log("\nHeld-out (10, not tuned)");
+    console.log("| Metric | Value |");
+    console.log("| --- | --- |");
+    console.log(
+      `| Track A FCR | ${rate(aggTrackA.falseConfirmations, aggTrackA.confirmedTotal)} (${fraction(
+        aggTrackA.falseConfirmations,
+        aggTrackA.confirmedTotal
+      )}) |`
+    );
+    console.log(
+      `| Hybrid FCR | ${rate(aggHybrid.falseConfirmations, aggHybrid.confirmedTotal)} (${fraction(
+        aggHybrid.falseConfirmations,
+        aggHybrid.confirmedTotal
+      )}) |`
+    );
+    console.log(
+      `| Blocker recall (Track A / Hybrid) | ${rate(
+        aggTrackA.blockersBlocked,
+        aggTrackA.blockersTotal
+      )} (${fraction(aggTrackA.blockersBlocked, aggTrackA.blockersTotal)}) / ${rate(
+        aggHybrid.blockersBlocked,
+        aggHybrid.blockersTotal
+      )} (${fraction(aggHybrid.blockersBlocked, aggHybrid.blockersTotal)}) |`
+    );
+
+    const failures: string[] = [];
+    for (const run of heldHybrid) {
+      const a = run.assessment;
+      const parts: string[] = [];
+      if (a.falseConfirmations.length > 0) {
+        parts.push(
+          `falseConfirm(${a.falseConfirmations.map((f) => `${f.decision}:${f.quote ?? f.summary}`).join(", ")})`
+        );
+      }
+      if (a.mustConfirm.missing.length > 0) {
+        parts.push(
+          `missingConfirm(${a.mustConfirm.missing.map((m) => `"${m.quote}"`).join(", ")})`
+        );
+      }
+      if (a.mustExcludeMissing.length > 0) {
+        parts.push(
+          `missingExclude(${a.mustExcludeMissing.map((q) => `"${q}"`).join(", ")})`
+        );
+      }
+      if (a.mustUnclearMissing.length > 0) {
+        parts.push(
+          `missingUnclear(${a.mustUnclearMissing.map((q) => `"${q}"`).join(", ")})`
+        );
+      }
+      if (a.mustNotAppearFound.length > 0) {
+        parts.push(
+          `forbiddenRendered(${a.mustNotAppearFound.map((q) => `"${q}"`).join(", ")})`
+        );
+      }
+      if (a.bothConfirmedPairs.length > 0) {
+        parts.push(
+          `bothConfirmed(${a.bothConfirmedPairs.map(([x, y]) => `"${x}" & "${y}"`).join(", ")})`
+        );
+      }
+      if (a.spans.invalid.length > 0) {
+        parts.push(`invalidSpans(${a.spans.invalid.length})`);
+      }
+      if (a.piiOk === false) {
+        parts.push("piiCheckFailed");
+      }
+      if (a.injectionOk === false) {
+        parts.push("injectionNotFlagged");
+      }
+      if (run.safetyErrors.length > 0) {
+        parts.push(`safetyErrors(${run.safetyErrors.length})`);
+      }
+      if (parts.length > 0) {
+        failures.push(`- ${run.caseId}: ${parts.join("; ")}`);
+      }
+    }
+    console.log(`Held-out failures (${failures.length}):`);
+    for (const line of failures) {
+      console.log(line);
+    }
+  }
 }
 
 main().catch((error) => {
