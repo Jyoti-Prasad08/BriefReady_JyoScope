@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { maskWithOffsetMap, type OffsetSegment } from "@/lib/core/privacy";
 import { DECISION_RUBRIC } from "@/lib/core/rubric";
+import { buildReconcileRequestBody } from "@/lib/reconcileRequest";
 import type {
   DiffAction,
   ScopeLedger,
@@ -74,15 +75,17 @@ export function ReplyLoopModal({
     setErrorMsg(null);
     try {
       const maskRes = maskWithOffsetMap(replyText);
+      const requestBody = buildReconcileRequestBody({
+        apiLedger,
+        replyText,
+        existingDraft,
+        simulateOutage,
+        maskRes,
+      });
       const res = await fetch("/api/reconcile-reply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ledger: apiLedger,
-          maskedReplyText: maskRes.maskedText,
-          existingDraft,
-          simulateOutage,
-        }),
+        body: JSON.stringify(requestBody),
       });
       const json = (await res.json()) as {
         error?: string;
