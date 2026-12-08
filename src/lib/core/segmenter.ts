@@ -328,8 +328,14 @@ function splitSentenceIntoClauses(text: string, sentSpan: RawSpan): RawSpan[] {
   return results;
 }
 
+const POLITE_REQUEST_QUESTION_RE =
+  /^(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+)?(?:build|make|create|design)\b/i;
+
 function classifyRole(clauseText: string): ClauseRole {
   const trimmed = clauseText.trim();
+  if (trimmed.endsWith("?") && POLITE_REQUEST_QUESTION_RE.test(trimmed)) {
+    return "request";
+  }
   if (trimmed.endsWith("?") && QUESTION_START_RE.test(trimmed)) {
     return "question";
   }

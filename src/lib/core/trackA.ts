@@ -109,11 +109,20 @@ function slugifySlot(prefix: string, quote: string, fallbackIdx: number): string
   return slug ? `${prefix}_${slug}` : `${prefix}_${fallbackIdx}`;
 }
 
-const DELIVERABLE_RE =
-  /\b(?:\d+(?:-|\s)?pages?\s+)?(?:[a-z]+\s+){0,3}(?:website|web\s*app|mobile\s*app|app|portal|store|shop|landing\s+page|logo|brand\s+identity|branding|dashboard|platform|redesign)\b/i;
-
+const DELIVERABLE_GUARD_START_RE = /^(?:do\s+you|does\s+your|are\s+you)\b/i;
+const DELIVERABLE_PRE_VERB_RE =
+  /\b(?:looking\s+for|need|want|build|make|create|design|require)\b/i;
+const DELIVERABLE_POST_VERB_RE =
+  /\b(?:chahiye|banao|banwani\s+hai|karwana\s+hai)\b/i;
+const DELIVERABLE_NOUN_RE =
+  /\b(?:portfolio\s+(?:web\s*site|website|site)|web\s*site|website|landing\s+page|mobile\s+app|web\s+app|brand\s+identity|site|portfolio|store|shop|app|brochure|logo|poster|packaging|dashboard|branding|portal|platform|redesign)\b/i;
+const DELIVERABLE_SKIP_PREFIX_RE =
+  /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|the|some|my|our|your|their|we|i|you|they|need|want|build|make|create|design|require|looking|for|mujhe|hume|can|could|would|will|u|please|kindly|modern|clean|sleek|stylish|attractive|nice|good|great|best|premium|luxury|professional|fresh|catchy|minimal|minimalist|simple|new|internal)$/i;
 const DELIVERABLE_LEADING_FILLER_RE =
   /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|please|kindly)\b[,\s]*/i;
+const DELIVERABLE_TRAIL_STOP_RE =
+  /\b(?:and|or|but|with|aur|lekin|par|magar|while|which|that|because|since|launching|launch|starting|due|by|before|after|on|in|to|from|banwani|karwana|chahiye|banao)\b/i;
+const DELIVERABLE_PRONOUN_OBJ_RE = /^(?:me|us|you|him|her|them)$/i;
 
 function tightenDeliverableQuote(matched: string): string {
   let tightened = matched.trim();
@@ -125,6 +134,74 @@ function tightenDeliverableQuote(matched: string): string {
     tightened = next;
   }
   return tightened;
+}
+
+function extractDeliverableQuote(clauseText: string): string | null {
+  const trimmed = clauseText.trim();
+  if (!trimmed || DELIVERABLE_GUARD_START_RE.test(trimmed)) {
+    return null;
+  }
+
+  const preVerb = DELIVERABLE_PRE_VERB_RE.exec(clauseText);
+  const postVerb = DELIVERABLE_POST_VERB_RE.exec(clauseText);
+  if (!preVerb && !postVerb) {
+    return null;
+  }
+
+  const searchStart = preVerb ? preVerb.index + preVerb[0].length : 0;
+  const searchEnd =
+    !preVerb && postVerb ? postVerb.index : clauseText.length;
+  const windowText = clauseText.slice(searchStart, searchEnd);
+  const nounMatch = DELIVERABLE_NOUN_RE.exec(windowText);
+  if (!nounMatch) {
+    return null;
+  }
+
+  const nounStart = searchStart + nounMatch.index;
+  const nounEnd = nounStart + nounMatch[0].length;
+  let quoteStart = nounStart;
+
+  const before = clauseText.slice(searchStart, nounStart);
+  // Check for page-count scope + domain tokens right before the deliverable noun (e.g. "4-page clinic ")
+  const pageScopeMatch =
+    /(?:\b\d+(?:-|\s)?pages?(?:\s+[A-Za-z0-9-]+){0,2}\s+)$/i.exec(before);
+  if (pageScopeMatch) {
+    quoteStart = nounStart - pageScopeMatch[0].trimStart().length;
+  } else {
+    // Up to one preceding platform/domain token if it isn't filler or vague style
+    const oneTokenMatch = /([A-Za-z0-9-]+)\s+$/.exec(before);
+    if (
+      oneTokenMatch &&
+      !DELIVERABLE_SKIP_PREFIX_RE.test(oneTokenMatch[1])
+    ) {
+      quoteStart = nounStart - oneTokenMatch[0].length;
+    }
+  }
+
+  let quoteEnd = nounEnd;
+  const after = clauseText.slice(nounEnd);
+  const trailMatch = /^(\s+(?:for|of)\s+)([^,.;!?()[\]]+)/i.exec(after);
+  if (trailMatch) {
+    const prepPart = trailMatch[1];
+    let body = trailMatch[2];
+    const stopMatch = DELIVERABLE_TRAIL_STOP_RE.exec(body);
+    if (stopMatch) {
+      body = body.slice(0, stopMatch.index);
+    }
+    body = body.trimEnd();
+    const words = body.trim().split(/\s+/).filter(Boolean);
+    if (
+      words.length >= 1 &&
+      words.length <= 4 &&
+      !(words.length === 1 && DELIVERABLE_PRONOUN_OBJ_RE.test(words[0]))
+    ) {
+      quoteEnd = nounEnd + prepPart.length + body.length;
+    }
+  }
+
+  const rawSlice = clauseText.slice(quoteStart, quoteEnd).trim();
+  const tightened = tightenDeliverableQuote(rawSlice);
+  return tightened || null;
 }
 
 const PAGES_COUNT_GLOBAL_RE =
@@ -309,9 +386,8 @@ export function extractTrackARequirements(
     }
 
     // 3. Deliverable
-    const delivMatch = DELIVERABLE_RE.exec(text);
-    if (delivMatch) {
-      const delivQuote = tightenDeliverableQuote(delivMatch[0]);
+    const delivQuote = extractDeliverableQuote(text);
+    if (delivQuote) {
       matchedCategories++;
       pushVerified(
         results,
