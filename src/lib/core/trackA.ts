@@ -253,7 +253,7 @@ const BUDGET_GLOBAL_RE =
 const STATIC_ONLY_RE = /\bstatic\b[^.;!?]*\bonly\b/i;
 
 const VAGUE_DESIGN_RE =
-  /\b(?:modern(?:\s+and\s+clean)?|clean(?:\s+and\s+modern)?|sleek|minimalist|brand\s+guidelines|have\s+a\s+logo|need\s+a\s+logo)\b/i;
+  /\b(?:modern(?!\s+art\b)(?:\s+and\s+clean)?|clean(?!\s+(?:energy|water)\b)(?:\s+and\s+modern)?|sleek|minimalist|brand\s+guidelines|have\s+a\s+logo|need\s+a\s+logo)\b/i;
 
 const CONTENT_RE =
   /\b(?:copywriting|we\s+will\s+(?:write|provide)\s+(?:the\s+)?(?:copy|text|content)|stock\s+photos?|content\s+is\s+(?:ready|not\s+ready))\b/i;

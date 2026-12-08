@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildBrief, type DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { normalizeFieldEdit, TBC } from "@/lib/core/briefText";
+import { applyOptionPick } from "@/lib/core/optionReply";
 import { assertSafetyInvariants } from "@/lib/core/invariants";
 import { resolveConflictAction } from "@/lib/core/ledger";
 import {
@@ -623,18 +624,41 @@ export function Workspace() {
     };
 
     const built = buildBrief(nextRawLedger, { existingDraft: nextDraft });
-    // Mark answered questions from PROMOTE/SUPERSEDE diff actions
-    const answeredSet = new Set(
-      payload.diff
+    let finalFields = { ...built.draft.fields };
+    const acceptedOptionDecisions = new Set<DecisionKey>();
+    for (const pick of payload.optionPicks) {
+      if (pick.other || !payload.acceptedOptionPicks[pick.code]) continue;
+      finalFields = applyOptionPick(
+        finalFields,
+        pick,
+        draft?.questions ?? built.draft.questions
+      );
+      acceptedOptionDecisions.add(pick.decision);
+    }
+
+    // Mark answered questions from PROMOTE/SUPERSEDE diff actions or accepted option picks
+    const answeredSet = new Set([
+      ...payload.diff
         .filter((d) => d.action === "PROMOTE" || d.action === "SUPERSEDE")
-        .map((d) => d.decision)
-    );
+        .map((d) => d.decision),
+      ...acceptedOptionDecisions,
+    ]);
     const updatedQuestions = built.draft.questions.map((q) =>
       answeredSet.has(q.decision)
         ? { ...q, answered: true, answered_in_turn: nextTurnId }
         : q
     );
-    const finalDraft: UserDraft = { ...built.draft, questions: updatedQuestions };
+    const rebuiltWithOptions = buildBrief(nextRawLedger, {
+      existingDraft: {
+        ...built.draft,
+        fields: finalFields,
+        questions: updatedQuestions,
+      },
+    });
+    const finalDraft: UserDraft = {
+      ...rebuiltWithOptions.draft,
+      questions: updatedQuestions,
+    };
 
     assertSafetyInvariants(nextRawLedger, finalDraft);
 
@@ -930,6 +954,7 @@ export function Workspace() {
         isOpen={replyModalOpen}
         apiLedger={apiLedger}
         existingDraft={draft}
+        questions={draft?.questions ?? []}
         simulateOutage={simulateOutage}
         onClose={() => setReplyModalOpen(false)}
         onApply={handleApplyReplyDiff}

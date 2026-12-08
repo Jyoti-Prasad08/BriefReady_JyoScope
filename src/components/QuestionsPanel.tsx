@@ -26,6 +26,7 @@ export function QuestionsPanel({
 }) {
   const [clientName, setClientName] = useState("");
   const [senderName, setSenderName] = useState("");
+  const [includeOptionCodes, setIncludeOptionCodes] = useState(true);
 
   const activeQuestions = useMemo(
     () => questions.filter((q) => !q.answered),
@@ -34,14 +35,17 @@ export function QuestionsPanel({
 
   const formattedMessage = useMemo(() => {
     if (tone === "chat") {
-      return formatQuestionsAsChat(activeQuestions, clientName);
+      return formatQuestionsAsChat(activeQuestions, clientName, {
+        includeOptionCodes,
+      });
     }
     return formatQuestionsAsEmail(activeQuestions, {
       projectType,
       recipientName: clientName,
       senderName,
+      includeOptionCodes,
     });
-  }, [tone, activeQuestions, clientName, projectType, senderName]);
+  }, [tone, activeQuestions, clientName, projectType, senderName, includeOptionCodes]);
 
   const handleEditQuestion = (id: string, text: string) => {
     onChangeQuestions(
@@ -181,10 +185,15 @@ export function QuestionsPanel({
               <textarea
                 value={q.question}
                 onChange={(e) => handleEditQuestion(q.id, e.target.value)}
-                rows={2}
+                rows={q.options && q.options.length > 0 ? 5 : 2}
                 aria-label={`Question ${idx + 1} text`}
                 className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
               />
+              {q.options && q.options.length > 0 && (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Options are examples only — none assumed until confirmed.
+                </p>
+              )}
             </li>
           ))}
         </ol>
@@ -233,7 +242,16 @@ export function QuestionsPanel({
           {formattedMessage}
         </pre>
 
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={includeOptionCodes}
+              onChange={(e) => setIncludeOptionCodes(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-slate-900"
+            />
+            Include option codes (1A, 1B...)
+          </label>
           <button
             type="button"
             onClick={() => onCopy(formattedMessage)}

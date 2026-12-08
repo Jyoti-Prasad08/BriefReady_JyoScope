@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { parseOptionReply, type OptionPick } from "@/lib/core/optionReply";
 import { maskWithOffsetMap, type OffsetSegment } from "@/lib/core/privacy";
 import { DECISION_RUBRIC } from "@/lib/core/rubric";
 import { buildReconcileRequestBody } from "@/lib/reconcileRequest";
 import type {
   DiffAction,
+  DraftQuestion,
   ScopeLedger,
   UserDraft,
 } from "@/lib/schemas";
@@ -22,12 +24,15 @@ export interface ReconcilePreviewPayload {
   nextTurnId: number;
   promptInjectionDetected: boolean;
   protectedChoices: Record<string, "keep_edit" | "replace_with_incoming">;
+  optionPicks: OptionPick[];
+  acceptedOptionPicks: Record<string, boolean>;
 }
 
 export function ReplyLoopModal({
   isOpen,
   apiLedger,
   existingDraft,
+  questions,
   simulateOutage,
   onClose,
   onApply,
@@ -35,6 +40,7 @@ export function ReplyLoopModal({
   isOpen: boolean;
   apiLedger: ScopeLedger | null;
   existingDraft: UserDraft | null;
+  questions: DraftQuestion[];
   simulateOutage: boolean;
   onClose: () => void;
   onApply: (payload: ReconcilePreviewPayload) => void;
@@ -111,6 +117,8 @@ export function ReplyLoopModal({
         }
       }
 
+      const optionPicks = parseOptionReply(replyText, questions);
+
       setPreview({
         rawReplyText: replyText,
         maskedReplyText: maskRes.maskedText,
@@ -122,6 +130,8 @@ export function ReplyLoopModal({
         nextTurnId: json.nextTurnId ?? 1,
         promptInjectionDetected: Boolean(json.promptInjectionDetected),
         protectedChoices: initialProtectedChoices,
+        optionPicks,
+        acceptedOptionPicks: {},
       });
     } catch {
       setErrorMsg("Network error while previewing reply diff.");
@@ -242,12 +252,69 @@ export function ReplyLoopModal({
               </div>
             )}
 
-            {preview.diff.length === 0 ? (
+            {preview.diff.length === 0 && preview.optionPicks.length === 0 ? (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
                 No new confirmed, superseded, or conflicting scope updates were detected in this reply. You can still apply to record Turn 1 verbatim.
               </div>
             ) : (
               <ul className="space-y-2.5">
+                {preview.optionPicks.map((pick) => {
+                  const meta = DECISION_RUBRIC[pick.decision];
+                  const accepted = Boolean(preview.acceptedOptionPicks[pick.code]);
+                  return (
+                    <li
+                      key={`opt-${pick.code}`}
+                      className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusBadge
+                            variant="Edited by you"
+                            customLabel="OPTION_PICKED"
+                          />
+                          <span className="text-sm font-semibold text-slate-900">
+                            {meta.label}
+                          </span>
+                        </div>
+                        <span className="font-mono text-xs text-slate-600">
+                          Code: “{pick.code}”
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs text-slate-800">
+                        {pick.other
+                          ? "Other (please describe) — not applied automatically."
+                          : pick.optionText}
+                      </p>
+                      {!pick.other && (
+                        <div className="mt-2.5 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreview((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      acceptedOptionPicks: {
+                                        ...prev.acceptedOptionPicks,
+                                        [pick.code]: !accepted,
+                                      },
+                                    }
+                                  : prev
+                              )
+                            }
+                            className={`min-h-[44px] rounded-lg border px-3 text-xs font-semibold ${
+                              accepted
+                                ? "border-indigo-700 bg-indigo-700 text-white"
+                                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            {accepted ? "Accepted" : "Accept"}
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
                 {preview.diff.map((action) => {
                   const incoming = preview.previewLedger.requirements.find(
                     (r) => r.id === action.incoming_requirement_id

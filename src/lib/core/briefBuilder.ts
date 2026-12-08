@@ -8,6 +8,7 @@ import type {
   UserDraft,
   VerifiedRequirement,
 } from "../schemas";
+import { buildOptionQuestion } from "./options";
 import {
   DECISION_ORDER,
   DECISION_RUBRIC,
@@ -209,7 +210,8 @@ function buildPriorityQuestions(
   projectType: ProjectType,
   activeReqs: VerifiedRequirement[],
   fields: Partial<Record<DecisionKey, DraftField>>,
-  existingQuestions?: DraftQuestion[]
+  existingQuestions?: DraftQuestion[],
+  rawSource?: string
 ): DraftQuestion[] {
   const existingByDecision = new Map<DecisionKey, DraftQuestion>(
     (existingQuestions ?? []).map((q) => [q.decision, q])
@@ -261,32 +263,66 @@ function buildPriorityQuestions(
     );
     const vagueQuote = vagueReq?.evidence_quote ?? null;
     const prev = existingByDecision.get(entry.key);
+    const optionSpec = buildOptionQuestion(entry.key, vagueQuote, rawSource);
 
     questions.push({
       id: `q_${entry.key}`,
       decision: entry.key,
-      question: formatCanonicalQuestion(entry.key, vagueQuote),
-      vague_quote: vagueQuote,
+      question: optionSpec
+        ? optionSpec.question
+        : formatCanonicalQuestion(entry.key, vagueQuote),
+      vague_quote: optionSpec ? optionSpec.exactQuote : vagueQuote,
       answered: prev?.answered ?? false,
       answered_in_turn: prev?.answered_in_turn ?? null,
+      ...(optionSpec
+        ? { options: optionSpec.options, option_family: optionSpec.family }
+        : {}),
     });
   }
 
   return questions;
 }
 
+function formatQuestionForMessage(
+  q: DraftQuestion,
+  idx: number,
+  includeOptionCodes: boolean
+): string {
+  const num = idx + 1;
+  if (q.options && q.options.length > 0) {
+    const header = q.question.split("\n")[0] || q.question;
+    const optLines = q.options.map((opt) =>
+      includeOptionCodes
+        ? `   ${num}${opt.letter}. ${opt.text}`
+        : `   ${opt.letter}. ${opt.text}`
+    );
+    return `${num}. ${header}\n${optLines.join("\n")}`;
+  }
+  return `${num}. ${q.question}`;
+}
+
 export function formatQuestionsAsChat(
   questions: DraftQuestion[],
-  clientName?: string
+  clientName?: string,
+  options?: { includeOptionCodes?: boolean }
 ): string {
   if (questions.length === 0) {
     return "All key project details are confirmed — no open questions right now.";
   }
+  const includeOptionCodes = options?.includeOptionCodes ?? true;
+  const hasOptionQuestions = questions.some(
+    (q) => q.options && q.options.length > 0
+  );
   const greeting = clientName?.trim() ? `Hi ${clientName.trim()}, ` : "Hi! ";
   const lines = [
     `${greeting}just ${questions.length} quick question${questions.length === 1 ? "" : "s"} to lock in the scope:`,
-    ...questions.map((q, idx) => `${idx + 1}. ${q.question}`),
+    ...questions.map((q, idx) =>
+      formatQuestionForMessage(q, idx, includeOptionCodes)
+    ),
   ];
+  if (includeOptionCodes && hasOptionQuestions) {
+    lines.push("", "Reply with the code, e.g. 1B");
+  }
   return lines.join("\n");
 }
 
@@ -297,6 +333,7 @@ export function formatQuestionsAsEmail(
     subject?: string;
     recipientName?: string;
     senderName?: string;
+    includeOptionCodes?: boolean;
   }
 ): string {
   const projectLabel = options?.projectType
@@ -307,6 +344,10 @@ export function formatQuestionsAsEmail(
     `Quick scope questions for your ${projectLabel}`;
   const recipient = options?.recipientName?.trim() || "there";
   const sender = options?.senderName?.trim() || "Team";
+  const includeOptionCodes = options?.includeOptionCodes ?? true;
+  const hasOptionQuestions = questions.some(
+    (q) => q.options && q.options.length > 0
+  );
 
   if (questions.length === 0) {
     return [
@@ -328,13 +369,20 @@ export function formatQuestionsAsEmail(
     "",
     `Thanks for sharing your requirements for the ${projectLabel}. Before we finalize the scope, could you please confirm these ${questions.length} details?`,
     "",
-    ...questions.map((q, idx) => `${idx + 1}. ${q.question}`),
+    ...questions.map((q, idx) =>
+      formatQuestionForMessage(q, idx, includeOptionCodes)
+    ),
+  ];
+  if (includeOptionCodes && hasOptionQuestions) {
+    lines.push("", "Reply with the code, e.g. 1B");
+  }
+  lines.push(
     "",
     "Once you reply with these details, I will update the scope summary right away.",
     "",
     "Best regards,",
-    sender,
-  ];
+    sender
+  );
   return lines.join("\n");
 }
 
@@ -372,11 +420,13 @@ export function buildBrief(
     max: 7,
   });
   const checklist = buildDeliverablesChecklist(activeReqs, fields, topBlockers);
+  const rawSource = ledger.turns.map((t) => t.raw_source).join("\n");
   const questions = buildPriorityQuestions(
     ledger.project_type,
     activeReqs,
     fields,
-    options?.existingDraft?.questions
+    options?.existingDraft?.questions,
+    rawSource
   );
   const signOffText = composeSignOff(ledger, options?.signOffOptions);
 

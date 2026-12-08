@@ -111,6 +111,19 @@ export const DraftFieldSchema = z.object({
   source_requirement_ids: z.array(z.string()).default([]),
 });
 
+export const OptionLetterSchema = z.enum(["A", "B", "C", "D"]);
+export const OptionFamilySchema = z.enum([
+  "style",
+  "speed",
+  "budget_approx",
+  "pages_approx",
+]);
+
+export const QuestionOptionSchema = z.object({
+  letter: OptionLetterSchema,
+  text: z.string(),
+});
+
 export const DraftQuestionSchema = z.object({
   id: z.string(),
   decision: DecisionKeySchema,
@@ -118,6 +131,8 @@ export const DraftQuestionSchema = z.object({
   vague_quote: z.string().nullable().default(null),
   answered: z.boolean().default(false),
   answered_in_turn: z.number().int().nullable().default(null),
+  options: z.array(QuestionOptionSchema).optional(),
+  option_family: OptionFamilySchema.optional(),
 });
 
 export const UserDraftSchema = z.object({
@@ -142,5 +157,8 @@ export type DiffAction = z.infer<typeof DiffActionSchema>;
 export type LedgerTurn = z.infer<typeof LedgerTurnSchema>;
 export type ScopeLedger = z.infer<typeof ScopeLedgerSchema>;
 export type DraftField = z.infer<typeof DraftFieldSchema>;
+export type OptionLetter = z.infer<typeof OptionLetterSchema>;
+export type OptionFamily = z.infer<typeof OptionFamilySchema>;
+export type QuestionOption = z.infer<typeof QuestionOptionSchema>;
 export type DraftQuestion = z.infer<typeof DraftQuestionSchema>;
 export type UserDraft = z.infer<typeof UserDraftSchema>;

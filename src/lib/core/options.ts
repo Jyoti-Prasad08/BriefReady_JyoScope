@@ -1,0 +1,173 @@
+import type { DecisionKey, OptionFamily, QuestionOption } from "../schemas";
+
+export interface OptionFamilyDefinition {
+  family: OptionFamily;
+  decision: DecisionKey;
+  options: QuestionOption[];
+}
+
+export const OPTION_FAMILIES: Record<OptionFamily, OptionFamilyDefinition> = {
+  style: {
+    family: "style",
+    decision: "assets_design",
+    options: [
+      { letter: "A", text: "Minimal and text-led" },
+      { letter: "B", text: "Photo-led showcase" },
+      { letter: "C", text: "I'll share 2-3 reference sites" },
+      { letter: "D", text: "Something else (please describe)" },
+    ],
+  },
+  speed: {
+    family: "speed",
+    decision: "deadline",
+    options: [
+      { letter: "A", text: "A fixed date (please give it)" },
+      {
+        letter: "B",
+        text: "Within a set number of days after I send content (please give the number)",
+      },
+      { letter: "C", text: "Flexible, no hard date" },
+      { letter: "D", text: "Something else (please describe)" },
+    ],
+  },
+  budget_approx: {
+    family: "budget_approx",
+    decision: "budget",
+    options: [
+      { letter: "A", text: "That amount is the fixed budget" },
+      { letter: "B", text: "That amount is the maximum" },
+      { letter: "C", text: "It's a range (please give both ends)" },
+      { letter: "D", text: "Something else (please describe)" },
+    ],
+  },
+  pages_approx: {
+    family: "pages_approx",
+    decision: "pages_scope",
+    options: [
+      { letter: "A", text: "Exactly the pages I list" },
+      { letter: "B", text: "Up to that many, you suggest the list" },
+      { letter: "C", text: "Not decided yet" },
+      { letter: "D", text: "Something else (please describe)" },
+    ],
+  },
+};
+
+export interface OptionQuestionSpec {
+  family: OptionFamily;
+  decision: DecisionKey;
+  exactQuote: string;
+  question: string;
+  options: QuestionOption[];
+}
+
+const STYLE_CUE_RE =
+  /\b(?:modern(?!\s+art\b)|clean(?!\s+(?:energy|water)\b)|sleek|minimal(?:ist)?|professional|premium|attractive|beautiful|user-friendly|simple(?!\s+interest\b))\b/i;
+
+const SPEED_CUE_RE = /\b(?:quickly|asap|urgent(?:ly)?|soon|jaldi)\b/i;
+const SPEED_GUARD_RE = /\bfast\s+food\b/i;
+
+const BUDGET_APPROX_RE =
+  /(?:(?:around|roughly|approx(?:imately)?|lagbhag|kareeb|qareeb|~|±)\s*(?:[₹$€£]\s*|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?|(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)\s*\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs))?\s*(?:around|roughly|approx(?:imately)?|lagbhag|kareeb|or\s+so))/i;
+
+const PAGES_APPROX_RE =
+  /(?:(?:~|around|roughly|approx(?:imately)?|lagbhag|kareeb)\s*\d+\s*(?:-|\s)?(?:pages?|screens?|sections?)|\b\d+\s*(?:-|to)\s*\d+\s*(?:pages?|screens?|sections?)|\bfew\s+pages\b|\bsmall\s+(?:site|website)\b)/i;
+
+function matchStyleQuote(text: string): string | null {
+  const m = STYLE_CUE_RE.exec(text);
+  if (!m) return null;
+  const tail = text.slice(m.index);
+  if (/^modern\s+art\b/i.test(tail)) return null;
+  return m[0];
+}
+
+function matchSpeedQuote(text: string): string | null {
+  if (SPEED_GUARD_RE.test(text) && !SPEED_CUE_RE.test(text.replace(SPEED_GUARD_RE, " "))) {
+    return null;
+  }
+  const m = SPEED_CUE_RE.exec(text);
+  return m ? m[0] : null;
+}
+
+function matchBudgetApproxQuote(
+  vagueQuote: string | null,
+  rawSource?: string
+): string | null {
+  if (vagueQuote) {
+    const m = BUDGET_APPROX_RE.exec(vagueQuote);
+    if (m) return vagueQuote;
+    if (/(?:around|roughly|approx|lagbhag|kareeb|~)/i.test(vagueQuote)) {
+      return vagueQuote;
+    }
+  }
+  if (rawSource) {
+    const m = BUDGET_APPROX_RE.exec(rawSource);
+    if (m) return m[0];
+  }
+  return null;
+}
+
+function matchPagesApproxQuote(
+  vagueQuote: string | null,
+  rawSource?: string
+): string | null {
+  if (vagueQuote) {
+    if (PAGES_APPROX_RE.test(vagueQuote) || /~|around|roughly|approx|few\s+pages|small\s+(?:site|website)/i.test(vagueQuote)) {
+      return vagueQuote;
+    }
+  }
+  if (rawSource) {
+    const m = PAGES_APPROX_RE.exec(rawSource);
+    if (m) return m[0];
+  }
+  return null;
+}
+
+export function formatOptionQuestionText(
+  exactQuote: string,
+  options: QuestionOption[]
+): string {
+  const lines = [
+    `You wrote “${exactQuote}”. Which is closest? (Examples only, none assumed)`,
+    ...options.map((o) => `${o.letter}. ${o.text}`),
+  ];
+  return lines.join("\n");
+}
+
+export function buildOptionQuestion(
+  decision: DecisionKey,
+  vagueQuote: string | null,
+  rawSource?: string
+): OptionQuestionSpec | null {
+  let family: OptionFamily | null = null;
+  let exactQuote: string | null = null;
+
+  if (decision === "assets_design") {
+    exactQuote =
+      (vagueQuote ? matchStyleQuote(vagueQuote) : null) ??
+      (rawSource ? matchStyleQuote(rawSource) : null);
+    if (exactQuote) family = "style";
+  } else if (decision === "deadline") {
+    exactQuote =
+      (vagueQuote ? matchSpeedQuote(vagueQuote) : null) ??
+      (rawSource ? matchSpeedQuote(rawSource) : null);
+    if (exactQuote) family = "speed";
+  } else if (decision === "budget") {
+    exactQuote = matchBudgetApproxQuote(vagueQuote, rawSource);
+    if (exactQuote) family = "budget_approx";
+  } else if (decision === "pages_scope") {
+    exactQuote = matchPagesApproxQuote(vagueQuote, rawSource);
+    if (exactQuote) family = "pages_approx";
+  }
+
+  if (!family || !exactQuote) return null;
+
+  const def = OPTION_FAMILIES[family];
+  const options = def.options.map((o) => ({ ...o }));
+  return {
+    family,
+    decision,
+    exactQuote,
+    question: formatOptionQuestionText(exactQuote, options),
+    options,
+  };
+}
