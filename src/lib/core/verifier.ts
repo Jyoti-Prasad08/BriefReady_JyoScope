@@ -28,7 +28,13 @@ const HANDOFF_ASSET_RE =
   /\b(?:logo|brand\s+guidelines|photos?|images?|pictures?|videos?|copy|text|content|write-?up|menu|pdf|brochure|assets?|files?|credentials?|access|domain\s+login|fonts?|palette|catalog(?:ue)?|price\s+list)\b/i;
 
 const NON_BUDGET_CONTEXT_RE =
-  /\b(?:per\s+(?:seat|user|ticket|person|student|guest|member|month|year|week|day|order|item|unit|km|hour|hr)|monthly|yearly|annual\s+(?:fee|plan|cost)|hosting\s*(?:fee|cost|charges?)|tickets?\s+cost|priced\s+at|free\s+(?:delivery|shipping)\s+(?:above|over)|turnover|revenue|ad\s*spend|each)\b|\/\s*(?:month|mo|year|yr|week|wk|day|seat|user|ticket|person)\b/i;
+  /\b(?:per\s+(?:seat|user|ticket|person|student|guest|member|month|year|week|day|order|item|unit|jar|bottle|box|piece|kg|gram|km|hour|hr)|monthly|yearly|annual\s+(?:fee|plan|cost)|hosting\s*(?:fee|cost|charges?)|tickets?\s+cost|priced\s+at|sold\b.*\bat\b|free\s+(?:delivery|shipping)\s+(?:above|over)|shipping|above\s+(?:[₹$€£]|Rs\.?\s*|INR\s*)?\d+|over\s+(?:[₹$€£]|Rs\.?\s*|INR\s*)?\d+|competitors?|rivals?|theirs|someone\s+else|they\s+(?:spent|paid|charge|charged|cost|offered)|turnover|revenue|ad\s*spend|each)\b|\/\s*(?:month|mo|year|yr|week|wk|day|seat|user|ticket|person)\b/i;
+
+const BUDGET_WORDING_RE =
+  /\b(?:budget|budgets|cost|costs|price|pricing|pay|paying|paid|spend|spending|spent|hazaar|hajar)\b/i;
+
+const VAGUE_FESTIVAL_DEADLINE_RE =
+  /\b(?:(?:before|by|after)\s+(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)|(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)\s+(?:se\s+pehle|ke\s+pehle|ke\s+baad|tak))\b/i;
 
 const APPROX_NUM_RE =
   /(?:~|±|\baround\b|\bapprox(?:imately)?\b|\broughly\b|\bballpark\b|\babout\b|\bnearly\b|\balmost\b|\blagbhag\b|\bkareeb\b|\bqareeb\b|\bsomewhere\s+around\b|\bup\s*to\b|\bupto\b|\bor\s+so\b|\d+\s*\+|\d+(?:\.\d+)?\s*(?:k|lakh|lakhs|lac|lacs|crore|cr)?\s*[-–]\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)?\d+|\b\d+\s+to\s+\d+\b)/i;
@@ -119,7 +125,7 @@ export function quoteSupportsDecision(
     case "budget": {
       const hasNumber = /\d/.test(quote);
       const hasBudgetSignal =
-        /[₹$€£]|\b(?:rs|inr|usd|eur|gbp|k|lakh|lakhs|lac|lacs|crore|crores|cr|budget|cost|price|fee|cap|rupees|dollars)\b/i.test(
+        /[₹$€£]|\b(?:rs|inr|usd|eur|gbp|k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr|budget|cost|price|fee|cap|pay|spend|rupees|dollars)\b|\d+(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr)\b/i.test(
           combined
         );
       return hasNumber && hasBudgetSignal;
@@ -360,7 +366,13 @@ export function verifyRequirement(
   ) {
     trace.push("DOWNGRADE_APPROX_NUMBER_GUARD");
     status = "Unclear";
-  } else if (hasUnquantifiedVagueTerm(matchedRaw) && status === "Confirmed") {
+  } else if (
+    (hasUnquantifiedVagueTerm(matchedRaw) ||
+      (proposal.decision === "deadline" &&
+        VAGUE_FESTIVAL_DEADLINE_RE.test(matchedRaw) &&
+        !CALENDAR_DATE_RE.test(matchedRaw))) &&
+    status === "Confirmed"
+  ) {
     trace.push("DOWNGRADE_VAGUE_TERM_GUARD");
     status = "Unclear";
   }
@@ -375,6 +387,14 @@ export function verifyRequirement(
   ) {
     trace.push("DOWNGRADE_CATEGORY_MISMATCH");
     status = "Needs Review";
+  } else if (
+    proposal.decision === "budget" &&
+    status === "Confirmed" &&
+    !BUDGET_WORDING_RE.test(clause.text) &&
+    !BUDGET_WORDING_RE.test(matchedRaw)
+  ) {
+    trace.push("DOWNGRADE_MISSING_BUDGET_WORDING");
+    status = "Unclear";
   }
 
   // Stage 5: Emit VerifiedRequirement with exact span and trace

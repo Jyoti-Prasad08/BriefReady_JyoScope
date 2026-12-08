@@ -500,7 +500,7 @@ describe("Phase 2 — 4. Event-Sourced Ledger Reconciler (PROMOTE, SUPERSEDE, CO
   });
 
   it("SUPERSEDE: Turn 1 with override cue ('actually', 'instead', 'revised to') supersedes Turn 0 Confirmed item", () => {
-    const t0 = "Build a 4-page dental clinic website for ₹40,000.";
+    const t0 = "Build a 4-page dental clinic website with budget ₹40,000.";
     const { ledger } = analyzeDeterministic(t0);
 
     const t1 = "Actually, budget is revised to ₹55,000 instead.";
@@ -535,7 +535,7 @@ describe("Phase 2 — 4. Event-Sourced Ledger Reconciler (PROMOTE, SUPERSEDE, CO
   });
 
   it("CONFLICT_LOCK: Turn 1 conflicting value WITHOUT override cue locks both Turn 0 & Turn 1", () => {
-    const t0 = "Build a 4-page dental clinic website for ₹40,000.";
+    const t0 = "Build a 4-page dental clinic website with budget ₹40,000.";
     const { ledger } = analyzeDeterministic(t0);
 
     const t1 = "Our budget for this project is ₹28,000.";
@@ -826,7 +826,7 @@ describe("Phase 2 — 5. API Route Handlers (/api/analyze & /api/reconcile-reply
     try {
       const res = await analyzePost(
         makeJsonRequest("http://localhost/api/analyze", {
-          maskedText: "Build a 5-page bakery website for ₹40,000.",
+          maskedText: "Build a 5-page bakery website with budget ₹40,000.",
         })
       );
       expect(res.status).toBe(200);
