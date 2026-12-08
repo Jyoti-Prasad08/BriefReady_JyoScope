@@ -94,11 +94,11 @@ Optional model override: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). The e
 
 ## Honest limitations
 
-- The eval set is **20 original synthetic cases**, not a Round 3 locked blind held-out set. A clean synthetic run is evidence, not a guarantee.
+- The eval set is **30 original synthetic cases (20 core + 10 post-review)**, not a Round 3 locked blind held-out set. A clean synthetic run is evidence, not a guarantee.
 - `--mock` uses recorded model hypotheses stored in `eval/dataset.json`. It tests the firewall, merge, reconciler, and fallback deterministically; it does not represent live Gemini variance.
 - The deterministic guards are cue-based (English + Hinglish). Unseen slang, mixed scripts, unusual punctuation, or comma-formatted numeric ranges can still evade a cue.
 - PII masking is regex-based. It covers common email, phone, UPI, URL, and ID shapes; it is not a formal DLP or compliance system.
-- Turn support is intentionally limited to **Turn 0→1**. There is no Turn 2+ thread UI in Round 2.
+- Supports sequential Turn 0→N client replies in the Reply Loop modal.
 - No database, accounts, cloud sync, public `/share#` viewer, client form portal, Question Critic, Risk Radar, Scope Tension, OAuth integrations, AI pricing, voice transcription, or screenshot OCR.
 - Gemini is a probabilistic dependency. The app is designed to degrade to Track A on 429/503/timeout, but Track A’s recall is lower on paraphrase-heavy text.
 - The UI is a responsive web app, not a native mobile app.
@@ -119,13 +119,13 @@ No user accounts, databases, or cloud sync. No on-device ONNX/Transformers model
 | **@google/genai** | 3.7.0 | Gemini SDK used by Track B. |
 | **Vitest** | 3.2.7 | Unit, contract, security, and regression tests. |
 | **tsx** | 4.23.15 | Runs `eval/run.ts` under TypeScript. |
-| **Vercel** | Deployment target | Hosts the Next.js app (live URL placeholder above). |
+| **Vercel** | Deployment target | Hosts the Next.js app (https://brief-ready-jyo-scope-plum.vercel.app/). |
 | **Gemini API** | `gemini-3.5-flash-lite` default; free tier | Track B extraction only. Prompts are PII-masked; the model is treated as untrusted and all output passes the deterministic firewall. No fine-tuning. |
 | **Antigravity IDE** | Development environment | Used for coding and editing during the build. |
 | **OpenCode** | Agentic coding assistant | Used for implementation, review, documentation, and eval harness work. |
 | **Gemini chat** | Planning assistant | Used for planning and architecture discussion. No real client PII was entered into chat. |
 
-**Originality:** the 20 eval cases, demo texts, regexes, presets, and test expectations were authored for this project. No external repository example, dataset, or template was copied.
+**Originality:** the 30 eval cases, demo texts, regexes, presets, and test expectations were authored for this project. No external repository example, dataset, or template was copied.
 
 ## License
 

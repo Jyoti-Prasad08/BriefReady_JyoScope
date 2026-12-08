@@ -128,8 +128,7 @@ export function VerbatimPane({
 }) {
   const turns = useMemo(() => {
     if (!ledger) return [];
-    // Round 2 scope: Turn 0..1 immutable verbatim view
-    return ledger.turns.filter((t) => t.turn_id <= 1);
+    return [...ledger.turns].sort((a, b) => a.turn_id - b.turn_id);
   }, [ledger]);
 
   const selectedReq = useMemo(() => {
@@ -171,7 +170,7 @@ export function VerbatimPane({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
-            Immutable Verbatim Source (Turn 0{turns.length > 1 ? "..1" : ""})
+            Immutable Verbatim Source (Turn 0..{turns.length - 1})
           </h2>
           <p className="text-xs text-slate-500">
             Click any highlighted phrase to inspect the exact span and firewall trace.
@@ -187,7 +186,7 @@ export function VerbatimPane({
         </div>
       </div>
 
-      {/* Turn 0..1 blocks */}
+      {/* Turn 0..N blocks */}
       <div className="mt-3 space-y-4">
         {turns.map((turn) => {
           const turnReqs = ledger.requirements.filter(

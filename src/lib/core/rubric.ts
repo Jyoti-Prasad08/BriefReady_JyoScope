@@ -1,5 +1,6 @@
 import type {
   DecisionKey,
+  DraftField,
   ProjectType,
   RequirementStatus,
   ScopeLedger,
@@ -270,8 +271,13 @@ export function selectTopBlockers(
 /**
  * Counts how many P0 rubric decisions for the ledger's project_type are still open
  * (neither Confirmed nor Excluded for exclusions, or Conflict Locked).
+ * Treats any P0 decision whose draftFields[decision] has edited === true and
+ * status === "Confirmed" as resolved.
  */
-export function quoteBlockers(ledger: ScopeLedger): {
+export function quoteBlockers(
+  ledger: ScopeLedger,
+  draftFields?: Partial<Record<DecisionKey, DraftField>>
+): {
   open: number;
   total: number;
 } {
@@ -284,6 +290,10 @@ export function quoteBlockers(ledger: ScopeLedger): {
   let open = 0;
 
   for (const decision of p0Decisions) {
+    const field = draftFields?.[decision];
+    if (field?.edited === true && field.status === "Confirmed") {
+      continue;
+    }
     const forKey = activeReqs.filter((r) => r.decision === decision);
     const hasConflict = forKey.some(
       (r) => r.final_status === "Conflict Locked"

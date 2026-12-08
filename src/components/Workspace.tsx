@@ -474,6 +474,27 @@ export function Workspace() {
     }
     const meta = DECISION_RUBRIC[decision];
 
+    if (!normalized.edited && ledger) {
+      const cleanedDraft: UserDraft = {
+        ...draft,
+        fields: {
+          ...draft.fields,
+          [decision]: {
+            decision,
+            label: prevField?.label ?? meta.label,
+            value: TBC,
+            status: prevField?.status ?? "Missing",
+            edited: false,
+            source_requirement_ids: prevField?.source_requirement_ids ?? [],
+          },
+        },
+      };
+      const rebuilt = buildBrief(ledger, { existingDraft: cleanedDraft });
+      assertSafetyInvariants(ledger, rebuilt.draft);
+      setDraft(rebuilt.draft);
+      return;
+    }
+
     setDraft({
       ...draft,
       fields: {
@@ -482,7 +503,11 @@ export function Workspace() {
           decision,
           label: prevField?.label ?? meta.label,
           value: normalized.edited ? value : TBC,
-          status: prevField?.status ?? "Missing",
+          status: normalized.edited
+            ? prevField?.status === "Excluded"
+              ? "Excluded"
+              : "Confirmed"
+            : (prevField?.status ?? "Missing"),
           edited: normalized.edited,
           source_requirement_ids: prevField?.source_requirement_ids ?? [],
         },
@@ -731,7 +756,9 @@ export function Workspace() {
     analyzedRawText !== null &&
     rawText !== analyzedRawText;
 
-  const hasTurn1Applied = Boolean(ledger && ledger.turns.some((t) => t.turn_id >= 1));
+  const nextTurn = ledger
+    ? Math.max(...ledger.turns.map((t) => t.turn_id), 0) + 1
+    : 1;
 
   return (
     <div className="min-h-screen bg-slate-100/70 text-slate-900">
@@ -780,13 +807,13 @@ export function Workspace() {
             {ledger && (
               <button
                 type="button"
-                disabled={hasTurn1Applied}
                 onClick={() => setReplyModalOpen(true)}
-                className="min-h-[44px] rounded-lg border border-slate-900 bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:border-emerald-300 disabled:bg-emerald-50 disabled:text-emerald-800"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-900 bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
               >
-                {hasTurn1Applied
-                  ? "Client Reply Applied (Turn 1)"
-                  : "Paste Client Reply"}
+                <span>Paste Client Reply</span>
+                <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                  Turn {nextTurn}
+                </span>
               </button>
             )}
 

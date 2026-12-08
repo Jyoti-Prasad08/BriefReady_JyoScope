@@ -194,25 +194,48 @@ export async function runWithDeadline<T>(
           err instanceof Error ? err.message : "Gemini request failed";
         lastFailure = { reason, error: errorMsg, model };
 
+        // if (reason === "timeout") {
+        //   if (timeoutRetries < maxTimeoutRetries) {
+        //     const remAfter = deadlineMs - Date.now();
+        //     if (remAfter >= minRetryMs) {
+        //       timeoutRetries += 1;
+        //       continue;
+        //     }
+        //   }
+        //   const ms = Date.now() - startMs;
+        //   options?.onLog?.({ status: "error", reason, ms, attempts, model });
+        //   return {
+        //     ok: false,
+        //     reason,
+        //     error: errorMsg,
+        //     attempts,
+        //     ms,
+        //     model,
+        //   };
+        // }
+
         if (reason === "timeout") {
-          if (timeoutRetries < maxTimeoutRetries) {
-            const remAfter = deadlineMs - Date.now();
-            if (remAfter >= minRetryMs) {
-              timeoutRetries += 1;
-              continue;
-            }
-          }
-          const ms = Date.now() - startMs;
-          options?.onLog?.({ status: "error", reason, ms, attempts, model });
-          return {
-            ok: false,
-            reason,
-            error: errorMsg,
-            attempts,
-            ms,
-            model,
-          };
-        }
+  const remAfter = deadlineMs - Date.now();
+  if (remAfter >= minRetryMs) {
+    if (modelIdx + 1 < models.length) {
+      break; // Fail over to fallbackModel instead of retrying the hung model
+    }
+    if (timeoutRetries < maxTimeoutRetries) {
+      timeoutRetries += 1;
+      continue;
+    }
+  }
+  const ms = Date.now() - startMs;
+  options?.onLog?.({ status: "error", reason, ms, attempts, model });
+  return {
+    ok: false,
+    reason,
+    error: errorMsg,
+    attempts,
+    ms,
+    model,
+  };
+}
 
         if (reason === "unavailable_503") {
           if (retries503 < max503Retries) {

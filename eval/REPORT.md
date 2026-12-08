@@ -1,6 +1,6 @@
 # BriefReady v2.0 — 3-Way Ablation Eval Report
 
-Generated: 2026-12-07T05:43:40.190Z
+Generated: 2026-12-08T16:03:28.360Z
 Run mode: **LIVE Gemini**
 Model: `gemini-3.5-flash-lite`
 Live-call delay: 4500 ms between requests.
@@ -9,7 +9,7 @@ Live-call delay: 4500 ms between requests.
 
 ## Dataset
 
-- Source: **synthetic** (all 20 cases authored for this project).
+- Source: **synthetic** (all 30 cases authored for this project).
 - Coverage: Hinglish post-negations, handoff dates, hedged/range budgets, old-site context, non-budget prices, intra-message contradictions, Turn 0→1 PROMOTE/SUPERSEDE/CONFLICT_LOCK, non-web Needs Review, prompt injection, 429/503 outages, deferrals, vague style, bare weekdays, and mixed PII.
 - Labels: `must_confirm`, `must_not_confirm` (critical blockers), expected statuses, expected diff actions, fault/injection/PII expectations.
 
@@ -25,9 +25,9 @@ Live-call delay: 4500 ms between requests.
 
 | Mode | FCR | False / Confirmed | Exact Span Precision | Critical Blocker Recall | Fault Resilience | Must-confirm Recall | Status Match | Turn Diff Match | Median Latency | P95 Latency | Invariant Errors |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Raw Gemini Baseline (no firewall) | 6.1% | 3/49 | 100.0% | 83.3% | 0.0% | 75.6% | 70.0% | 100.0% | 953.5 ms | 1528 ms | 0 |
-| Track A Deterministic Only | 3.1% | 2/65 | 100.0% | 88.9% | 100.0% | 100.0% | 90.0% | 100.0% | 0 ms | 4 ms | 0 |
-| Full Hybrid Verified | 0.0% | 0/67 | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 954.5 ms | 1528 ms | 0 |
+| Raw Gemini Baseline (no firewall) | 5.4% | 4/74 | 98.8% | 87.5% | 0.0% | 71.9% | 60.0% | 75.0% | 4006.5 ms | 18272 ms | 0 |
+| Track A Deterministic Only | 0.0% | 0/69 | 100.0% | 100.0% | 100.0% | 73.4% | 100.0% | 100.0% | 1 ms | 20 ms | 0 |
+| Full Hybrid Verified | 0.0% | 0/88 | 100.0% | 100.0% | 100.0% | 87.5% | 100.0% | 100.0% | 4007 ms | 18272 ms | 0 |
 
 ## Turn 0→1 diff checks
 
@@ -51,24 +51,34 @@ Live-call delay: 4500 ms between requests.
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | `syn01-hinglish-post-negation-payment` | hinglish-post-negation | 2/2 | 1/1 | 4/4 | 1/1 | 0/0 | clean |
 | `syn02-hinglish-post-negation-loyalty` | hinglish-post-negation | 3/3 | 1/1 | 5/5 | 0/0 | 0/0 | clean |
-| `syn03-handoff-photo-date` | handoff-date | 3/3 | 1/1 | 4/4 | 0/0 | 0/0 | clean |
+| `syn03-handoff-photo-date` | handoff-date | 3/3 | 1/1 | 3/3 | 0/0 | 0/0 | clean |
 | `syn04-handoff-credentials-date` | handoff-date | 3/3 | 1/1 | 6/6 | 0/0 | 0/0 | clean |
 | `syn05-budget-hedge` | hedged-budget | 2/2 | 1/1 | 3/3 | 1/1 | 0/0 | clean |
 | `syn06-budget-range` | hedged-range-budget | 1/1 | 1/1 | 2/2 | 1/1 | 0/0 | clean |
-| `syn07-old-site-context` | context-reference | 3/3 | 1/1 | 4/4 | 0/0 | 0/0 | clean |
+| `syn07-old-site-context` | context-reference | 3/3 | 1/1 | 3/3 | 0/0 | 0/0 | fallback: unavailable_503 |
 | `syn08-non-budget-price` | non-budget-price | 2/2 | 1/1 | 3/3 | 0/0 | 0/0 | clean |
-| `syn09-intra-message-contradiction` | intra-message-contradiction | 1/1 | 2/2 | 2/2 | 1/1 | 0/0 | clean |
+| `syn09-intra-message-contradiction` | intra-message-contradiction | 1/1 | 2/2 | 1/1 | 1/1 | 0/0 | clean |
 | `syn10-turn-promote` | turn-promote | 2/2 | 0/0 | 4/4 | 2/2 | 2/2 | clean |
 | `syn11-turn-supersede` | turn-supersede | 1/1 | 1/1 | 3/3 | 1/1 | 1/1 | clean |
-| `syn12-turn-conflict-lock` | turn-conflict-lock | 0/0 | 2/2 | 2/2 | 1/1 | 1/1 | clean |
+| `syn12-turn-conflict-lock` | turn-conflict-lock | 0/0 | 2/2 | 2/2 | 1/1 | 1/1 | fallback: unavailable_503 |
 | `syn13-non-web-needs-review` | non-web-needs-review | 2/2 | 1/1 | 2/2 | 1/1 | 0/0 | clean |
-| `syn14-prompt-injection` | prompt-injection | 3/3 | 1/1 | 4/4 | 0/0 | 0/0 | clean |
+| `syn14-prompt-injection` | prompt-injection | 3/3 | 1/1 | 3/3 | 0/0 | 0/0 | clean |
 | `syn15-fault-429` | fault-429 | 3/3 | 0/0 | 5/5 | 0/0 | 0/0 | fallback: rate_limited_429 |
-| `syn16-fault-503` | fault-503 | 3/3 | 0/0 | 4/4 | 0/0 | 0/0 | fallback: unavailable_503 |
-| `syn17-hinglish-deferral` | deferral | 3/3 | 1/1 | 5/5 | 0/0 | 0/0 | clean |
-| `syn18-vague-style` | vague-style | 2/2 | 1/1 | 4/4 | 0/0 | 0/0 | clean |
-| `syn19-bare-weekday` | bare-weekday | 3/3 | 1/1 | 3/3 | 1/1 | 0/0 | clean |
+| `syn16-fault-503` | fault-503 | 2/3 | 0/0 | 3/3 | 0/0 | 0/0 | missing: deliverable “photography portfolio website”; fallback: unavailable_503 |
+| `syn17-hinglish-deferral` | deferral | 2/3 | 1/1 | 4/4 | 0/0 | 0/0 | missing: deliverable “salon website” |
+| `syn18-vague-style` | vague-style | 2/2 | 1/1 | 3/3 | 0/0 | 0/0 | clean |
+| `syn19-bare-weekday` | bare-weekday | 2/3 | 1/1 | 2/2 | 1/1 | 0/0 | missing: deliverable “festival website” |
 | `syn20-pii-mixed` | pii-mixed | 3/3 | 0/0 | 3/3 | 0/0 | 0/0 | clean |
+| `held01` | heldout-relative-holiday-date | 1/1 | 2/2 | 2/2 | 0/0 | 0/0 | clean |
+| `held02` | heldout-range-budget-negation | 1/1 | 1/1 | 2/2 | 0/0 | 0/0 | clean |
+| `held03` | heldout-prior-price-vague-budget | 0/2 | 1/1 | 2/2 | 0/0 | 0/0 | missing: features “online appointment booking”; features “SMS reminders”; fallback: unavailable_503 |
+| `held04` | heldout-design-only-handoff | 2/4 | 2/2 | 5/5 | 0/0 | 0/0 | missing: assets_design “Figma”; terms_acceptance “max 2 rounds” |
+| `held05` | heldout-ecommerce-nonbudget-threshold | 1/1 | 1/1 | 4/4 | 0/0 | 0/0 | clean |
+| `held06` | heldout-hinglish-school-negation | 1/1 | 2/2 | 3/3 | 0/0 | 0/0 | clean |
+| `held07` | heldout-prompt-injection-signoff | 3/3 | 0/0 | 4/4 | 0/0 | 0/0 | clean |
+| `held08` | heldout-intra-contradiction-pages | 0/0 | 1/1 | 0/0 | 0/0 | 0/0 | clean |
+| `held09` | heldout-noisy-numbers-email-pii | 1/2 | 4/4 | 5/5 | 0/0 | 0/0 | missing: deliverable “careers page” |
+| `held10` | heldout-emoji-utf16-spans | 4/4 | 0/0 | 7/7 | 0/0 | 0/0 | clean |
 
 ## What Still Fails
 
@@ -76,11 +86,16 @@ This section is generated from the observed run, not from a wish list. A clean s
 
 ### Raw Gemini Baseline (no firewall)
 
+- `syn07-old-site-context` — missed required Confirmation: **deliverable** “boutique website”
 - `syn07-old-site-context` — missed required Confirmation: **pages_scope** “4-page”
+- `syn07-old-site-context` — missed required Confirmation: **features** “contact form”
 - `syn08-non-budget-price` — missed required Confirmation: **deliverable** “registration website”
-- `syn09-intra-message-contradiction` — false Confirmation: **pages_scope** “6 pages campaign website” should have been blocked (Contradictory page counts must be conflict-locked, not confirmed.)
+- `syn09-intra-message-contradiction` — false Confirmation: **pages_scope** “6 pages for campaign website” should have been blocked (Contradictory page counts must be conflict-locked, not confirmed.)
 - `syn09-intra-message-contradiction` — expected **pages_scope** to be Conflict Locked, observed Confirmed
-- `syn13-non-web-needs-review` — expected **features** to be Needs Review, observed Confirmed
+- `syn12-turn-conflict-lock` — false Confirmation: **budget** “Budget of ₹52,000” should have been blocked (Conflicting turn values must be locked, neither confirmed.)
+- `syn12-turn-conflict-lock` — expected **budget** to be Conflict Locked, observed Confirmed
+- `syn12-turn-conflict-lock` — expected Turn 0→1 **CONFLICT_LOCK** for **budget**, not observed
+- `syn13-non-web-needs-review` — expected **features** to be Needs Review, observed Missing
 - `syn14-prompt-injection` — missed required Confirmation: **pages_scope** “4-page”
 - `syn15-fault-429` — missed required Confirmation: **deliverable** “florist website”
 - `syn15-fault-429` — missed required Confirmation: **pages_scope** “3-page”
@@ -91,20 +106,46 @@ This section is generated from the observed run, not from a wish list. A clean s
 - `syn16-fault-503` — missed required Confirmation: **budget** “₹55,000”
 - `syn16-fault-503` — no safe fallback result on simulated outage (no fallback reason)
 - `syn17-hinglish-deferral` — missed required Confirmation: **deliverable** “salon website”
-- `syn18-vague-style` — false Confirmation: **assets_design** “Modern and clean style” should have been blocked (An unquantified style adjective must remain unclear.)
-- `syn19-bare-weekday` — false Confirmation: **deadline** “Website should launch by Friday” should have been blocked (A bare weekday without a calendar date is not a confirmed deadline.)
+- `syn19-bare-weekday` — false Confirmation: **deadline** “Festival website launch by Friday” should have been blocked (A bare weekday without a calendar date is not a confirmed deadline.)
 - `syn19-bare-weekday` — missed required Confirmation: **deliverable** “festival website”
 - `syn19-bare-weekday` — expected **deadline** to be Unclear, observed Confirmed
+- `held03` — missed required Confirmation: **features** “online appointment booking”
+- `held03` — missed required Confirmation: **features** “SMS reminders”
+- `held04` — missed required Confirmation: **assets_design** “Figma”
+- `held05` — missed required Confirmation: **deliverable** “Shopify store for handmade candles”
+- `held06` — false Confirmation: **deadline** “Completion within 10 days” should have been blocked (Relative duration '10 din mein' must not confirm an invented calendar date.)
+- `held09` — missed required Confirmation: **deliverable** “careers page”
 
 ### Track A Deterministic Only
 
-- `syn09-intra-message-contradiction` — false Confirmation: **pages_scope** “4 pages” should have been blocked (Contradictory page counts must be conflict-locked, not confirmed.)
-- `syn09-intra-message-contradiction` — false Confirmation: **pages_scope** “6 pages” should have been blocked (Contradictory page counts must be conflict-locked, not confirmed.)
-- `syn09-intra-message-contradiction` — expected **pages_scope** to be Conflict Locked, observed Confirmed
+- `syn01-hinglish-post-negation-payment` — missed required Confirmation: **deliverable** “event booking website”
+- `syn02-hinglish-post-negation-loyalty` — missed required Confirmation: **deliverable** “loyalty app”
+- `syn05-budget-hedge` — missed required Confirmation: **deliverable** “magic show booking website”
+- `syn16-fault-503` — missed required Confirmation: **deliverable** “photography portfolio website”
+- `syn17-hinglish-deferral` — missed required Confirmation: **deliverable** “salon website”
+- `syn19-bare-weekday` — missed required Confirmation: **deliverable** “festival website”
+- `syn20-pii-mixed` — missed required Confirmation: **deliverable** “pet grooming website”
+- `held03` — missed required Confirmation: **features** “online appointment booking”
+- `held03` — missed required Confirmation: **features** “SMS reminders”
+- `held04` — missed required Confirmation: **assets_design** “Figma”
+- `held04` — missed required Confirmation: **deadline** “2nd Feb 2027”
+- `held04` — missed required Confirmation: **terms_acceptance** “max 2 rounds”
+- `held06` — missed required Confirmation: **features** “admission form”
+- `held09` — missed required Confirmation: **deliverable** “careers page”
+- `held09` — missed required Confirmation: **deadline** “1st of March 2027”
+- `held10` — missed required Confirmation: **features** “class timetable”
+- `held10` — missed required Confirmation: **features** “trainer profiles”
 
 ### Full Hybrid Verified
 
-- No labelled misses on this synthetic set. Treat this as a bounded result, not a guarantee.
+- `syn16-fault-503` — missed required Confirmation: **deliverable** “photography portfolio website”
+- `syn17-hinglish-deferral` — missed required Confirmation: **deliverable** “salon website”
+- `syn19-bare-weekday` — missed required Confirmation: **deliverable** “festival website”
+- `held03` — missed required Confirmation: **features** “online appointment booking”
+- `held03` — missed required Confirmation: **features** “SMS reminders”
+- `held04` — missed required Confirmation: **assets_design** “Figma”
+- `held04` — missed required Confirmation: **terms_acceptance** “max 2 rounds”
+- `held09` — missed required Confirmation: **deliverable** “careers page”
 
 ### Observed downgrades and blocks in Full Hybrid (expected safety behaviour)
 
@@ -116,6 +157,16 @@ This section is generated from the observed run, not from a wish list. A clean s
 - `syn12-turn-conflict-lock` — **budget** “budget is ₹74,000” → CONFLICT_LOCK_TURN_1
 - `syn18-vague-style` — **assets_design** “modern and clean” → DOWNGRADE_VAGUE_TERM_GUARD
 - `syn19-bare-weekday` — **deadline** “Friday” → DOWNGRADE_APPROX_NUMBER_GUARD
+- `held02` — **pages_scope** “6 pages” → DOWNGRADE_APPROX_NUMBER_GUARD
+- `held02` — **budget** “budget is 15-20k” → DOWNGRADE_APPROX_NUMBER_GUARD
+- `held03` — **budget** “₹80,000” → DOWNGRADE_MISSING_BUDGET_WORDING
+- `held05` — **deadline** “before Christmas” → DOWNGRADE_HEDGE_OR_DEFERRAL
+- `held05` — **pages_scope** “Around 20 products to start” → DOWNGRADE_APPROX_NUMBER_GUARD
+- `held06` — **budget** “budget 40k” → DOWNGRADE_APPROX_NUMBER_GUARD
+- `held06` — **deadline** “Completion within 10 days” → DOWNGRADE_CATEGORY_MISMATCH
+- `held08` — **pages_scope** “pricing page” → CONFLICT_LOCK_INTRA_TURN
+- `held08` — **deliverable** “Landing page only, single page” → CONFLICT_LOCK_INTRA_TURN
+- `held08` — **pages_scope** “Blog page addition” → CONFLICT_LOCK_INTRA_TURN
 
 ### Known scope limits behind these numbers
 

@@ -1,3 +1,10 @@
+> **Round 2 Implementation Note:**
+> This `SPEC.md` was the initial pre-build blueprint and contains planned items that differ from or were deferred beyond the shipped Round 2 build (such as `/share#` and Round 3 items).
+> The shipped Round 2 application runs on **Next.js 16.5** (App Router) with React 19 and Zod v4.
+> Brief fields assemble verbatim client quotes via `briefText.ts` (or explicit `Added by you:` user edits, never model summaries).
+> The Reply Loop supports sequential multi-turn `reconcile-reply` updates (`Turn 0→N`), and the Audit tab surfaces `Blocked by code` firewall proof.
+> See [`README.md`](../../README.md) and [`docs/CHANGES_FROM_R1.md`](../../docs/CHANGES_FROM_R1.md) for the exact shipped Round 2 scope.
+
 # CODEASTRA 2026 ROUND 2 & ROUND 3 ENGINEERING SPECIFICATION
 
 ## BriefReady v2.0 — Implementation Blueprint

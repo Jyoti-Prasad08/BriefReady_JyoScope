@@ -73,6 +73,10 @@ export function ReplyLoopModal({
 
   if (!isOpen || !apiLedger) return null;
 
+  const nextTurnId =
+    preview?.nextTurnId ??
+    Math.max(...apiLedger.turns.map((t) => t.turn_id), 0) + 1;
+
   const overLimit = replyText.length > 8000;
   const canPreview = replyText.trim().length > 0 && !overLimit && !loading;
 
@@ -160,7 +164,7 @@ export function ReplyLoopModal({
               id="reply-loop-title"
               className="text-base font-semibold text-slate-900"
             >
-              Client Reply Diff Loop (Turn 0 → Turn 1)
+              Client Reply Diff Loop (Turn 0 → Turn {nextTurnId})
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               Paste the client&apos;s WhatsApp or email reply to preview PROMOTE, SUPERSEDE, CONFLICT_LOCK, and manual-edit protections before applying.
@@ -254,7 +258,7 @@ export function ReplyLoopModal({
 
             {preview.diff.length === 0 && preview.optionPicks.length === 0 ? (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-                No new confirmed, superseded, or conflicting scope updates were detected in this reply. You can still apply to record Turn 1 verbatim.
+                No new confirmed, superseded, or conflicting scope updates were detected in this reply. You can still apply to record Turn {preview.nextTurnId} verbatim.
               </div>
             ) : (
               <ul className="space-y-2.5">

@@ -75,9 +75,9 @@ export function parseOptionReply(
 }
 
 /**
- * Applies a single accepted option pick to draftFields with edited:true and
- * "Added by you: <option text> (client picked option X)".
- * Option D (other:true) is never recorded, and no field status becomes Confirmed.
+ * Applies a single accepted option pick to draftFields with edited:true,
+ * status:"Confirmed", and "Added by you: <option text> (client picked option X)".
+ * Option D (other:true) is never recorded.
  */
 export function applyOptionPick(
   draftFields: Partial<Record<DecisionKey, DraftField>>,
@@ -111,18 +111,13 @@ export function applyOptionPick(
     return draftFields;
   }
 
-  const preservedStatus =
-    existing?.status && existing.status !== "Confirmed"
-      ? existing.status
-      : "Unclear";
-
   return {
     ...draftFields,
     [decision]: {
       decision,
       label: existing?.label ?? DECISION_RUBRIC[decision].label,
       value: normalized.value,
-      status: preservedStatus,
+      status: "Confirmed",
       edited: true,
       source_requirement_ids: existing?.source_requirement_ids ?? [],
     },

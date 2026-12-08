@@ -114,7 +114,7 @@ describe("Phase 4A — Option Questions & Offline Reply Picks", () => {
     expect(parseOptionReply("I live at 2a Park St", qs)).toEqual([]);
   });
 
-  it('5. applyOptionPick sets matching field edited:true with "Added by you: ...", leaves others unchanged, and nothing becomes Confirmed', () => {
+  it('5. applyOptionPick sets matching field edited:true and status:"Confirmed" with "Added by you: ...", leaves others unchanged', () => {
     const raw = "Need a modern website quickly. Budget around ₹25k.";
     const { ledger } = analyzeDeterministic(raw);
     const { draft } = buildBrief(ledger);
@@ -127,10 +127,10 @@ describe("Phase 4A — Option Questions & Offline Reply Picks", () => {
 
     const targetField = nextFields.assets_design!;
     expect(targetField.edited).toBe(true);
+    expect(targetField.status).toBe("Confirmed");
     expect(targetField.value).toBe(
       "Added by you: Photo-led showcase (client picked option B)"
     );
-    expect(targetField.status).not.toBe("Confirmed");
 
     // Other fields unchanged and no previously non-Confirmed field becomes Confirmed
     for (const [k, field] of Object.entries(nextFields)) {

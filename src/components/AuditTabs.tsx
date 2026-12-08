@@ -147,6 +147,8 @@ export function AuditTabs({
     if (!draft) {
       return {
         resolvedCount: 0,
+        clientQuotedCount: 0,
+        addedByYouCount: 0,
         confirmedReqs: [] as VerifiedRequirement[],
         excludedReqs: [] as VerifiedRequirement[],
         unclearReqs: [] as VerifiedRequirement[],
@@ -157,6 +159,8 @@ export function AuditTabs({
     }
 
     let resolvedCount = 0;
+    let clientQuotedCount = 0;
+    let addedByYouCount = 0;
     const openDecisions: DecisionKey[] = [];
     for (const d of DECISION_ORDER) {
       const field = draft.fields[d];
@@ -166,6 +170,11 @@ export function AuditTabs({
         (d === "exclusions" && status === "Excluded")
       ) {
         resolvedCount++;
+        if (field?.edited) {
+          addedByYouCount++;
+        } else {
+          clientQuotedCount++;
+        }
       } else {
         openDecisions.push(d);
       }
@@ -176,6 +185,8 @@ export function AuditTabs({
 
     return {
       resolvedCount,
+      clientQuotedCount,
+      addedByYouCount,
       confirmedReqs: activeReqs.filter((r) => r.final_status === "Confirmed"),
       excludedReqs: activeReqs.filter((r) => r.final_status === "Excluded"),
       unclearReqs: activeReqs.filter((r) => r.final_status === "Unclear"),
@@ -190,8 +201,8 @@ export function AuditTabs({
   }, [draft, activeReqs, topBlockers]);
 
   const p0Blockers = useMemo(
-    () => (ledger ? quoteBlockers(ledger) : { open: 0, total: 0 }),
-    [ledger]
+    () => (ledger ? quoteBlockers(ledger, draft?.fields) : { open: 0, total: 0 }),
+    [ledger, draft]
   );
 
   if (!ledger || !draft || !checklist) {
@@ -257,9 +268,14 @@ export function AuditTabs({
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Scope Readiness: {readinessStats.resolvedCount} / 12 Decisions
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Scope Readiness: {readinessStats.resolvedCount} / 12 Decisions
+                    </h3>
+                    <span className="text-xs font-medium text-slate-500">
+                      ({readinessStats.clientQuotedCount} client-quoted · {readinessStats.addedByYouCount} added by you)
+                    </span>
+                  </div>
                   <p className="text-xs text-slate-500">
                     Detected project type:{" "}
                     <span className="font-semibold text-slate-800">
