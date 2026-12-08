@@ -147,6 +147,16 @@ export function quoteSupportsDecision(
       if (/^(?:website|site|app|project|budget|deadline)$/.test(cleaned)) {
         return false;
       }
+      if (
+        /\b(?:website|site|web\s*app|mobile\s*app|app|application|store|shop|landing\s*page|redesign|logo|branding|brand\s+identity|project|budget|deadline)\b/i.test(
+          cleaned
+        ) &&
+        !/\b(?:booking|ordering|order|payment|payments|checkout|cart|login|signup|auth|authentication|form|chat|whatsapp|alert|alerts|notification|notifications|gallery|blog|forum|search|filter|filters|loyalty|points|inventory|sync|dark\s+mode|admin|panel|analytics|newsletter|testimonials?|reviews?|ratings?|map|calendar|schedule|reservation|reservations|catalog|catalogue|menu|faq|upload|download|export|import|invoice|shipping|coupon|discount|wishlist|subscription|membership|api|integration|dashboard|portal|module|cms|seo|tracking)\b/i.test(
+          cleaned
+        )
+      ) {
+        return false;
+      }
       return quote.length >= 3;
     }
     default:

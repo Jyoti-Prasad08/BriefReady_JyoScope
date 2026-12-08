@@ -63,9 +63,16 @@ export function composeSignOff(
   if (confirmed.length === 0) {
     lines.push("- No scope items confirmed yet.");
   } else {
-    for (const item of confirmed) {
-      const label = DECISION_RUBRIC[item.decision].label;
-      lines.push(`- ${label}: ${item.summary}`);
+    for (const decision of DECISION_ORDER) {
+      const items = confirmed.filter((i) => i.decision === decision);
+      if (items.length === 0) continue;
+      const label = DECISION_RUBRIC[decision].label;
+      const quotes = items
+        .map((i) => i.evidence_quote)
+        .filter((q): q is string => Boolean(q && q.trim()));
+      lines.push(
+        `- ${label}: ${quotes.length > 0 ? quotes.join(" · ") : "To be confirmed"}`
+      );
     }
   }
 
@@ -80,7 +87,10 @@ export function composeSignOff(
       lines.push("- None specified.");
     } else {
       for (const item of excluded) {
-        lines.push(`- ${item.summary}`);
+        const quote = item.evidence_quote?.trim()
+          ? item.evidence_quote
+          : "To be confirmed";
+        lines.push(`- ${quote}`);
       }
     }
   }

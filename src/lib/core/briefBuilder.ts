@@ -64,10 +64,13 @@ function buildFieldForDecision(
 
   const confirmedItems = forKey.filter((r) => r.final_status === "Confirmed");
   if (confirmedItems.length > 0) {
+    const quotes = confirmedItems
+      .map((i) => i.evidence_quote)
+      .filter((q): q is string => Boolean(q && q.trim()));
     return {
       decision,
       label,
-      value: confirmedItems.map((i) => i.summary).join("; "),
+      value: quotes.length > 0 ? quotes.join(" · ") : TBC_TEXT,
       status: "Confirmed",
       edited: false,
       source_requirement_ids: confirmedItems.map((i) => i.id),
@@ -77,10 +80,13 @@ function buildFieldForDecision(
   if (decision === "exclusions") {
     const excludedItems = forKey.filter((r) => r.final_status === "Excluded");
     if (excludedItems.length > 0) {
+      const quotes = excludedItems
+        .map((i) => i.evidence_quote)
+        .filter((q): q is string => Boolean(q && q.trim()));
       return {
         decision,
         label,
-        value: excludedItems.map((i) => i.summary).join("; "),
+        value: quotes.length > 0 ? quotes.join(" · ") : TBC_TEXT,
         status: "Excluded",
         edited: false,
         source_requirement_ids: excludedItems.map((i) => i.id),
@@ -132,11 +138,12 @@ function buildDeliverablesChecklist(
 
   for (const req of activeReqs) {
     const label = DECISION_RUBRIC[req.decision].label;
+    const quoteText = req.evidence_quote?.trim() ? req.evidence_quote : TBC_TEXT;
     const item: ChecklistItem = {
       id: req.id,
       decision: req.decision,
       label,
-      summary: req.summary,
+      summary: quoteText,
       status: req.final_status,
       sourceRequirementId: req.id,
     };
