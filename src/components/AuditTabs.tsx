@@ -4,7 +4,11 @@ import React, { useMemo, useState } from "react";
 import type { DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { TBC } from "@/lib/core/briefText";
 import { explainTrace } from "@/lib/core/explainTrace";
-import { DECISION_ORDER, DECISION_RUBRIC } from "@/lib/core/rubric";
+import {
+  DECISION_ORDER,
+  DECISION_RUBRIC,
+  quoteBlockers,
+} from "@/lib/core/rubric";
 import type { BlockedProposalEntry } from "@/lib/core/verifier";
 import type {
   DecisionKey,
@@ -202,6 +206,7 @@ export function AuditTabs({
   }
 
   const readinessPct = Math.round((readinessStats.resolvedCount / 12) * 100);
+  const p0Blockers = useMemo(() => quoteBlockers(ledger), [ledger]);
 
   return (
     <section
@@ -294,6 +299,15 @@ export function AuditTabs({
                   variant="Conflict Locked"
                   customLabel={`Conflict Locked (${readinessStats.conflictReqs.length})`}
                 />
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                    p0Blockers.open === 0
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                      : "border-amber-300 bg-amber-50 text-amber-900"
+                  }`}
+                >
+                  Quote blockers open: {p0Blockers.open} of {p0Blockers.total}
+                </span>
               </div>
             </div>
 

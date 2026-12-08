@@ -2,6 +2,7 @@ import type {
   DecisionKey,
   ProjectType,
   RequirementStatus,
+  ScopeLedger,
 } from "../schemas";
 
 export type PriorityTier = "P0" | "P1" | "P2";
@@ -264,4 +265,37 @@ export function selectTopBlockers(
   });
 
   return openDecisions.slice(0, max);
+}
+
+/**
+ * Counts how many P0 rubric decisions for the ledger's project_type are still open
+ * (neither Confirmed nor Excluded for exclusions, or Conflict Locked).
+ */
+export function quoteBlockers(ledger: ScopeLedger): {
+  open: number;
+  total: number;
+} {
+  const p0Decisions = DECISION_ORDER.filter(
+    (d) => getDecisionPriority(d, ledger.project_type) === "P0"
+  );
+  const activeReqs = ledger.requirements.filter(
+    (r) => r.superseded_by_turn === null
+  );
+  let open = 0;
+
+  for (const decision of p0Decisions) {
+    const forKey = activeReqs.filter((r) => r.decision === decision);
+    const hasConflict = forKey.some(
+      (r) => r.final_status === "Conflict Locked"
+    );
+    const hasConfirmed = forKey.some((r) => r.final_status === "Confirmed");
+    const hasExcluded =
+      decision === "exclusions" &&
+      forKey.some((r) => r.final_status === "Excluded");
+    if (hasConflict || (!hasConfirmed && !hasExcluded)) {
+      open += 1;
+    }
+  }
+
+  return { open, total: p0Decisions.length };
 }
