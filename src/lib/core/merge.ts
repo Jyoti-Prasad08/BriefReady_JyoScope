@@ -127,15 +127,33 @@ export function monotonicMerge(
       continue;
     }
 
-    // 2. Deduplicate identical or overlapping already-confirmed Track A items
+    // 2. Deduplicate identical or overlapping already-confirmed / excluded / conflict-locked Track A items
     const duplicateOfTrackA = trackAItems.some((ta) => {
       if (ta.origin_turn_id !== incoming.origin_turn_id) return false;
-      if (ta.final_status !== "Confirmed" || incoming.final_status !== "Confirmed") {
+      const taResolved =
+        ta.final_status === "Confirmed" ||
+        ta.final_status === "Excluded" ||
+        ta.final_status === "Conflict Locked";
+      if (!taResolved) return false;
+      if (
+        incoming.final_status !== "Confirmed" &&
+        incoming.final_status !== "Excluded" &&
+        incoming.final_status !== "Conflict Locked"
+      ) {
         return false;
       }
-      if (ta.decision !== incoming.decision) return false;
+
+      const overlap = spansOverlap(ta.span, incoming.span);
+      const samePolarityFamily =
+        (ta.decision === "features" || ta.decision === "exclusions") &&
+        (incoming.decision === "features" || incoming.decision === "exclusions");
+
+      if (ta.decision !== incoming.decision) {
+        return overlap && samePolarityFamily;
+      }
+
       return (
-        spansOverlap(ta.span, incoming.span) ||
+        overlap ||
         ta.slot_key === incoming.slot_key ||
         normalizeSummary(ta.summary) === normalizeSummary(incoming.summary)
       );
@@ -145,14 +163,16 @@ export function monotonicMerge(
       continue;
     }
 
-    // Also avoid duplicate Track B entries on exact same decision + slot_key + summary
-    const duplicateInMerged = mergedReqs.some(
-      (m) =>
-        m.origin_turn_id === incoming.origin_turn_id &&
-        m.decision === incoming.decision &&
-        m.slot_key === incoming.slot_key &&
-        normalizeSummary(m.summary) === normalizeSummary(incoming.summary)
-    );
+    // Also avoid duplicate Track B entries on overlapping spans or exact same decision + slot_key + summary
+    const duplicateInMerged = mergedReqs.some((m) => {
+      if (m.origin_turn_id !== incoming.origin_turn_id) return false;
+      if (m.decision !== incoming.decision) return false;
+      return (
+        spansOverlap(m.span, incoming.span) ||
+        (m.slot_key === incoming.slot_key &&
+          normalizeSummary(m.summary) === normalizeSummary(incoming.summary))
+      );
+    });
     if (duplicateInMerged) {
       continue;
     }

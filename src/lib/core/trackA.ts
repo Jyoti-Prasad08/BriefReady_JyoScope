@@ -85,7 +85,7 @@ const DEADLINE_HINT_RE =
   /\d|\b(?:asap|quickly|urgently|immediately|jaldi|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 
 const DEADLINE_CONCRETE_GLOBAL_RE =
-  /(?:\b(?:by|before|on|deadline(?:\s+is)?|launch(?:\s+by|\s+on)?|go\s+live(?:\s+by|\s+on)?|within|in)\s+(?:\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d+\s*(?:[-–]\s*\d+\s*)?(?:days?|weeks?|months?))|~?\d+\s*(?:days?|weeks?|months?)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:asap|quickly|urgently|immediately|jaldi)\b)/gi;
+  /(?:\b(?:by|before|on|deadline(?:\s+is)?|launching(?:\s+(?:by|on))?|launch(?:\s+date)?(?:\s+(?:is|by|on))?|go\s+live(?:\s+date)?(?:\s+(?:is|by|on))?|(?:target|delivery|completion|due)\s+date(?:\s+is)?|within|in)\s+(?:\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d+\s*(?:[-–]\s*\d+\s*)?(?:days?|weeks?|months?))|~?\d+\s*(?:days?|weeks?|months?)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:asap|quickly|urgently|immediately|jaldi)\b)/gi;
 
 const VAGUE_FESTIVAL_DEADLINE_RE =
   /\b(?:(?:before|by|after)\s+(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)|(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)\s+(?:se\s+pehle|ke\s+pehle|ke\s+baad|tak))\b/i;

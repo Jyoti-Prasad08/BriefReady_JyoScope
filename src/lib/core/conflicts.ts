@@ -110,29 +110,53 @@ export function lockIntraTurnConflicts(
 
   // Track original statuses and precompute cheap flags before locking
   const originalStatus = lockedReqs.map((r) => r.final_status);
+  const effectiveStatus = lockedReqs.map((r) =>
+    r.final_status === "Conflict Locked"
+      ? r.proposed_status === "Excluded"
+        ? "Excluded"
+        : "Confirmed"
+      : r.final_status
+  );
   const isStaticArr = lockedReqs.map(
     (r, idx) =>
-      originalStatus[idx] === "Confirmed" &&
+      effectiveStatus[idx] === "Confirmed" &&
       STATIC_ONLY_PAIR_RE.test(r.evidence_quote ?? r.summary)
   );
   const isDynamicArr = lockedReqs.map(
     (r, idx) =>
-      originalStatus[idx] === "Confirmed" &&
+      effectiveStatus[idx] === "Confirmed" &&
       DYNAMIC_COMMERCE_PAIR_RE.test(r.evidence_quote ?? r.summary)
   );
 
   for (let i = 0; i < lockedReqs.length; i++) {
     const a = lockedReqs[i];
     if (a.superseded_by_turn !== null) continue;
-    const origA = originalStatus[i];
-    if (origA !== "Confirmed" && origA !== "Excluded") continue;
+    const rawOrigA = originalStatus[i];
+    if (
+      rawOrigA !== "Confirmed" &&
+      rawOrigA !== "Excluded" &&
+      rawOrigA !== "Conflict Locked"
+    ) {
+      continue;
+    }
+    const origA = effectiveStatus[i];
 
     for (let j = i + 1; j < lockedReqs.length; j++) {
       const b = lockedReqs[j];
       if (b.superseded_by_turn !== null) continue;
       if (b.origin_turn_id !== a.origin_turn_id) continue;
-      const origB = originalStatus[j];
-      if (origB !== "Confirmed" && origB !== "Excluded") continue;
+      const rawOrigB = originalStatus[j];
+      if (
+        rawOrigB !== "Confirmed" &&
+        rawOrigB !== "Excluded" &&
+        rawOrigB !== "Conflict Locked"
+      ) {
+        continue;
+      }
+      if (rawOrigA === "Conflict Locked" && rawOrigB === "Conflict Locked") {
+        continue;
+      }
+      const origB = effectiveStatus[j];
 
       const explicitContradiction =
         (b.contradicts_slot_key !== null &&
@@ -181,8 +205,13 @@ export function lockIntraTurnConflicts(
         const alreadyLogged = diffActions.some(
           (d) =>
             d.action === "CONFLICT_LOCK" &&
-            d.existing_requirement_id === a.id &&
-            d.incoming_requirement_id === b.id
+            d.turn_id === b.origin_turn_id &&
+            ((d.existing_requirement_id === a.id &&
+              d.incoming_requirement_id === b.id) ||
+              (d.existing_requirement_id === b.id &&
+                d.incoming_requirement_id === a.id) ||
+              (SINGLE_VALUE_DECISIONS.has(b.decision) &&
+                d.decision === b.decision))
         );
         if (!alreadyLogged) {
           diffActions.push({
