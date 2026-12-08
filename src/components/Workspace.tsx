@@ -798,7 +798,7 @@ export function Workspace() {
                 )}
               </div>
               <p className="text-xs text-slate-500">
-                Evidence-first client scoping workbench · Zero login · Local draft persistence
+                Zero-assumption scope firewall · Verbatim client quotes, &ldquo;Added by you&rdquo;, or &ldquo;To be confirmed&rdquo; — never AI-invented text
               </p>
             </div>
           </div>

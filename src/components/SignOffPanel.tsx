@@ -55,7 +55,7 @@ export function SignOffPanel({
           Deterministic Default-Free Sign-Off
         </h3>
         <p className="mt-1 text-xs text-slate-600">
-          Generated 100% deterministically from verified ledger facts. Unconfirmed decisions always appear as &ldquo;To be confirmed&rdquo;, and revisions appear only if opted in below.
+          Zero AI-invented text: every line is a verbatim client quote, explicitly marked &ldquo;Added by builder, please confirm&rdquo;, or &ldquo;To be confirmed&rdquo;. Generated 100% deterministically from verified ledger facts, and revisions appear only if opted in below.
         </p>
 
         <div className="mt-3 space-y-3">

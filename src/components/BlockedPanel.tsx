@@ -8,21 +8,30 @@ import type { BlockedProposalEntry } from "@/lib/core/verifier";
 export function BlockedPanel({
   entries,
   usedAi,
+  isOpen,
+  onToggle,
+  panelId,
 }: {
   entries: BlockedProposalEntry[];
   usedAi: boolean;
+  isOpen?: boolean;
+  onToggle?: () => void;
+  panelId?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = isOpen !== undefined ? isOpen : internalOpen;
+  const handleToggle = onToggle ?? (() => setInternalOpen((v) => !v));
 
   return (
     <section
+      id={panelId}
       aria-label="Blocked by code"
       className="rounded-xl border border-slate-200 bg-slate-50/70"
     >
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={handleToggle}
         className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100/70"
       >
         <span>Blocked by code ({entries.length})</span>

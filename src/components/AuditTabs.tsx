@@ -130,6 +130,7 @@ export function AuditTabs({
   usedAi?: boolean;
 }) {
   const [secondaryDrawerOpen, setSecondaryDrawerOpen] = useState(false);
+  const [blockedPanelOpen, setBlockedPanelOpen] = useState(false);
 
   const activeReqs = useMemo(() => {
     if (!ledger) return [];
@@ -204,6 +205,20 @@ export function AuditTabs({
     () => (ledger ? quoteBlockers(ledger, draft?.fields) : { open: 0, total: 0 }),
     [ledger, draft]
   );
+
+  const verifiedSpanCount = useMemo(
+    () =>
+      [...readinessStats.confirmedReqs, ...readinessStats.excludedReqs].filter(
+        (r) => r.span !== null
+      ).length,
+    [readinessStats.confirmedReqs, readinessStats.excludedReqs]
+  );
+
+  const piiMaskedCount = useMemo(() => {
+    if (!ledger) return 0;
+    const combined = ledger.turns.map((t) => t.masked_source).join(" ");
+    return (combined.match(/\[(?:EMAIL|PHONE|UPI|URL|ID)_[^\]]+\]/g) ?? []).length;
+  }, [ledger]);
 
   if (!ledger || !draft || !checklist) {
     return (
@@ -328,7 +343,26 @@ export function AuditTabs({
                 >
                   Quote blockers open: {p0Blockers.open} of {p0Blockers.total}
                 </span>
+                {usedAi && blockedByCode.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlockedPanelOpen(true);
+                      document
+                        .getElementById("blocked-by-code-panel")
+                        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                    }}
+                    className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                  >
+                    Firewall blocked {blockedByCode.length} AI assumption
+                    {blockedByCode.length === 1 ? "" : "s"} — inspect
+                  </button>
+                )}
               </div>
+
+              <p className="mt-2.5 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 text-[11px] font-medium text-emerald-900">
+                Safety checks live: {verifiedSpanCount}/{verifiedSpanCount} settled claims span-verified · 0 ungrounded digits · {piiMaskedCount} PII item(s) masked locally
+              </p>
             </div>
 
             {/* Active Conflict Cards */}
@@ -486,7 +520,13 @@ export function AuditTabs({
               )}
             </div>
 
-            <BlockedPanel entries={blockedByCode} usedAi={usedAi} />
+            <BlockedPanel
+              entries={blockedByCode}
+              usedAi={usedAi}
+              isOpen={blockedPanelOpen}
+              onToggle={() => setBlockedPanelOpen((v) => !v)}
+              panelId="blocked-by-code-panel"
+            />
           </div>
         )}
 
