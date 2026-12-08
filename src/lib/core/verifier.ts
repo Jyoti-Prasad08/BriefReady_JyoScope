@@ -28,7 +28,7 @@ const HANDOFF_ASSET_RE =
   /\b(?:logo|brand\s+guidelines|photos?|images?|pictures?|videos?|copy|text|content|write-?up|menu|pdf|brochure|assets?|files?|credentials?|access|domain\s+login|fonts?|palette|catalog(?:ue)?|price\s+list)\b/i;
 
 const NON_BUDGET_CONTEXT_RE =
-  /\b(?:per\s+(?:seat|user|ticket|person|student|guest|member|month|year|week|day|order|item|unit|jar|bottle|box|piece|kg|gram|km|hour|hr)|monthly|yearly|annual\s+(?:fee|plan|cost)|hosting\s*(?:fee|cost|charges?)|tickets?\s+cost|priced\s+at|sold\b.*\bat\b|free\s+(?:delivery|shipping)\s+(?:above|over)|shipping|above\s+(?:[₹$€£]|Rs\.?\s*|INR\s*)?\d+|over\s+(?:[₹$€£]|Rs\.?\s*|INR\s*)?\d+|competitors?|rivals?|theirs|someone\s+else|they\s+(?:spent|paid|charge|charged|cost|offered)|turnover|revenue|ad\s*spend|each)\b|\/\s*(?:month|mo|year|yr|week|wk|day|seat|user|ticket|person)\b/i;
+  /\b(?:per\s+(?:seat|user|ticket|person|student|guest|member|month|year|week|day|order|item|unit|jar|bottle|box|piece|kg|gram|km|hour|hr)|monthly|yearly|annual\s+(?:fee|plan|cost)|hosting\s*(?:fee|cost|charges?)|tickets?\s+cost|priced\s+at|sold\b[^.;!?]*\bat\b|free\s+(?:delivery|shipping)\s+(?:above|over)|shipping|above\s+(?:[₹$€£]|Rs\.?\s*|INR\s*)?\d+|over\s+(?:[₹$€£]|Rs\.?\s*|INR\s*)?\d+|competitors?|rivals?|theirs|someone\s+else|they\s+(?:spent|paid|charge|charged|cost|offered)|turnover|revenue|ad\s*spend|each)\b|\/\s*(?:month|mo|year|yr|week|wk|day|seat|user|ticket|person)\b/i;
 
 const BUDGET_WORDING_RE =
   /\b(?:budget|budgets|cost|costs|price|pricing|pay|paying|paid|spend|spending|spent|hazaar|hajar)\b/i;
@@ -159,7 +159,8 @@ export function quoteSupportsDecision(
         ) &&
         !/\b(?:booking|ordering|order|payment|payments|checkout|cart|login|signup|auth|authentication|form|chat|whatsapp|alert|alerts|notification|notifications|gallery|blog|forum|search|filter|filters|loyalty|points|inventory|sync|dark\s+mode|admin|panel|analytics|newsletter|testimonials?|reviews?|ratings?|map|calendar|schedule|reservation|reservations|catalog|catalogue|menu|faq|upload|download|export|import|invoice|shipping|coupon|discount|wishlist|subscription|membership|api|integration|dashboard|portal|module|cms|seo|tracking)\b/i.test(
           cleaned
-        )
+        ) &&
+        !/\bstatic\b[^.;!?]*\bonly\b/i.test(cleaned)
       ) {
         return false;
       }
@@ -257,7 +258,7 @@ export function verifyRequirement(
   proposal: ProposedRequirement,
   clauses: Clause[],
   turnId: number,
-  options?: { id?: string; source?: VerifiedRequirement["source"] }
+  options?: { id?: string; source?: VerifiedRequirement["source"]; clauseHint?: Clause }
 ): VerifiedRequirement {
   const trace: string[] = [];
 
@@ -275,7 +276,24 @@ export function verifyRequirement(
 
   // Stage 1: Exact or normalized word-boundary token alignment
   const quoteInput = proposal.evidence_quote ?? "";
-  const align = alignTokensWithOffsets(rawSource, quoteInput);
+  let align: ReturnType<typeof alignTokensWithOffsets> | null = null;
+  if (options?.clauseHint) {
+    const localAlign = alignTokensWithOffsets(options.clauseHint.text, quoteInput);
+    if (localAlign.matched) {
+      const startChar = options.clauseHint.startChar + localAlign.startChar;
+      const endChar = options.clauseHint.startChar + localAlign.endChar;
+      align = {
+        matched: true,
+        startChar,
+        endChar,
+        span: { startChar, endChar },
+        method: localAlign.method,
+      };
+    }
+  }
+  if (!align) {
+    align = alignTokensWithOffsets(rawSource, quoteInput);
+  }
   if (!align.matched) {
     trace.push(`FAIL_ALIGN:${align.reason}`);
     return buildVerified(

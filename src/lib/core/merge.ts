@@ -8,25 +8,17 @@ import type {
   VerificationSpan,
   VerifiedRequirement,
 } from "../schemas";
-import { alignTokensWithOffsets, canonicalizeNumbers } from "./aligner";
+import { alignTokensWithOffsets } from "./aligner";
+import {
+  lockIntraTurnConflicts,
+  normalizeSummary,
+  SINGLE_VALUE_DECISIONS,
+  spansOverlap,
+} from "./conflicts";
 import { assertSafetyInvariants } from "./invariants";
 import { projectMaskedSpanToRaw, type OffsetSegment } from "./privacy";
 import type { Clause } from "./segmenter";
 import { verifyRequirement } from "./verifier";
-
-const SINGLE_VALUE_DECISIONS = new Set<DecisionKey>([
-  "budget",
-  "deadline",
-  "pages_scope",
-]);
-
-function spansOverlap(
-  a: VerificationSpan | null,
-  b: VerificationSpan | null
-): boolean {
-  if (!a || !b) return false;
-  return a.startChar < b.endChar && b.startChar < a.endChar;
-}
 
 function isTrackAGuarded(status: RequirementStatus): boolean {
   return (
@@ -34,25 +26,6 @@ function isTrackAGuarded(status: RequirementStatus): boolean {
     status === "Unclear" ||
     status === "Needs Review"
   );
-}
-
-function normalizeSummary(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-function summariesConflict(a: VerifiedRequirement, b: VerifiedRequirement): boolean {
-  const normA = normalizeSummary(a.summary);
-  const normB = normalizeSummary(b.summary);
-  if (normA === normB) return false;
-
-  const numsA = canonicalizeNumbers(a.summary);
-  const numsB = canonicalizeNumbers(b.summary);
-  if (numsA.size > 0 && numsB.size > 0) {
-    const sameNums =
-      numsA.size === numsB.size && [...numsA].every((n) => numsB.has(n));
-    if (sameNums) return false;
-  }
-  return true;
 }
 
 /**
@@ -191,76 +164,13 @@ export function monotonicMerge(
   }
 
   // 3. Intra-message contradiction detection -> Conflict Locked
-  for (let i = 0; i < mergedReqs.length; i++) {
-    const a = mergedReqs[i];
-    if (a.superseded_by_turn !== null) continue;
-    if (a.final_status !== "Confirmed" && a.final_status !== "Excluded") continue;
-
-    for (let j = i + 1; j < mergedReqs.length; j++) {
-      const b = mergedReqs[j];
-      if (b.superseded_by_turn !== null) continue;
-      if (b.origin_turn_id !== a.origin_turn_id) continue;
-      if (b.final_status !== "Confirmed" && b.final_status !== "Excluded") continue;
-
-      const explicitContradiction =
-        (b.contradicts_slot_key !== null && b.contradicts_slot_key === a.slot_key) ||
-        (a.contradicts_slot_key !== null && a.contradicts_slot_key === b.slot_key);
-
-      const singleDecisionConflict =
-        a.decision === b.decision &&
-        SINGLE_VALUE_DECISIONS.has(a.decision) &&
-        a.final_status === "Confirmed" &&
-        b.final_status === "Confirmed" &&
-        !spansOverlap(a.span, b.span) &&
-        summariesConflict(a, b);
-
-      const confirmedVsExcludedConflict =
-        a.decision === b.decision &&
-        a.slot_key === b.slot_key &&
-        a.final_status !== b.final_status;
-
-      if (
-        explicitContradiction ||
-        singleDecisionConflict ||
-        confirmedVsExcludedConflict
-      ) {
-        a.final_status = "Conflict Locked";
-        b.final_status = "Conflict Locked";
-        if (!a.verifierTrace.includes("CONFLICT_LOCK_INTRA_TURN")) {
-          a.verifierTrace.push("CONFLICT_LOCK_INTRA_TURN");
-        }
-        if (!b.verifierTrace.includes("CONFLICT_LOCK_INTRA_TURN")) {
-          b.verifierTrace.push("CONFLICT_LOCK_INTRA_TURN");
-        }
-        const alreadyLogged = diffActions.some(
-          (d) =>
-            d.action === "CONFLICT_LOCK" &&
-            d.existing_requirement_id === a.id &&
-            d.incoming_requirement_id === b.id
-        );
-        if (!alreadyLogged) {
-          diffActions.push({
-            id: `diff_intra_${a.origin_turn_id}_${a.decision}_${i}_${j}`,
-            action: "CONFLICT_LOCK",
-            decision: b.decision,
-            slot_key: b.slot_key,
-            existing_requirement_id: a.id,
-            incoming_requirement_id: b.id,
-            turn_id: b.origin_turn_id,
-            requires_user_resolution: true,
-            resolution: "pending",
-            note: "Contradictory statements detected within the same message.",
-          });
-        }
-      }
-    }
-  }
+  const locked = lockIntraTurnConflicts(mergedReqs, diffActions);
 
   const mergedLedger: ScopeLedger = {
     ...trackALedger,
     project_type: options?.projectType ?? trackALedger.project_type,
-    requirements: mergedReqs,
-    diff_actions: diffActions,
+    requirements: locked.requirements,
+    diff_actions: locked.diffActions,
   };
 
   assertSafetyInvariants(mergedLedger);

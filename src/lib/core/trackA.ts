@@ -6,6 +6,7 @@ import type {
   ScopeLedger,
   VerifiedRequirement,
 } from "../schemas";
+import { lockIntraTurnConflicts } from "./conflicts";
 import { selectTopBlockers } from "./rubric";
 import { segmentText, type Clause } from "./segmenter";
 import {
@@ -51,6 +52,8 @@ const DELIVERABLE_RE =
 
 const PAGES_COUNT_RE =
   /\b\d+\s*(?:-|\s)?(?:pages?|screens?|sections?|views?|tabs?)\b/i;
+const PAGES_COUNT_GLOBAL_RE =
+  /\b\d+\s*(?:-|\s)?(?:pages?|screens?|sections?|views?|tabs?)\b/gi;
 
 const PAGE_NAMES_RE =
   /\b(?:(?:home|about|contact|menu|gallery|pricing|services|faq|catalog|catalogue|cart|checkout|profile|settings|admin)\s+(?:and\s+)?(?:home|about|contact|menu|gallery|pricing|services|faq|catalog|catalogue|cart|checkout|profile|settings|admin\s+)?pages?|home\s+and\s+menu\s+pages?)\b/i;
@@ -77,12 +80,16 @@ const FEATURE_PATTERNS: readonly RegExp[] = [
 
 const DEADLINE_CONCRETE_RE =
   /(?:\b(?:by|before|on|deadline(?:\s+is)?|launch(?:\s+by|\s+on)?|go\s+live(?:\s+by|\s+on)?|within|in)\s+(?:\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d+\s*(?:[-–]\s*\d+\s*)?(?:days?|weeks?|months?))|~?\d+\s*(?:days?|weeks?|months?)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:asap|quickly|urgently|immediately|jaldi)\b)/i;
+const DEADLINE_CONCRETE_GLOBAL_RE = new RegExp(DEADLINE_CONCRETE_RE.source, "gi");
 
 const VAGUE_FESTIVAL_DEADLINE_RE =
   /\b(?:(?:before|by|after)\s+(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)|(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)\s+(?:se\s+pehle|ke\s+pehle|ke\s+baad|tak))\b/i;
 
 const BUDGET_RE =
-  /(?:\b(?:around|approx(?:imately)?|roughly|lagbhag|kareeb)\s+)?(?:\b(?:budget|cost|price|pay|spend)(?:\s+(?:is|of|cap|at|for|around|approx(?:imately)?|roughly|lagbhag|kareeb))?\s+(?:(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)\s*)?|(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*))\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?(?:\s*[-–to]+\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)?\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?)?/i;
+  /(?:\b(?:around|approx(?:imately)?|roughly|lagbhag|kareeb)\s+)?(?:\b(?:budget|cost|price|pay|spend)(?:\s+(?:is|of|cap|at|for|around|approx(?:imately)?|roughly|lagbhag|kareeb))?\s+(?:[₹$€£]\s*|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?|(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*))\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?(?:\s*(?:[-–]|to\b)\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?)?/i;
+const BUDGET_GLOBAL_RE = new RegExp(BUDGET_RE.source, "gi");
+
+const STATIC_ONLY_RE = /\bstatic\b[^.;!?]*\bonly\b/i;
 
 const VAGUE_DESIGN_RE =
   /\b(?:modern(?:\s+and\s+clean)?|clean(?:\s+and\s+modern)?|sleek|minimalist|brand\s+guidelines|have\s+a\s+logo|need\s+a\s+logo)\b/i;
@@ -109,7 +116,8 @@ function pushVerified(
   proposal: ProposedRequirement,
   clauses: Clause[],
   turnId: number,
-  counter: number
+  counter: number,
+  clauseHint?: Clause
 ): void {
   const dedupKey = `${proposal.decision}:${proposal.slot_key}:${proposal.proposed_status}`;
   if (seenKeys.has(dedupKey)) return;
@@ -118,6 +126,7 @@ function pushVerified(
   const verified = verifyRequirement(rawSource, proposal, clauses, turnId, {
     id: `ta_${turnId}_${counter}_${proposal.decision}_${proposal.slot_key}`,
     source: "trackA",
+    clauseHint,
   });
   out.push(verified);
 }
@@ -162,7 +171,8 @@ export function extractTrackARequirements(
             },
             clauses,
             turnId,
-            seq++
+            seq++,
+            clause
           );
         }
       }
@@ -182,7 +192,8 @@ export function extractTrackARequirements(
           },
           clauses,
           turnId,
-          seq++
+          seq++,
+          clause
         );
       }
       continue;
@@ -234,30 +245,86 @@ export function extractTrackARequirements(
       );
     }
 
-    // 4. Pages / Scope
-    const pagesMatch = PAGES_COUNT_RE.exec(text) ?? PAGE_NAMES_RE.exec(text);
-    if (pagesMatch) {
+    const hasDigit = /\d/.test(text);
+    // 4. Pages / Scope (capture all occurrences for conflict detection)
+    const pagesMatches =
+      hasDigit && PAGES_COUNT_RE.test(text)
+        ? [...text.matchAll(PAGES_COUNT_GLOBAL_RE)]
+        : [];
+    if (pagesMatches.length > 0) {
+      let pIdx = 0;
+      for (const pagesMatch of pagesMatches) {
+        matchedCategories++;
+        const baseSlot = slugifySlot("pages", pagesMatch[0], clause.index);
+        const slotKey = pIdx === 0 ? baseSlot : `${baseSlot}_${pIdx}`;
+        pIdx++;
+        pushVerified(
+          results,
+          seenKeys,
+          rawSource,
+          {
+            decision: "pages_scope",
+            slot_key: slotKey,
+            proposed_status: "Confirmed",
+            facet: "requirement",
+            summary: pagesMatch[0].trim(),
+            evidence_quote: pagesMatch[0].trim(),
+            contradicts_slot_key: null,
+          },
+          clauses,
+          turnId,
+          seq++,
+          clause
+        );
+      }
+    } else {
+      const pageNamesMatch = PAGE_NAMES_RE.exec(text);
+      if (pageNamesMatch) {
+        matchedCategories++;
+        pushVerified(
+          results,
+          seenKeys,
+          rawSource,
+          {
+            decision: "pages_scope",
+            slot_key: slugifySlot("pages", pageNamesMatch[0], clause.index),
+            proposed_status: "Confirmed",
+            facet: "requirement",
+            summary: pageNamesMatch[0].trim(),
+            evidence_quote: pageNamesMatch[0].trim(),
+            contradicts_slot_key: null,
+          },
+          clauses,
+          turnId,
+          seq++,
+          clause
+        );
+      }
+    }
+
+    // 5. Features & static-only constraints
+    const staticOnlyMatch = STATIC_ONLY_RE.exec(text);
+    if (staticOnlyMatch) {
       matchedCategories++;
       pushVerified(
         results,
         seenKeys,
         rawSource,
         {
-          decision: "pages_scope",
-          slot_key: slugifySlot("pages", pagesMatch[0], clause.index),
+          decision: "features",
+          slot_key: slugifySlot("feat_static", staticOnlyMatch[0], clause.index),
           proposed_status: "Confirmed",
-          facet: "requirement",
-          summary: pagesMatch[0].trim(),
-          evidence_quote: pagesMatch[0].trim(),
+          facet: "constraint",
+          summary: staticOnlyMatch[0].trim(),
+          evidence_quote: staticOnlyMatch[0].trim(),
           contradicts_slot_key: null,
         },
         clauses,
         turnId,
-        seq++
+        seq++,
+        clause
       );
     }
-
-    // 5. Features
     for (const fRe of FEATURE_PATTERNS) {
       const fMatch = fRe.exec(text);
       if (fMatch) {
@@ -277,49 +344,92 @@ export function extractTrackARequirements(
           },
           clauses,
           turnId,
-          seq++
+          seq++,
+          clause
         );
       }
     }
 
-    // 6. Deadline (blocked inside handoff clauses)
+    // 6. Deadline (blocked inside handoff clauses; capture all occurrences)
     if (!clause.isHandoff && !isHandoffClause(text)) {
-      const dlMatch =
-        DEADLINE_CONCRETE_RE.exec(text) ?? VAGUE_FESTIVAL_DEADLINE_RE.exec(text);
-      if (dlMatch) {
-        matchedCategories++;
-        pushVerified(
-          results,
-          seenKeys,
-          rawSource,
-          {
-            decision: "deadline",
-            slot_key: "target_deadline",
-            proposed_status: "Confirmed",
-            facet: "constraint",
-            summary: dlMatch[0].trim(),
-            evidence_quote: dlMatch[0].trim(),
-            contradicts_slot_key: null,
-          },
-          clauses,
-          turnId,
-          seq++
-        );
+      const dlMatches = DEADLINE_CONCRETE_RE.test(text)
+        ? [...text.matchAll(DEADLINE_CONCRETE_GLOBAL_RE)]
+        : [];
+      if (dlMatches.length > 0) {
+        for (const dlMatch of dlMatches) {
+          matchedCategories++;
+          const hasDeadline = seenKeys.has("deadline:target_deadline:Confirmed");
+          const slotKey = hasDeadline
+            ? `target_deadline_${clause.index}_${seq}`
+            : "target_deadline";
+          pushVerified(
+            results,
+            seenKeys,
+            rawSource,
+            {
+              decision: "deadline",
+              slot_key: slotKey,
+              proposed_status: "Confirmed",
+              facet: "constraint",
+              summary: dlMatch[0].trim(),
+              evidence_quote: dlMatch[0].trim(),
+              contradicts_slot_key: null,
+            },
+            clauses,
+            turnId,
+            seq++,
+            clause
+          );
+        }
+      } else {
+        const vagueDlMatch = VAGUE_FESTIVAL_DEADLINE_RE.exec(text);
+        if (vagueDlMatch) {
+          matchedCategories++;
+          const hasDeadline = seenKeys.has("deadline:target_deadline:Confirmed");
+          const slotKey = hasDeadline
+            ? `target_deadline_${clause.index}_${seq}`
+            : "target_deadline";
+          pushVerified(
+            results,
+            seenKeys,
+            rawSource,
+            {
+              decision: "deadline",
+              slot_key: slotKey,
+              proposed_status: "Confirmed",
+              facet: "constraint",
+              summary: vagueDlMatch[0].trim(),
+              evidence_quote: vagueDlMatch[0].trim(),
+              contradicts_slot_key: null,
+            },
+            clauses,
+            turnId,
+            seq++,
+            clause
+          );
+        }
       }
     }
 
-    // 7. Budget
-    const budgetMatch = BUDGET_RE.exec(text);
-    if (budgetMatch) {
+    // 7. Budget (capture all occurrences for intra-turn conflict detection)
+    const budgetMatches =
+      hasDigit && BUDGET_RE.test(text)
+        ? [...text.matchAll(BUDGET_GLOBAL_RE)]
+        : [];
+    for (const budgetMatch of budgetMatches) {
       matchedCategories++;
       if (!hasNonBudgetCurrencyCue(text)) {
+        const hasBudget = seenKeys.has("budget:project_budget:Confirmed");
+        const slotKey = hasBudget
+          ? `project_budget_${clause.index}_${seq}`
+          : "project_budget";
         pushVerified(
           results,
           seenKeys,
           rawSource,
           {
             decision: "budget",
-            slot_key: "project_budget",
+            slot_key: slotKey,
             proposed_status: "Confirmed",
             facet: "constraint",
             summary: budgetMatch[0].trim(),
@@ -328,7 +438,8 @@ export function extractTrackARequirements(
           },
           clauses,
           turnId,
-          seq++
+          seq++,
+          clause
         );
       }
     }
@@ -489,7 +600,8 @@ export function analyzeDeterministic(
   const turnId = options?.turnId ?? 0;
   const projectType = options?.projectType ?? detectProjectType(rawSource);
   const clauses = segmentText(rawSource);
-  const requirements = extractTrackARequirements(rawSource, clauses, turnId);
+  const rawRequirements = extractTrackARequirements(rawSource, clauses, turnId);
+  const { requirements, diffActions } = lockIntraTurnConflicts(rawRequirements);
 
   const ledger: ScopeLedger = {
     id: options?.ledgerId ?? "ledger_local",
@@ -502,7 +614,7 @@ export function analyzeDeterministic(
       },
     ],
     requirements,
-    diff_actions: [],
+    diff_actions: diffActions,
   };
 
   const statuses: Partial<Record<DecisionKey, RequirementStatus>> = {};
