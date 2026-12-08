@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { explainTrace } from "@/lib/core/explainTrace";
 import { DECISION_RUBRIC } from "@/lib/core/rubric";
 import type {
   RequirementStatus,
@@ -232,7 +233,7 @@ export function VerbatimPane({
                       onClick={() =>
                         onSelectRequirement(isSelected ? null : req.id)
                       }
-                      title={`${DECISION_RUBRIC[req.decision].label} (${req.final_status}) — click to inspect verifierTrace`}
+                      title={`${DECISION_RUBRIC[req.decision].label} (${req.final_status}) — click to inspect firewall details`}
                       className={`inline min-h-[28px] cursor-pointer rounded-sm px-0.5 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-slate-900 ${getHighlightClasses(
                         req.final_status,
                         isSelected
@@ -310,20 +311,20 @@ export function VerbatimPane({
 
           <div className="mt-3">
             <p className="text-xs font-semibold text-slate-300">
-              verifierTrace[] ({selectedReq.verifierTrace.length})
+              Firewall Checks ({selectedReq.verifierTrace.length})
             </p>
             {selectedReq.verifierTrace.length === 0 ? (
               <p className="mt-1 text-xs text-emerald-300">
                 Passed all 5 firewall checks without downgrades.
               </p>
             ) : (
-              <ul className="mt-1.5 flex flex-wrap gap-1.5">
+              <ul className="mt-1.5 space-y-1">
                 {selectedReq.verifierTrace.map((rule, idx) => (
                   <li
                     key={`${rule}_${idx}`}
-                    className="rounded border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 font-mono text-[11px] text-amber-200"
+                    className="rounded border border-amber-500/40 bg-amber-950/60 px-2.5 py-1 text-xs text-amber-100"
                   >
-                    {rule}
+                    {explainTrace(rule, selectedReq.evidence_quote)}
                   </li>
                 ))}
               </ul>

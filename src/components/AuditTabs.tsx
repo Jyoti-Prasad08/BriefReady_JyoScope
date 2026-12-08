@@ -3,7 +3,9 @@
 import React, { useMemo, useState } from "react";
 import type { DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { TBC } from "@/lib/core/briefText";
+import { explainTrace } from "@/lib/core/explainTrace";
 import { DECISION_ORDER, DECISION_RUBRIC } from "@/lib/core/rubric";
+import type { BlockedProposalEntry } from "@/lib/core/verifier";
 import type {
   DecisionKey,
   DraftQuestion,
@@ -17,6 +19,7 @@ import type {
   CustomChecklistItem,
   SignOffPreferences,
 } from "@/lib/storage/drafts";
+import { BlockedPanel } from "./BlockedPanel";
 import { BriefEditor } from "./BriefEditor";
 import { ChecklistPanel } from "./ChecklistPanel";
 import { ConflictCard } from "./ConflictCard";
@@ -88,6 +91,8 @@ export function AuditTabs({
   signOffOptions,
   onChangeSignOffOptions,
   onCopy,
+  blockedByCode = [],
+  usedAi = false,
 }: {
   activeTab: AuditTabId;
   onChangeTab: (tab: AuditTabId) => void;
@@ -117,6 +122,8 @@ export function AuditTabs({
   signOffOptions: SignOffPreferences;
   onChangeSignOffOptions: (next: SignOffPreferences) => void;
   onCopy: (text: string) => void;
+  blockedByCode?: BlockedProposalEntry[];
+  usedAi?: boolean;
 }) {
   const [secondaryDrawerOpen, setSecondaryDrawerOpen] = useState(false);
 
@@ -354,8 +361,12 @@ export function AuditTabs({
                         </div>
                         <p className="text-sm text-slate-900">{mainLine}</p>
                         {req.verifierTrace.length > 0 && (
-                          <p className="font-mono text-[11px] text-amber-800">
-                            Firewall: {req.verifierTrace.join(", ")}
+                          <p className="text-[11px] text-amber-800">
+                            {req.verifierTrace
+                              .map((code) =>
+                                explainTrace(code, req.evidence_quote)
+                              )
+                              .join(" ")}
                           </p>
                         )}
                       </button>
@@ -440,6 +451,8 @@ export function AuditTabs({
                 </div>
               )}
             </div>
+
+            <BlockedPanel entries={blockedByCode} usedAi={usedAi} />
           </div>
         )}
 

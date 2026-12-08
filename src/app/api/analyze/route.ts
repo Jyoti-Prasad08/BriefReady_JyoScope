@@ -4,6 +4,7 @@ import { assertSafetyInvariants } from "@/lib/core/invariants";
 import { monotonicMerge, verifyTrackBProposals } from "@/lib/core/merge";
 import { segmentText } from "@/lib/core/segmenter";
 import { analyzeDeterministic } from "@/lib/core/trackA";
+import { extractBlockedProposals } from "@/lib/core/verifier";
 import { extractWithGemini } from "@/lib/llm/gemini";
 import { ProjectTypeSchema, type ProjectType } from "@/lib/schemas";
 import {
@@ -80,6 +81,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         checklist,
         topBlockers,
         promptInjectionDetected: injection.flagged,
+        blocked_by_code: [],
       },
       { status: 200 }
     );
@@ -102,6 +104,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           checklist,
           topBlockers,
           promptInjectionDetected: injection.flagged,
+          blocked_by_code: [],
         },
         { status: 200 }
       );
@@ -115,6 +118,10 @@ export async function POST(request: Request): Promise<NextResponse> {
       geminiRes.data.requirements,
       clauses,
       0
+    );
+    const blockedByCode = extractBlockedProposals(
+      geminiRes.data.requirements,
+      verifiedTrackB
     );
 
     const mergedLedger = monotonicMerge(trackA.ledger, verifiedTrackB, {
@@ -132,6 +139,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         checklist,
         topBlockers,
         promptInjectionDetected: injection.flagged,
+        blocked_by_code: blockedByCode,
       },
       { status: 200 }
     );
@@ -147,6 +155,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         checklist,
         topBlockers,
         promptInjectionDetected: injection.flagged,
+        blocked_by_code: [],
       },
       { status: 200 }
     );

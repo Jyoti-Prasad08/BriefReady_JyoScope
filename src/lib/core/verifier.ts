@@ -7,6 +7,33 @@ import type {
 import { alignTokensWithOffsets, canonicalizeNumbers } from "./aligner";
 import type { Clause } from "./segmenter";
 
+export const VERIFIER_TRACE_CODES = [
+  "FAIL_ALIGN",
+  "FAIL_DIGIT_LOCK:QUOTE_MISMATCH",
+  "FAIL_DIGIT_LOCK:INVENTED",
+  "REJECT_INSTRUCTION_QUARANTINE",
+  "DOWNGRADE_CLAUSE_ROLE",
+  "BLOCK_HANDOFF_DATE_AS_DEADLINE",
+  "CLAUSE_NEGATION_FLIP_EXCLUDED",
+  "DOWNGRADE_HEDGE_OR_DEFERRAL",
+  "BLOCK_NON_BUDGET_CURRENCY",
+  "DOWNGRADE_APPROX_NUMBER_GUARD",
+  "DOWNGRADE_VAGUE_TERM_GUARD",
+  "REJECT_PII_ONLY_QUOTE",
+  "DOWNGRADE_CATEGORY_MISMATCH",
+  "DOWNGRADE_MISSING_BUDGET_WORDING",
+] as const;
+
+export type VerifierTraceCode = (typeof VERIFIER_TRACE_CODES)[number];
+
+export interface BlockedProposalEntry {
+  category: DecisionKey;
+  claimed_status: ProposedRequirement["proposed_status"];
+  result_status: RequirementStatus;
+  quote: string | null;
+  code: string;
+}
+
 const NEGATION_PRE_RE =
   /\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\s+(?:need|want|include|add|build|put)|do\s+not\s+(?:need|want|include|add|build|put)|won'?t\s+need|not\s+(?:needed|required|now|this\s+phase)|leave\s+out|hold\s+off\s+on|never)\b/i;
 
@@ -453,4 +480,35 @@ export function verifyRequirement(
     trace,
     options
   );
+}
+
+/**
+ * Additive helper returning proposals rejected or downgraded by the firewall,
+ * omitting AI summary text so untrusted summaries never leak into UI or logs.
+ */
+export function extractBlockedProposals(
+  proposals: ProposedRequirement[],
+  verified: VerifiedRequirement[]
+): BlockedProposalEntry[] {
+  const blocked: BlockedProposalEntry[] = [];
+  for (let i = 0; i < proposals.length; i++) {
+    const prop = proposals[i];
+    const ver = verified[i];
+    if (!prop || !ver) continue;
+    if (prop.proposed_status === "Missing") continue;
+    if (ver.verifierTrace.length === 0) continue;
+    if (
+      ver.final_status !== prop.proposed_status ||
+      ver.verification_status === "unverified_flagged"
+    ) {
+      blocked.push({
+        category: ver.decision,
+        claimed_status: prop.proposed_status,
+        result_status: ver.final_status,
+        quote: prop.evidence_quote ?? null,
+        code: ver.verifierTrace[0],
+      });
+    }
+  }
+  return blocked;
 }

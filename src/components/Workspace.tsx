@@ -13,6 +13,7 @@ import {
 } from "@/lib/core/privacy";
 import { DECISION_RUBRIC } from "@/lib/core/rubric";
 import { analyzeDeterministic } from "@/lib/core/trackA";
+import type { BlockedProposalEntry } from "@/lib/core/verifier";
 import type {
   DecisionKey,
   DraftQuestion,
@@ -148,6 +149,9 @@ export function Workspace() {
   const [analysisMode, setAnalysisMode] = useState<AnalysisMode>("idle");
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [promptInjectionDetected, setPromptInjectionDetected] = useState(false);
+  const [blockedByCode, setBlockedByCode] = useState<BlockedProposalEntry[]>(
+    []
+  );
 
   const [ledger, setLedger] = useState<ScopeLedger | null>(null);
   const [apiLedger, setApiLedger] = useState<ScopeLedger | null>(null);
@@ -390,6 +394,7 @@ export function Workspace() {
     setAnalysisMode("trackA_only");
     setFallbackReason(null);
     setPromptInjectionDetected(false);
+    setBlockedByCode([]);
     setSelectedRequirementId(null);
     setCheckedChecklistIds([]);
     setRemovedChecklistIds([]);
@@ -426,6 +431,7 @@ export function Workspace() {
         fallbackReason?: string;
         ledger: ScopeLedger;
         promptInjectionDetected?: boolean;
+        blocked_by_code?: BlockedProposalEntry[];
       };
 
       if (requestId !== analyzeSeqRef.current) return;
@@ -445,6 +451,7 @@ export function Workspace() {
       setAnalysisMode(json.mode);
       setFallbackReason(json.fallbackReason ?? null);
       setPromptInjectionDetected(Boolean(json.promptInjectionDetected));
+      setBlockedByCode(json.blocked_by_code ?? []);
     } catch (err) {
       if (requestId !== analyzeSeqRef.current) return;
       setAnalysisMode("deterministic_fallback");
@@ -944,6 +951,8 @@ export function Workspace() {
               signOffOptions={signOffOptions}
               onChangeSignOffOptions={setSignOffOptions}
               onCopy={handleCopy}
+              blockedByCode={blockedByCode}
+              usedAi={analysisMode === "hybrid_verified"}
             />
           </div>
         </div>
