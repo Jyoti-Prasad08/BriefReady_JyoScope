@@ -32,6 +32,7 @@ import {
 import { AuditTabs, type AuditTabId } from "./AuditTabs";
 import { InputComposer, type ProjectTypeChoice } from "./InputComposer";
 import { copyWithFallback, ManualCopyModal } from "./ManualCopyModal";
+import { QuoteAuditModal } from "./QuoteAuditModal";
 import {
   ReplyLoopModal,
   type ReconcilePreviewPayload,
@@ -174,6 +175,7 @@ export function Workspace() {
   const [mobileShowOriginal, setMobileShowOriginal] = useState(false);
 
   const [replyModalOpen, setReplyModalOpen] = useState(false);
+  const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<WorkspaceSnapshot[]>([]);
@@ -805,16 +807,25 @@ export function Workspace() {
 
           <div className="flex flex-wrap items-center gap-2">
             {ledger && (
-              <button
-                type="button"
-                onClick={() => setReplyModalOpen(true)}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-900 bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                <span>Paste Client Reply</span>
-                <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-bold">
-                  Turn {nextTurn}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setReplyModalOpen(true)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-900 bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  <span>Paste Client Reply</span>
+                  <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                    Turn {nextTurn}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuoteModalOpen(true)}
+                  className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Check My Quote Draft
+                </button>
+              </>
             )}
 
             <button
@@ -994,6 +1005,12 @@ export function Workspace() {
         simulateOutage={simulateOutage}
         onClose={() => setReplyModalOpen(false)}
         onApply={handleApplyReplyDiff}
+      />
+
+      <QuoteAuditModal
+        isOpen={quoteModalOpen}
+        ledger={ledger}
+        onClose={() => setQuoteModalOpen(false)}
       />
 
       <ManualCopyModal

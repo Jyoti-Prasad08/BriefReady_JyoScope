@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import type { DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { TBC } from "@/lib/core/briefText";
+import { findUncoveredClauses } from "@/lib/core/coverage";
 import { explainTrace } from "@/lib/core/explainTrace";
 import {
   DECISION_ORDER,
@@ -131,6 +132,12 @@ export function AuditTabs({
 }) {
   const [secondaryDrawerOpen, setSecondaryDrawerOpen] = useState(false);
   const [blockedPanelOpen, setBlockedPanelOpen] = useState(false);
+  const [coverageOpen, setCoverageOpen] = useState(false);
+
+  const uncoveredClauses = useMemo(
+    () => (ledger ? findUncoveredClauses(ledger) : []),
+    [ledger]
+  );
 
   const activeReqs = useMemo(() => {
     if (!ledger) return [];
@@ -519,6 +526,41 @@ export function AuditTabs({
                 </div>
               )}
             </div>
+
+            {uncoveredClauses.length > 0 && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50/70">
+                <button
+                  type="button"
+                  aria-expanded={coverageOpen}
+                  onClick={() => setCoverageOpen((v) => !v)}
+                  className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-amber-950 hover:bg-amber-100/60"
+                >
+                  <span>
+                    Coverage check: {uncoveredClauses.length} request sentence
+                    {uncoveredClauses.length === 1 ? "" : "s"} had no extracted
+                    claim — review in original
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] text-amber-800">
+                    {coverageOpen ? "Hide" : "Show"}
+                  </span>
+                </button>
+                {coverageOpen && (
+                  <ul className="space-y-1.5 border-t border-amber-200 px-3.5 py-2.5">
+                    {uncoveredClauses.map((clause) => (
+                      <li
+                        key={`${clause.turnId}_${clause.startChar}_${clause.endChar}`}
+                        className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-amber-200/80 bg-white px-2.5 py-2 text-xs text-slate-800"
+                      >
+                        <span className="flex-1">{clause.text}</span>
+                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                          Turn {clause.turnId}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             <BlockedPanel
               entries={blockedByCode}
