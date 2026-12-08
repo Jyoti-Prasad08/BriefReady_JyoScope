@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import type { ChecklistItem, DeliverablesChecklist } from "@/lib/core/briefBuilder";
+import { TBC } from "@/lib/core/briefText";
 import type { DecisionKey, RequirementStatus } from "@/lib/schemas";
 import type { CustomChecklistItem } from "@/lib/storage/drafts";
 import { StatusBadge } from "./StatusBadge";
@@ -96,24 +97,32 @@ export function ChecklistPanel({
   return (
     <div className="space-y-4">
       {GROUP_CONFIG.map((group) => {
-        const baseItems: (ChecklistItem & { isCustom?: boolean })[] = checklist[
-          group.key
-        ]
+        const baseItems: (ChecklistItem & {
+          displayText: string;
+          isCustom?: boolean;
+        })[] = checklist[group.key]
           .filter((item) => !removedSet.has(item.id))
-          .map((item) => ({ ...item, isCustom: false }));
+          .map((item) => ({
+            ...item,
+            displayText: item.evidence_quote?.trim() || TBC,
+            isCustom: false,
+          }));
 
-        const addedItems: (ChecklistItem & { isCustom?: boolean })[] =
-          customItems
-            .filter((c) => c.group === group.key)
-            .map((c) => ({
-              id: c.id,
-              decision: c.decision,
-              label: c.label,
-              summary: c.summary,
-              status: c.status,
-              sourceRequirementId: "",
-              isCustom: true,
-            }));
+        const addedItems: (ChecklistItem & {
+          displayText: string;
+          isCustom?: boolean;
+        })[] = customItems
+          .filter((c) => c.group === group.key)
+          .map((c) => ({
+            id: c.id,
+            decision: c.decision,
+            label: c.label,
+            summary: c.summary,
+            displayText: c.summary,
+            status: c.status,
+            sourceRequirementId: "",
+            isCustom: true,
+          }));
 
         const items = [...baseItems, ...addedItems];
 
@@ -168,13 +177,13 @@ export function ChecklistPanel({
                             <span className="font-medium text-slate-700">
                               {item.label}:
                             </span>{" "}
-                            {item.summary}
+                            {item.displayText}
                           </span>
                         </label>
                       ) : (
                         <div className="flex min-h-[44px] flex-1 items-center gap-2.5 text-sm text-slate-800">
                           <StatusBadge variant="Excluded" />
-                          <span>{item.summary}</span>
+                          <span>{item.displayText}</span>
                         </div>
                       )}
 
@@ -187,7 +196,7 @@ export function ChecklistPanel({
                           onClick={() =>
                             onRemoveItem(item.id, Boolean(item.isCustom))
                           }
-                          aria-label={`Remove ${item.summary}`}
+                          aria-label={`Remove ${item.displayText}`}
                           className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700"
                         >
                           Remove

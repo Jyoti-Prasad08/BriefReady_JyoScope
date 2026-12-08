@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import type { DeliverablesChecklist } from "@/lib/core/briefBuilder";
+import { TBC } from "@/lib/core/briefText";
 import { DECISION_ORDER, DECISION_RUBRIC } from "@/lib/core/rubric";
 import type {
   DecisionKey,
@@ -290,6 +291,14 @@ export function AuditTabs({
                 <div className="space-y-2">
                   {activeReqs.map((req) => {
                     const isSelected = req.id === selectedRequirementId;
+                    const isSettled =
+                      req.final_status === "Confirmed" ||
+                      req.final_status === "Excluded";
+                    const mainLine = req.evidence_quote?.trim()
+                      ? req.evidence_quote
+                      : isSettled
+                        ? TBC
+                        : req.summary;
                     return (
                       <button
                         key={req.id}
@@ -314,7 +323,7 @@ export function AuditTabs({
                             Turn {req.origin_turn_id} · {req.source}
                           </span>
                         </div>
-                        <p className="text-sm text-slate-900">{req.summary}</p>
+                        <p className="text-sm text-slate-900">{mainLine}</p>
                         {req.verifierTrace.length > 0 && (
                           <p className="font-mono text-[11px] text-amber-800">
                             Firewall: {req.verifierTrace.join(", ")}
@@ -408,9 +417,11 @@ export function AuditTabs({
         {activeTab === "brief" && (
           <div role="tabpanel" aria-label="Brief Editor">
             <BriefEditor
+              ledger={ledger}
               draft={draft}
               onEditField={onEditBriefField}
               onResetField={onResetBriefField}
+              onCopy={onCopy}
             />
           </div>
         )}
@@ -446,6 +457,7 @@ export function AuditTabs({
           <div role="tabpanel" aria-label="Scope Sign-Off">
             <SignOffPanel
               ledger={ledger}
+              draftFields={draft.fields}
               options={signOffOptions}
               onChangeOptions={onChangeSignOffOptions}
               onCopy={onCopy}

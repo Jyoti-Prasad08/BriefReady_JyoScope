@@ -24,6 +24,7 @@ export interface ChecklistItem {
   decision: DecisionKey;
   label: string;
   summary: string;
+  evidence_quote?: string | null;
   status: RequirementStatus;
   sourceRequirementId: string;
 }
@@ -150,6 +151,10 @@ function buildDeliverablesChecklist(
       decision: req.decision,
       label,
       summary: quoteText,
+      evidence_quote:
+        !isQuarantinedOrUnverified && req.evidence_quote?.trim()
+          ? req.evidence_quote
+          : null,
       status: req.final_status,
       sourceRequirementId: req.id,
     };
@@ -185,6 +190,7 @@ function buildDeliverablesChecklist(
         decision: blocker,
         label: DECISION_RUBRIC[blocker].label,
         summary: TBC_TEXT,
+        evidence_quote: null,
         status: field?.status ?? "Missing",
         sourceRequirementId: "",
       });

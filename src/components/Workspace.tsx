@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildBrief, type DeliverablesChecklist } from "@/lib/core/briefBuilder";
+import { normalizeFieldEdit, TBC } from "@/lib/core/briefText";
 import { assertSafetyInvariants } from "@/lib/core/invariants";
 import { resolveConflictAction } from "@/lib/core/ledger";
 import {
@@ -451,16 +452,11 @@ export function Workspace() {
   const handleEditBriefField = (decision: DecisionKey, value: string) => {
     if (!draft) return;
     const prevField = draft.fields[decision];
-    if (!prevField?.edited) {
+    const normalized = normalizeFieldEdit(value);
+    if (!prevField?.edited && normalized.edited) {
       pushUndo();
     }
     const meta = DECISION_RUBRIC[decision];
-    const nextStatus: RequirementStatus =
-      value.trim() && value.trim() !== "To be confirmed"
-        ? prevField?.status === "Excluded"
-          ? "Excluded"
-          : "Confirmed"
-        : prevField?.status ?? "Missing";
 
     setDraft({
       ...draft,
@@ -469,9 +465,9 @@ export function Workspace() {
         [decision]: {
           decision,
           label: prevField?.label ?? meta.label,
-          value,
-          status: nextStatus,
-          edited: true,
+          value: normalized.edited ? value : TBC,
+          status: prevField?.status ?? "Missing",
+          edited: normalized.edited,
           source_requirement_ids: prevField?.source_requirement_ids ?? [],
         },
       },

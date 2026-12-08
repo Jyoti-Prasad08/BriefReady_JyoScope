@@ -2,29 +2,35 @@
 
 import React, { useMemo } from "react";
 import { composeSignOff } from "@/lib/core/signoff";
-import type { ScopeLedger } from "@/lib/schemas";
+import type { ScopeLedger, UserDraft } from "@/lib/schemas";
 import type { SignOffPreferences } from "@/lib/storage/drafts";
 
 export function SignOffPanel({
   ledger,
+  draftFields,
   options,
   onChangeOptions,
   onCopy,
 }: {
   ledger: ScopeLedger;
+  draftFields?: UserDraft["fields"];
   options: SignOffPreferences;
   onChangeOptions: (next: SignOffPreferences) => void;
   onCopy: (text: string) => void;
 }) {
   const signOffText = useMemo(
     () =>
-      composeSignOff(ledger, {
-        includeExcluded: options.includeExcluded,
-        includeRevisions: options.includeRevisions,
-        revisionsCount: options.revisionsCount,
-        projectTitle: options.projectTitle,
-      }),
-    [ledger, options]
+      composeSignOff(
+        ledger,
+        {
+          includeExcluded: options.includeExcluded,
+          includeRevisions: options.includeRevisions,
+          revisionsCount: options.revisionsCount,
+          projectTitle: options.projectTitle,
+        },
+        draftFields
+      ),
+    [ledger, options, draftFields]
   );
 
   const handleDownloadMd = () => {

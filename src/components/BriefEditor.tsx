@@ -1,26 +1,52 @@
 "use client";
 
 import React from "react";
-import { TBC_TEXT } from "@/lib/core/briefBuilder";
+import {
+  ADDED_BY_YOU,
+  buildBriefText,
+  fieldInputValue,
+  normalizeFieldEdit,
+  TBC,
+} from "@/lib/core/briefText";
 import { DECISION_ORDER, DECISION_RUBRIC } from "@/lib/core/rubric";
-import type { DecisionKey, DraftField, UserDraft } from "@/lib/schemas";
+import type {
+  DecisionKey,
+  DraftField,
+  ScopeLedger,
+  UserDraft,
+} from "@/lib/schemas";
 import { StatusBadge } from "./StatusBadge";
 
 export function BriefEditor({
+  ledger,
   draft,
   onEditField,
   onResetField,
+  onCopy,
 }: {
+  ledger: ScopeLedger;
   draft: UserDraft;
   onEditField: (decision: DecisionKey, newValue: string) => void;
   onResetField: (decision: DecisionKey) => void;
+  onCopy: (text: string) => void;
 }) {
+  const activeReqs = ledger.requirements.filter(
+    (r) => r.superseded_by_turn === null
+  );
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
         <span>
-          Only verified Confirmed or Excluded details are auto-filled. Unresolved or Conflict Locked items remain <strong>To be confirmed</strong>.
+          Only verified Confirmed or Excluded details are auto-filled. Unresolved or Conflict Locked items remain <strong>{TBC}</strong>.
         </span>
+        <button
+          type="button"
+          onClick={() => onCopy(buildBriefText(ledger, draft.fields))}
+          className="min-h-[44px] shrink-0 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
+        >
+          Copy Brief
+        </button>
       </div>
 
       <div className="space-y-2.5">
@@ -29,7 +55,7 @@ export function BriefEditor({
           const field: DraftField = draft.fields[decision] ?? {
             decision,
             label: meta.label,
-            value: TBC_TEXT,
+            value: TBC,
             status: "Missing",
             edited: false,
             source_requirement_ids: [],
@@ -42,7 +68,20 @@ export function BriefEditor({
               field.status === "Needs Review" ||
               field.status === "Conflict Locked");
 
-          const displayValue = isUnresolved ? TBC_TEXT : field.value;
+          const displayValue = isUnresolved ? TBC : field.value;
+          const quotes = activeReqs
+            .filter(
+              (r) =>
+                r.decision === decision &&
+                r.verification_status !== "unverified_flagged" &&
+                !r.verifierTrace.includes("REJECT_INSTRUCTION_QUARANTINE") &&
+                (r.final_status === "Confirmed" ||
+                  (decision === "exclusions" &&
+                    r.final_status === "Excluded") ||
+                  r.final_status === "Conflict Locked") &&
+                Boolean(r.evidence_quote?.trim())
+            )
+            .map((r) => r.evidence_quote as string);
 
           return (
             <div
@@ -61,12 +100,19 @@ export function BriefEditor({
                   >
                     {meta.label}
                   </label>
-                  <StatusBadge variant={field.status} />
                   {field.edited ? (
-                    <StatusBadge variant="Edited by you" />
-                  ) : field.status === "Confirmed" ? (
-                    <StatusBadge variant="Verified from text" />
-                  ) : null}
+                    <StatusBadge
+                      variant="Edited by you"
+                      customLabel={ADDED_BY_YOU}
+                    />
+                  ) : (
+                    <>
+                      <StatusBadge variant={field.status} />
+                      {field.status === "Confirmed" && (
+                        <StatusBadge variant="Verified from text" />
+                      )}
+                    </>
+                  )}
                 </div>
 
                 {field.edited && (
@@ -83,15 +129,30 @@ export function BriefEditor({
               <input
                 id={`brief-field-${decision}`}
                 type="text"
-                value={displayValue}
+                value={fieldInputValue(displayValue)}
                 onChange={(e) => onEditField(decision, e.target.value)}
-                placeholder={TBC_TEXT}
+                onBlur={(e) => {
+                  const normalized = normalizeFieldEdit(e.target.value);
+                  if (
+                    normalized.edited !== field.edited ||
+                    normalized.value !== field.value
+                  ) {
+                    onEditField(decision, normalized.value);
+                  }
+                }}
+                placeholder={TBC}
                 className={`mt-2 min-h-[44px] w-full rounded-lg border px-3 py-2 text-sm focus:border-slate-900 focus:outline-none ${
                   isUnresolved
                     ? "border-dashed border-amber-300 bg-white/80 italic text-slate-500"
                     : "border-slate-300 bg-white text-slate-900"
                 }`}
               />
+
+              {quotes.length > 0 && (
+                <p className="mt-1.5 text-xs text-slate-500">
+                  Client quote: {quotes.map((q) => `“${q}”`).join(" · ")}
+                </p>
+              )}
             </div>
           );
         })}
