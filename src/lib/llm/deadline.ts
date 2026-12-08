@@ -13,6 +13,7 @@ export interface DeadlineLogInfo {
   reason: string | null;
   ms: number;
   attempts: number;
+  model: string;
 }
 
 export interface DeadlineOptions {
@@ -20,17 +21,19 @@ export interface DeadlineOptions {
   totalMs?: number;
   minRetryMs?: number;
   maxTimeoutRetries?: number;
+  models?: string[];
   onLog?: (info: DeadlineLogInfo) => void;
 }
 
 export type DeadlineResult<T> =
-  | { ok: true; value: T; attempts: number; ms: number }
+  | { ok: true; value: T; attempts: number; ms: number; model: string }
   | {
       ok: false;
       reason: DeadlineFailureReason;
       error: string;
       attempts: number;
       ms: number;
+      model: string;
     };
 
 function parsePositiveEnvInt(raw: string | undefined, fallback: number): number {
@@ -83,8 +86,25 @@ export function classifyDeadlineError(
   return "api_error";
 }
 
+const BACKOFF_503_MS = [800, 1600] as const;
+
+function isNextModelHttpError(error: unknown): boolean {
+  const errObj = error as { status?: number; code?: number; message?: string };
+  const status = errObj?.status ?? errObj?.code;
+  const msg = errObj?.message ?? String(error ?? "");
+  return (
+    status === 400 ||
+    status === 404 ||
+    /\b(?:400|404)\b|NOT_FOUND|INVALID_ARGUMENT/i.test(msg)
+  );
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function runWithDeadline<T>(
-  task: (signal: AbortSignal) => Promise<T>,
+  task: (signal: AbortSignal, model: string) => Promise<T>,
   options?: DeadlineOptions
 ): Promise<DeadlineResult<T>> {
   const envDefaults = getDeadlineDefaultsFromEnv();
@@ -92,79 +112,156 @@ export async function runWithDeadline<T>(
   const totalMs = options?.totalMs ?? envDefaults.totalMs;
   const minRetryMs = options?.minRetryMs ?? envDefaults.minRetryMs;
   const maxTimeoutRetries = options?.maxTimeoutRetries ?? 1;
+  const models =
+    options?.models && options.models.length > 0 ? options.models : [""];
 
   const startMs = Date.now();
   const deadlineMs = startMs + totalMs;
   let attempts = 0;
   let timeoutRetries = 0;
+  let lastFailure: {
+    reason: DeadlineFailureReason;
+    error: string;
+    model: string;
+  } | null = null;
 
-  while (true) {
-    const remaining = deadlineMs - Date.now();
-    if (remaining <= 0) {
-      const ms = Date.now() - startMs;
-      options?.onLog?.({ status: "error", reason: "timeout", ms, attempts });
-      return {
-        ok: false,
-        reason: "timeout",
-        error: "Gemini deadline exceeded.",
-        attempts,
-        ms,
-      };
-    }
+  for (let modelIdx = 0; modelIdx < models.length; modelIdx++) {
+    const model = models[modelIdx];
+    const max503Retries = modelIdx === 0 ? 2 : 1;
+    let retries503 = 0;
 
-    attempts += 1;
-    const sliceMs = Math.max(1, Math.min(attemptMs, remaining));
-    const controller = new AbortController();
-
-    try {
-      const value = await new Promise<T>((resolve, reject) => {
-        let settled = false;
-        const finishResolve = (val: T) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          resolve(val);
+    while (true) {
+      const remaining = deadlineMs - Date.now();
+      if (remaining <= 0) {
+        const ms = Date.now() - startMs;
+        const reason = lastFailure?.reason ?? "timeout";
+        const error = lastFailure?.error ?? "Gemini deadline exceeded.";
+        const failModel = lastFailure?.model ?? model;
+        options?.onLog?.({
+          status: "error",
+          reason,
+          ms,
+          attempts,
+          model: failModel,
+        });
+        return {
+          ok: false,
+          reason,
+          error,
+          attempts,
+          ms,
+          model: failModel,
         };
-        const finishReject = (err: unknown) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          reject(err);
-        };
-        const timer = setTimeout(() => {
-          controller.abort();
-          const abortErr = new Error("Request timed out");
-          abortErr.name = "AbortError";
-          finishReject(abortErr);
-        }, sliceMs);
-
-        Promise.resolve()
-          .then(() => task(controller.signal))
-          .then(finishResolve, finishReject);
-      });
-
-      const ms = Date.now() - startMs;
-      options?.onLog?.({ status: "ok", reason: null, ms, attempts });
-      return { ok: true, value, attempts, ms };
-    } catch (err) {
-      const reason = classifyDeadlineError(err, controller.signal.aborted);
-      if (reason === "timeout" && timeoutRetries < maxTimeoutRetries) {
-        const remAfter = deadlineMs - Date.now();
-        if (remAfter >= minRetryMs) {
-          timeoutRetries += 1;
-          continue;
-        }
       }
 
-      const ms = Date.now() - startMs;
-      options?.onLog?.({ status: "error", reason, ms, attempts });
-      return {
-        ok: false,
-        reason,
-        error: err instanceof Error ? err.message : "Gemini request failed",
-        attempts,
-        ms,
-      };
+      attempts += 1;
+      const sliceMs = Math.max(1, Math.min(attemptMs, remaining));
+      const controller = new AbortController();
+
+      try {
+        const value = await new Promise<T>((resolve, reject) => {
+          let settled = false;
+          const finishResolve = (val: T) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(val);
+          };
+          const finishReject = (err: unknown) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            reject(err);
+          };
+          const timer = setTimeout(() => {
+            controller.abort();
+            const abortErr = new Error("Request timed out");
+            abortErr.name = "AbortError";
+            finishReject(abortErr);
+          }, sliceMs);
+
+          Promise.resolve()
+            .then(() => task(controller.signal, model))
+            .then(finishResolve, finishReject);
+        });
+
+        const ms = Date.now() - startMs;
+        options?.onLog?.({ status: "ok", reason: null, ms, attempts, model });
+        return { ok: true, value, attempts, ms, model };
+      } catch (err) {
+        const reason = classifyDeadlineError(err, controller.signal.aborted);
+        const errorMsg =
+          err instanceof Error ? err.message : "Gemini request failed";
+        lastFailure = { reason, error: errorMsg, model };
+
+        if (reason === "timeout") {
+          if (timeoutRetries < maxTimeoutRetries) {
+            const remAfter = deadlineMs - Date.now();
+            if (remAfter >= minRetryMs) {
+              timeoutRetries += 1;
+              continue;
+            }
+          }
+          const ms = Date.now() - startMs;
+          options?.onLog?.({ status: "error", reason, ms, attempts, model });
+          return {
+            ok: false,
+            reason,
+            error: errorMsg,
+            attempts,
+            ms,
+            model,
+          };
+        }
+
+        if (reason === "unavailable_503") {
+          if (retries503 < max503Retries) {
+            const backoffMs = BACKOFF_503_MS[retries503] ?? 1600;
+            const remAfter = deadlineMs - Date.now();
+            if (remAfter > backoffMs) {
+              await sleepMs(backoffMs);
+              retries503 += 1;
+              continue;
+            }
+          }
+          break;
+        }
+
+        if (reason === "rate_limited_429" || isNextModelHttpError(err)) {
+          break;
+        }
+
+        const ms = Date.now() - startMs;
+        options?.onLog?.({ status: "error", reason, ms, attempts, model });
+        return {
+          ok: false,
+          reason,
+          error: errorMsg,
+          attempts,
+          ms,
+          model,
+        };
+      }
     }
   }
+
+  const ms = Date.now() - startMs;
+  const finalReason = lastFailure?.reason ?? "api_error";
+  const finalError = lastFailure?.error ?? "Gemini request failed";
+  const finalModel = lastFailure?.model ?? models[models.length - 1];
+  options?.onLog?.({
+    status: "error",
+    reason: finalReason,
+    ms,
+    attempts,
+    model: finalModel,
+  });
+  return {
+    ok: false,
+    reason: finalReason,
+    error: finalError,
+    attempts,
+    ms,
+    model: finalModel,
+  };
 }

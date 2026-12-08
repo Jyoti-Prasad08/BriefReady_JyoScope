@@ -103,10 +103,10 @@ describe("Phase 2 — 1. Gemini Client (Fault Injection, Schema, Prompt Delimite
     }
   });
 
-  it("executes 0 retries on HTTP 429 rate limit", async () => {
-    let calls = 0;
-    const mockGen: GeminiGenerateFn = async () => {
-      calls++;
+  it("executes 0 same-model retries on HTTP 429 rate limit (falls back once)", async () => {
+    const modelsCalled: string[] = [];
+    const mockGen: GeminiGenerateFn = async ({ model }) => {
+      modelsCalled.push(model);
       const err = new Error("429 RESOURCE_EXHAUSTED") as Error & { status?: number };
       err.status = 429;
       throw err;
@@ -114,30 +114,37 @@ describe("Phase 2 — 1. Gemini Client (Fault Injection, Schema, Prompt Delimite
     const res = await extractWithGemini("Need a 4-page salon site.", {
       generateFn: mockGen,
     });
-    expect(calls).toBe(1);
+    expect(modelsCalled).toHaveLength(2);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.reason).toBe("rate_limited_429");
-      expect(res.attempts).toBe(1);
+      expect(res.attempts).toBe(2);
     }
   });
 
-  it("executes 0 retries on HTTP 503 service unavailable", async () => {
-    let calls = 0;
-    const mockGen: GeminiGenerateFn = async () => {
-      calls++;
-      const err = new Error("503 UNAVAILABLE") as Error & { status?: number };
-      err.status = 503;
-      throw err;
-    };
-    const res = await extractWithGemini("Need a 4-page salon site.", {
-      generateFn: mockGen,
-    });
-    expect(calls).toBe(1);
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.reason).toBe("unavailable_503");
-      expect(res.attempts).toBe(1);
+  it("retries HTTP 503 up to 2 times on primary and 1 time on fallback", async () => {
+    vi.useFakeTimers();
+    try {
+      let calls = 0;
+      const mockGen: GeminiGenerateFn = async () => {
+        calls++;
+        const err = new Error("503 UNAVAILABLE") as Error & { status?: number };
+        err.status = 503;
+        throw err;
+      };
+      const promise = extractWithGemini("Need a 4-page salon site.", {
+        generateFn: mockGen,
+      });
+      await vi.runAllTimersAsync();
+      const res = await promise;
+      expect(calls).toBe(5);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.reason).toBe("unavailable_503");
+        expect(res.attempts).toBe(5);
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 

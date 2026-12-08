@@ -13,6 +13,7 @@ import {
 } from "../schemas";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
 export const DEFAULT_GEMINI_TIMEOUT_MS = DEFAULT_ATTEMPT_MS;
 
 export type GeminiFailureReason =
@@ -45,6 +46,7 @@ export type GeminiGenerateFn = (params: GeminiGenerateParams) => Promise<string>
 export interface GeminiExtractOptions {
   apiKey?: string;
   model?: string;
+  fallbackModel?: string;
   timeoutMs?: number;
   attemptMs?: number;
   totalMs?: number;
@@ -124,6 +126,13 @@ const ONE_SHOT_EXAMPLE = [
 
 export function getGeminiModel(override?: string): string {
   return override?.trim() || process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
+export function getGeminiFallbackModel(override?: string): string {
+  if (override !== undefined) return override.trim();
+  const envVal = process.env.GEMINI_FALLBACK_MODEL;
+  if (envVal !== undefined) return envVal.trim();
+  return DEFAULT_GEMINI_FALLBACK_MODEL;
 }
 
 // export function getGeminiJsonSchema(): unknown {
@@ -242,7 +251,12 @@ export async function extractWithGemini(
   maskedText: string,
   options?: GeminiExtractOptions
 ): Promise<GeminiExtractResult> {
-  const model = getGeminiModel(options?.model);
+  const primaryModel = getGeminiModel(options?.model);
+  const fallbackModel = getGeminiFallbackModel(options?.fallbackModel);
+  const models =
+    fallbackModel && fallbackModel !== primaryModel
+      ? [primaryModel, fallbackModel]
+      : [primaryModel];
   const apiKey = options?.apiKey ?? process.env.GEMINI_API_KEY?.trim();
   const generateFn =
     options?.generateFn ?? (apiKey ? createSdkGenerateFn(apiKey) : undefined);
@@ -253,7 +267,7 @@ export async function extractWithGemini(
       reason: "missing_api_key",
       ms: 0,
       attempts: 0,
-      model,
+      model: primaryModel,
     });
     return {
       ok: false,
@@ -277,6 +291,8 @@ export async function extractWithGemini(
   const stageDeadline = stageStart + totalMs;
   let totalAttempts = 0;
   let timeoutRetryAvailable = true;
+  let activeModels = models;
+  let lastModel = primaryModel;
 
   for (let schemaAttempt = 1; schemaAttempt <= 2; schemaAttempt++) {
     const remainingMs = stageDeadline - Date.now();
@@ -286,7 +302,7 @@ export async function extractWithGemini(
         reason: "timeout",
         ms: Date.now() - stageStart,
         attempts: totalAttempts,
-        model,
+        model: lastModel,
       });
       return {
         ok: false,
@@ -302,9 +318,9 @@ export async function extractWithGemini(
         : `${basePrompt}\n\nPrevious output failed schema validation. Return strictly valid JSON matching the schema.`;
 
     const res = await runWithDeadline(
-      (signal) =>
+      (signal, activeModel) =>
         generateFn({
-          model,
+          model: activeModel,
           contents: prompt,
           abortSignal: signal,
           config: {
@@ -320,10 +336,12 @@ export async function extractWithGemini(
         totalMs: remainingMs,
         minRetryMs,
         maxTimeoutRetries: timeoutRetryAvailable ? 1 : 0,
+        models: activeModels,
       }
     );
 
     totalAttempts += res.attempts;
+    lastModel = res.model || lastModel;
     if (res.attempts > 1) {
       timeoutRetryAvailable = false;
     }
@@ -334,7 +352,7 @@ export async function extractWithGemini(
         reason: res.reason,
         ms: Date.now() - stageStart,
         attempts: totalAttempts,
-        model,
+        model: lastModel,
       });
       return {
         ok: false,
@@ -343,6 +361,8 @@ export async function extractWithGemini(
         attempts: totalAttempts,
       };
     }
+
+    activeModels = [res.model];
 
     try {
       const parsed = JSON.parse(res.value);
@@ -353,12 +373,12 @@ export async function extractWithGemini(
           reason: null,
           ms: Date.now() - stageStart,
           attempts: totalAttempts,
-          model,
+          model: res.model,
         });
         return {
           ok: true,
           data: validated.data,
-          model,
+          model: res.model,
           attempts: totalAttempts,
         };
       }
@@ -368,7 +388,7 @@ export async function extractWithGemini(
           reason: "invalid_json_or_zod",
           ms: Date.now() - stageStart,
           attempts: totalAttempts,
-          model,
+          model: res.model,
         });
         return {
           ok: false,
@@ -384,7 +404,7 @@ export async function extractWithGemini(
           reason: "invalid_json_or_zod",
           ms: Date.now() - stageStart,
           attempts: totalAttempts,
-          model,
+          model: res.model,
         });
         return {
           ok: false,
@@ -401,7 +421,7 @@ export async function extractWithGemini(
     reason: "invalid_json_or_zod",
     ms: Date.now() - stageStart,
     attempts: totalAttempts,
-    model,
+    model: lastModel,
   });
   return {
     ok: false,
