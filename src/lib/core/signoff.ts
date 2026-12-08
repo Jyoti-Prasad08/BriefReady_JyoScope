@@ -1,9 +1,11 @@
 import type {
   DecisionKey,
+  DraftField,
   RequirementStatus,
   ScopeLedger,
   VerifiedRequirement,
 } from "../schemas";
+import { SIGNOFF_ADDED, TBC } from "./briefText";
 import { DECISION_ORDER, DECISION_RUBRIC } from "./rubric";
 
 export interface SignOffOptions {
@@ -45,12 +47,34 @@ function resolveDecisionStatusForSignOff(
  */
 export function composeSignOff(
   ledger: ScopeLedger,
-  options?: SignOffOptions
+  options?: SignOffOptions,
+  draftFields?: Partial<Record<DecisionKey, DraftField>>
 ): string {
   const active = ledger.requirements.filter(
     (r) => r.superseded_by_turn === null
   );
-  const confirmed = active.filter((r) => r.final_status === "Confirmed");
+
+  const editedEntries: { decision: DecisionKey; label: string; value: string }[] =
+    [];
+  const editedDecisions = new Set<DecisionKey>();
+  if (draftFields) {
+    for (const decision of DECISION_ORDER) {
+      const field = draftFields[decision];
+      const trimmed = field?.edited ? field.value.trim() : "";
+      if (field?.edited && trimmed && trimmed !== TBC) {
+        editedDecisions.add(decision);
+        editedEntries.push({
+          decision,
+          label: DECISION_RUBRIC[decision].label,
+          value: trimmed,
+        });
+      }
+    }
+  }
+
+  const confirmed = active.filter(
+    (r) => r.final_status === "Confirmed" && !editedDecisions.has(r.decision)
+  );
   const excluded = active.filter((r) => r.final_status === "Excluded");
 
   const lines: string[] = [];
@@ -71,7 +95,7 @@ export function composeSignOff(
         .map((i) => i.evidence_quote)
         .filter((q): q is string => Boolean(q && q.trim()));
       lines.push(
-        `- ${label}: ${quotes.length > 0 ? quotes.join(" · ") : "To be confirmed"}`
+        `- ${label}: ${quotes.length > 0 ? quotes.join(" · ") : TBC}`
       );
     }
   }
@@ -87,16 +111,24 @@ export function composeSignOff(
       lines.push("- None specified.");
     } else {
       for (const item of excluded) {
-        const quote = item.evidence_quote?.trim()
-          ? item.evidence_quote
-          : "To be confirmed";
+        const quote = item.evidence_quote?.trim() ? item.evidence_quote : TBC;
         lines.push(`- ${quote}`);
       }
     }
   }
 
-  // 3. To Be Confirmed (never auto-fills defaults)
+  // 3. Added by builder, please confirm (only when non-empty, non-TBC edits exist)
+  if (editedEntries.length > 0) {
+    lines.push("");
+    lines.push(`${SIGNOFF_ADDED}:`);
+    for (const entry of editedEntries) {
+      lines.push(`- ${entry.label}: ${entry.value}`);
+    }
+  }
+
+  // 4. To Be Confirmed (never auto-fills defaults)
   const unresolvedDecisions = DECISION_ORDER.filter((decision) => {
+    if (editedDecisions.has(decision)) return false;
     const status = resolveDecisionStatusForSignOff(active, decision);
     return status !== "Confirmed" && status !== "Excluded";
   });
@@ -108,11 +140,11 @@ export function composeSignOff(
   } else {
     for (const decision of unresolvedDecisions) {
       const label = DECISION_RUBRIC[decision].label;
-      lines.push(`- ${label}: To be confirmed`);
+      lines.push(`- ${label}: ${TBC}`);
     }
   }
 
-  // 4. Optional Revisions line ONLY when explicitly opted in
+  // 5. Optional Revisions line ONLY when explicitly opted in
   if (options?.includeRevisions === true) {
     const count = options.revisionsCount ?? 2;
     lines.push("");
