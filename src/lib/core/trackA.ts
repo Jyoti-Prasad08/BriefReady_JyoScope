@@ -50,8 +50,6 @@ function slugifySlot(prefix: string, quote: string, fallbackIdx: number): string
 const DELIVERABLE_RE =
   /\b(?:\d+(?:-|\s)?pages?\s+)?(?:[a-z]+\s+){0,3}(?:website|web\s*app|mobile\s*app|app|portal|store|shop|landing\s+page|logo|brand\s+identity|branding|dashboard|platform|redesign)\b/i;
 
-const PAGES_COUNT_RE =
-  /\b\d+\s*(?:-|\s)?(?:pages?|screens?|sections?|views?|tabs?)\b/i;
 const PAGES_COUNT_GLOBAL_RE =
   /\b\d+\s*(?:-|\s)?(?:pages?|screens?|sections?|views?|tabs?)\b/gi;
 
@@ -78,16 +76,25 @@ const FEATURE_PATTERNS: readonly RegExp[] = [
   /\b(?:photo\s+)?gallery\b/i,
 ];
 
-const DEADLINE_CONCRETE_RE =
-  /(?:\b(?:by|before|on|deadline(?:\s+is)?|launch(?:\s+by|\s+on)?|go\s+live(?:\s+by|\s+on)?|within|in)\s+(?:\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d+\s*(?:[-–]\s*\d+\s*)?(?:days?|weeks?|months?))|~?\d+\s*(?:days?|weeks?|months?)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:asap|quickly|urgently|immediately|jaldi)\b)/i;
-const DEADLINE_CONCRETE_GLOBAL_RE = new RegExp(DEADLINE_CONCRETE_RE.source, "gi");
+const FEATURE_COMBINED_GLOBAL_RE = new RegExp(
+  FEATURE_PATTERNS.map((re) => `(?:${re.source})`).join("|"),
+  "gi"
+);
+
+const DEADLINE_HINT_RE =
+  /\d|\b(?:asap|quickly|urgently|immediately|jaldi|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+
+const DEADLINE_CONCRETE_GLOBAL_RE =
+  /(?:\b(?:by|before|on|deadline(?:\s+is)?|launch(?:\s+by|\s+on)?|go\s+live(?:\s+by|\s+on)?|within|in)\s+(?:\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d+\s*(?:[-–]\s*\d+\s*)?(?:days?|weeks?|months?))|~?\d+\s*(?:days?|weeks?|months?)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:asap|quickly|urgently|immediately|jaldi)\b)/gi;
 
 const VAGUE_FESTIVAL_DEADLINE_RE =
   /\b(?:(?:before|by|after)\s+(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)|(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)\s+(?:se\s+pehle|ke\s+pehle|ke\s+baad|tak))\b/i;
 
-const BUDGET_RE =
-  /(?:\b(?:around|approx(?:imately)?|roughly|lagbhag|kareeb)\s+)?(?:\b(?:budget|cost|price|pay|spend)(?:\s+(?:is|of|cap|at|for|around|approx(?:imately)?|roughly|lagbhag|kareeb))?\s+(?:[₹$€£]\s*|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?|(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*))\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?(?:\s*(?:[-–]|to\b)\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?)?/i;
-const BUDGET_GLOBAL_RE = new RegExp(BUDGET_RE.source, "gi");
+const BUDGET_HINT_RE =
+  /[₹$€£]|\b(?:rs|inr|usd|eur|gbp|budget|cost|price|pay|spend)\b/i;
+
+const BUDGET_GLOBAL_RE =
+  /(?:\b(?:around|approx(?:imately)?|roughly|lagbhag|kareeb)\s+)?(?:\b(?:budget|cost|price|pay|spend)(?:\s+(?:is|of|cap|at|for|around|approx(?:imately)?|roughly|lagbhag|kareeb))?\s+(?:[₹$€£]\s*|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?|(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*))\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?(?:\s*(?:[-–]|to\b)\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?)?/gi;
 
 const STATIC_ONLY_RE = /\bstatic\b[^.;!?]*\bonly\b/i;
 
@@ -141,6 +148,9 @@ export function extractTrackARequirements(
   let seq = 0;
 
   for (const clause of clauses) {
+    if (clause.role === "instruction") {
+      continue;
+    }
     let matchedCategories = 0;
     const text = clause.text;
 
@@ -152,29 +162,28 @@ export function extractTrackARequirements(
           ? ` (Note: ${clause.rationaleNotes.join("; ")})`
           : "";
       let emittedFeatureExcl = false;
-      for (const fRe of FEATURE_PATTERNS) {
-        const fMatch = fRe.exec(text);
-        if (fMatch) {
-          emittedFeatureExcl = true;
-          pushVerified(
-            results,
-            seenKeys,
-            rawSource,
-            {
-              decision: "exclusions",
-              slot_key: slugifySlot("excl", fMatch[0], clause.index),
-              proposed_status: "Excluded",
-              facet: "requirement",
-              summary: `${fMatch[0].trim()}${rationaleSuffix}`,
-              evidence_quote: fMatch[0].trim(),
-              contradicts_slot_key: null,
-            },
-            clauses,
-            turnId,
-            seq++,
-            clause
-          );
-        }
+      FEATURE_COMBINED_GLOBAL_RE.lastIndex = 0;
+      let fExclMatch: RegExpExecArray | null;
+      while ((fExclMatch = FEATURE_COMBINED_GLOBAL_RE.exec(text)) !== null) {
+        emittedFeatureExcl = true;
+        pushVerified(
+          results,
+          seenKeys,
+          rawSource,
+          {
+            decision: "exclusions",
+            slot_key: slugifySlot("excl", fExclMatch[0], clause.index),
+            proposed_status: "Excluded",
+            facet: "requirement",
+            summary: `${fExclMatch[0].trim()}${rationaleSuffix}`,
+            evidence_quote: fExclMatch[0].trim(),
+            contradicts_slot_key: null,
+          },
+          clauses,
+          turnId,
+          seq++,
+          clause
+        );
       }
       if (!emittedFeatureExcl) {
         pushVerified(
@@ -247,13 +256,13 @@ export function extractTrackARequirements(
 
     const hasDigit = /\d/.test(text);
     // 4. Pages / Scope (capture all occurrences for conflict detection)
-    const pagesMatches =
-      hasDigit && PAGES_COUNT_RE.test(text)
-        ? [...text.matchAll(PAGES_COUNT_GLOBAL_RE)]
-        : [];
-    if (pagesMatches.length > 0) {
+    let matchedPagesCount = false;
+    if (hasDigit) {
+      PAGES_COUNT_GLOBAL_RE.lastIndex = 0;
       let pIdx = 0;
-      for (const pagesMatch of pagesMatches) {
+      let pagesMatch: RegExpExecArray | null;
+      while ((pagesMatch = PAGES_COUNT_GLOBAL_RE.exec(text)) !== null) {
+        matchedPagesCount = true;
         matchedCategories++;
         const baseSlot = slugifySlot("pages", pagesMatch[0], clause.index);
         const slotKey = pIdx === 0 ? baseSlot : `${baseSlot}_${pIdx}`;
@@ -277,7 +286,8 @@ export function extractTrackARequirements(
           clause
         );
       }
-    } else {
+    }
+    if (!matchedPagesCount) {
       const pageNamesMatch = PAGE_NAMES_RE.exec(text);
       if (pageNamesMatch) {
         matchedCategories++;
@@ -303,31 +313,9 @@ export function extractTrackARequirements(
     }
 
     // 5. Features & static-only constraints
-    const staticOnlyMatch = STATIC_ONLY_RE.exec(text);
-    if (staticOnlyMatch) {
-      matchedCategories++;
-      pushVerified(
-        results,
-        seenKeys,
-        rawSource,
-        {
-          decision: "features",
-          slot_key: slugifySlot("feat_static", staticOnlyMatch[0], clause.index),
-          proposed_status: "Confirmed",
-          facet: "constraint",
-          summary: staticOnlyMatch[0].trim(),
-          evidence_quote: staticOnlyMatch[0].trim(),
-          contradicts_slot_key: null,
-        },
-        clauses,
-        turnId,
-        seq++,
-        clause
-      );
-    }
-    for (const fRe of FEATURE_PATTERNS) {
-      const fMatch = fRe.exec(text);
-      if (fMatch) {
+    if (/\bstatic\b/i.test(text)) {
+      const staticOnlyMatch = STATIC_ONLY_RE.exec(text);
+      if (staticOnlyMatch) {
         matchedCategories++;
         pushVerified(
           results,
@@ -335,11 +323,11 @@ export function extractTrackARequirements(
           rawSource,
           {
             decision: "features",
-            slot_key: slugifySlot("feat", fMatch[0], clause.index),
+            slot_key: slugifySlot("feat_static", staticOnlyMatch[0], clause.index),
             proposed_status: "Confirmed",
-            facet: "requirement",
-            summary: fMatch[0].trim(),
-            evidence_quote: fMatch[0].trim(),
+            facet: "constraint",
+            summary: staticOnlyMatch[0].trim(),
+            evidence_quote: staticOnlyMatch[0].trim(),
             contradicts_slot_key: null,
           },
           clauses,
@@ -349,14 +337,38 @@ export function extractTrackARequirements(
         );
       }
     }
+    FEATURE_COMBINED_GLOBAL_RE.lastIndex = 0;
+    let fMatch: RegExpExecArray | null;
+    while ((fMatch = FEATURE_COMBINED_GLOBAL_RE.exec(text)) !== null) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "features",
+          slot_key: slugifySlot("feat", fMatch[0], clause.index),
+          proposed_status: "Confirmed",
+          facet: "requirement",
+          summary: fMatch[0].trim(),
+          evidence_quote: fMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++,
+        clause
+      );
+    }
 
     // 6. Deadline (blocked inside handoff clauses; capture all occurrences)
     if (!clause.isHandoff && !isHandoffClause(text)) {
-      const dlMatches = DEADLINE_CONCRETE_RE.test(text)
-        ? [...text.matchAll(DEADLINE_CONCRETE_GLOBAL_RE)]
-        : [];
-      if (dlMatches.length > 0) {
-        for (const dlMatch of dlMatches) {
+      let matchedConcreteDl = false;
+      if (DEADLINE_HINT_RE.test(text)) {
+        DEADLINE_CONCRETE_GLOBAL_RE.lastIndex = 0;
+        let dlMatch: RegExpExecArray | null;
+        while ((dlMatch = DEADLINE_CONCRETE_GLOBAL_RE.exec(text)) !== null) {
+          matchedConcreteDl = true;
           matchedCategories++;
           const hasDeadline = seenKeys.has("deadline:target_deadline:Confirmed");
           const slotKey = hasDeadline
@@ -381,7 +393,8 @@ export function extractTrackARequirements(
             clause
           );
         }
-      } else {
+      }
+      if (!matchedConcreteDl) {
         const vagueDlMatch = VAGUE_FESTIVAL_DEADLINE_RE.exec(text);
         if (vagueDlMatch) {
           matchedCategories++;
@@ -412,35 +425,35 @@ export function extractTrackARequirements(
     }
 
     // 7. Budget (capture all occurrences for intra-turn conflict detection)
-    const budgetMatches =
-      hasDigit && BUDGET_RE.test(text)
-        ? [...text.matchAll(BUDGET_GLOBAL_RE)]
-        : [];
-    for (const budgetMatch of budgetMatches) {
-      matchedCategories++;
-      if (!hasNonBudgetCurrencyCue(text)) {
-        const hasBudget = seenKeys.has("budget:project_budget:Confirmed");
-        const slotKey = hasBudget
-          ? `project_budget_${clause.index}_${seq}`
-          : "project_budget";
-        pushVerified(
-          results,
-          seenKeys,
-          rawSource,
-          {
-            decision: "budget",
-            slot_key: slotKey,
-            proposed_status: "Confirmed",
-            facet: "constraint",
-            summary: budgetMatch[0].trim(),
-            evidence_quote: budgetMatch[0].trim(),
-            contradicts_slot_key: null,
-          },
-          clauses,
-          turnId,
-          seq++,
-          clause
-        );
+    if (hasDigit && BUDGET_HINT_RE.test(text)) {
+      BUDGET_GLOBAL_RE.lastIndex = 0;
+      let budgetMatch: RegExpExecArray | null;
+      while ((budgetMatch = BUDGET_GLOBAL_RE.exec(text)) !== null) {
+        matchedCategories++;
+        if (!hasNonBudgetCurrencyCue(text)) {
+          const hasBudget = seenKeys.has("budget:project_budget:Confirmed");
+          const slotKey = hasBudget
+            ? `project_budget_${clause.index}_${seq}`
+            : "project_budget";
+          pushVerified(
+            results,
+            seenKeys,
+            rawSource,
+            {
+              decision: "budget",
+              slot_key: slotKey,
+              proposed_status: "Confirmed",
+              facet: "constraint",
+              summary: budgetMatch[0].trim(),
+              evidence_quote: budgetMatch[0].trim(),
+              contradicts_slot_key: null,
+            },
+            clauses,
+            turnId,
+            seq++,
+            clause
+          );
+        }
       }
     }
 

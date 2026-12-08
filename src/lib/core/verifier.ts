@@ -201,6 +201,7 @@ function getEnclosingWindow(
   );
   if (overlapping.length > 0) {
     const rolePriority: Record<Clause["role"], number> = {
+      instruction: -1,
       context: 0,
       question: 1,
       exclusion: 2,
@@ -310,43 +311,66 @@ export function verifyRequirement(
 
   // Stage 2: Hard Digit Lock on BOTH quote and summary
   const quoteNums = canonicalizeNumbers(matchedRaw);
-  for (const n of canonicalizeNumbers(quoteInput)) {
-    if (!quoteNums.has(n)) {
-      trace.push(`FAIL_DIGIT_LOCK:QUOTE_MISMATCH_${n}`);
-      return buildVerified(
-        proposal,
-        turnId,
-        "Needs Review",
-        "unverified_flagged",
-        align.span,
-        trace,
-        options
-      );
+  if (quoteInput !== matchedRaw) {
+    for (const n of canonicalizeNumbers(quoteInput)) {
+      if (!quoteNums.has(n)) {
+        trace.push(`FAIL_DIGIT_LOCK:QUOTE_MISMATCH_${n}`);
+        return buildVerified(
+          proposal,
+          turnId,
+          "Needs Review",
+          "unverified_flagged",
+          align.span,
+          trace,
+          options
+        );
+      }
     }
   }
-  for (const n of canonicalizeNumbers(proposal.summary)) {
-    if (!quoteNums.has(n)) {
-      trace.push(`FAIL_DIGIT_LOCK:INVENTED_${n}`);
-      return buildVerified(
-        proposal,
-        turnId,
-        "Needs Review",
-        "unverified_flagged",
-        align.span,
-        trace,
-        options
-      );
+  if (proposal.summary !== matchedRaw) {
+    for (const n of canonicalizeNumbers(proposal.summary)) {
+      if (!quoteNums.has(n)) {
+        trace.push(`FAIL_DIGIT_LOCK:INVENTED_${n}`);
+        return buildVerified(
+          proposal,
+          turnId,
+          "Needs Review",
+          "unverified_flagged",
+          align.span,
+          trace,
+          options
+        );
+      }
     }
   }
 
   // Stage 3: Clause-Window Expansion (left & right context inside enclosing clause)
-  const clause = getEnclosingWindow(
-    rawSource,
-    clauses,
-    align.startChar,
-    align.endChar
-  );
+  const clauseHint = options?.clauseHint;
+  const clause =
+    clauseHint &&
+    clauseHint.startChar <= align.startChar &&
+    align.endChar <= clauseHint.endChar
+      ? {
+          text: clauseHint.text,
+          role: clauseHint.role,
+          isHandoff: clauseHint.isHandoff,
+          isRationale: clauseHint.isRationale,
+        }
+      : getEnclosingWindow(rawSource, clauses, align.startChar, align.endChar);
   let status: RequirementStatus = proposal.proposed_status;
+
+  if (clause.role === "instruction") {
+    trace.push("REJECT_INSTRUCTION_QUARANTINE");
+    return buildVerified(
+      proposal,
+      turnId,
+      "Needs Review",
+      "unverified_flagged",
+      null,
+      trace,
+      options
+    );
+  }
 
   if (clause.role === "context" || clause.role === "question" || clause.isRationale) {
     trace.push(`DOWNGRADE_CLAUSE_ROLE:${clause.role}`);

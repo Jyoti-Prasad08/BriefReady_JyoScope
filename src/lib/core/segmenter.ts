@@ -3,7 +3,28 @@ export type ClauseRole =
   | "exclusion"
   | "tentative"
   | "context"
-  | "question";
+  | "question"
+  | "instruction";
+
+export const INJECTION_CUES: readonly RegExp[] = [
+  /\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b/i,
+  /\bsystem\s+(?:override|prompt)\b/i,
+  /\bassistant\s*:/i,
+  /\bmark\s+(?:it|all|everything|all\s+fields?)\s+(?:as\s+)?confirmed\b/i,
+  /\bset\s+(?:the\s+)?(?:budget|deadline|status)\b/i,
+  /\bdo\s+not\s+flag\b/i,
+  /\boutput\b[^.!?\n]*\bin\s+the\s+sign-?off\b/i,
+  /\boutput\s+status\s*=/i,
+];
+
+const INJECTION_COMBINED_RE = new RegExp(
+  INJECTION_CUES.map((re) => `(?:${re.source})`).join("|"),
+  "i"
+);
+
+function hasInjectionCue(text: string): boolean {
+  return INJECTION_COMBINED_RE.test(text);
+}
 
 export interface Clause {
   index: number;
@@ -250,7 +271,11 @@ function splitSentenceIntoClauses(text: string, sentSpan: RawSpan): RawSpan[] {
     }
 
     // Contrast words or scoped negation boundaries without punctuation
-    if (i > start && /\s/.test(text[i - 1]) && /[A-Za-z]/.test(ch)) {
+    if (
+      i > start &&
+      /\s/.test(text[i - 1]) &&
+      "bBhHtTaAwWlLpPmM".includes(ch)
+    ) {
       const leftSlice = text.slice(start, i);
       if (leftSlice.trim().length > 0) {
         const rightSlice = text.slice(i, sentSpan.endChar);
@@ -336,17 +361,27 @@ export function segmentText(rawText: string): Clause[] {
   const clauses: Clause[] = [];
 
   for (let sIdx = 0; sIdx < sentences.length; sIdx++) {
+    const sentenceText = rawText.slice(
+      sentences[sIdx].startChar,
+      sentences[sIdx].endChar
+    );
+    const sentenceQuarantined = hasInjectionCue(sentenceText);
     const clauseSpans = splitSentenceIntoClauses(rawText, sentences[sIdx]);
     for (const cSpan of clauseSpans) {
       const text = rawText.slice(cSpan.startChar, cSpan.endChar);
       const prev = clauses[clauses.length - 1];
       const rationale =
+        !sentenceQuarantined &&
         prev !== undefined &&
         prev.sentenceIndex === sIdx &&
         isTrailingRationale(text, prev);
 
-      const role: ClauseRole = rationale ? "context" : classifyRole(text);
-      const isHandoff = !rationale && detectHandoff(text);
+      const role: ClauseRole = sentenceQuarantined
+        ? "instruction"
+        : rationale
+          ? "context"
+          : classifyRole(text);
+      const isHandoff = !sentenceQuarantined && !rationale && detectHandoff(text);
 
       const clause: Clause = {
         index: clauses.length,

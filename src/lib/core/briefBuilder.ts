@@ -138,7 +138,13 @@ function buildDeliverablesChecklist(
 
   for (const req of activeReqs) {
     const label = DECISION_RUBRIC[req.decision].label;
-    const quoteText = req.evidence_quote?.trim() ? req.evidence_quote : TBC_TEXT;
+    const isQuarantinedOrUnverified =
+      req.verification_status === "unverified_flagged" ||
+      req.verifierTrace.includes("REJECT_INSTRUCTION_QUARANTINE");
+    const quoteText =
+      !isQuarantinedOrUnverified && req.evidence_quote?.trim()
+        ? req.evidence_quote
+        : TBC_TEXT;
     const item: ChecklistItem = {
       id: req.id,
       decision: req.decision,

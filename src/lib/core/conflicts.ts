@@ -110,11 +110,15 @@ export function lockIntraTurnConflicts(
 
   // Track original statuses and precompute cheap flags before locking
   const originalStatus = lockedReqs.map((r) => r.final_status);
-  const isStaticArr = lockedReqs.map((r) =>
-    STATIC_ONLY_PAIR_RE.test(r.evidence_quote ?? r.summary)
+  const isStaticArr = lockedReqs.map(
+    (r, idx) =>
+      originalStatus[idx] === "Confirmed" &&
+      STATIC_ONLY_PAIR_RE.test(r.evidence_quote ?? r.summary)
   );
-  const isDynamicArr = lockedReqs.map((r) =>
-    DYNAMIC_COMMERCE_PAIR_RE.test(r.evidence_quote ?? r.summary)
+  const isDynamicArr = lockedReqs.map(
+    (r, idx) =>
+      originalStatus[idx] === "Confirmed" &&
+      DYNAMIC_COMMERCE_PAIR_RE.test(r.evidence_quote ?? r.summary)
   );
 
   for (let i = 0; i < lockedReqs.length; i++) {
