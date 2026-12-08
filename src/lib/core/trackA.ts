@@ -72,6 +72,7 @@ const FEATURE_PATTERNS: readonly RegExp[] = [
   /\banalytics\b/i,
   /\bnewsletter\b/i,
   /\btestimonials?\b/i,
+  /\b(?:photo\s+)?gallery\b/i,
 ];
 
 const DEADLINE_CONCRETE_RE =

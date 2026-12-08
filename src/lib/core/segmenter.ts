@@ -33,7 +33,25 @@ const CONTEXT_RE =
   /\b(?:(?:old|current|existing|previous)\s+(?:site|website|blog|app|page|store|portal)|still\s+online|just\s+(?:for|so\s+you\s+can\s+see)|for\s+reference|for\s+context|currently\s+(?:on|using|hosted|running)|right\s+now\s+we\s+(?:have|use)|background:)\b/i;
 
 const EXCLUSION_RE =
-  /\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\s+(?:need|want|include|add|build|put)|do\s+not\s+(?:need|want|include|add|build|put)|won'?t\s+need|not\s+(?:needed|required|now|this\s+phase)|leave\s+out|hold\s+off\s+on|mat\s+(?:lagana|rakhna|dalna|daalna|banana|add\s+karna)|nahi\s+(?:chahiye|chahie|lagana|rakhna)|nahin\s+(?:chahiye|chahie)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
+  /\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\s+(?:need|want|include|add|build|put)|do\s+not\s+(?:need|want|include|add|build|put)|won'?t\s+need|not\s+(?:needed|required|now|this\s+phase)|leave\s+out|hold\s+off\s+on|mat\s+(?:lagana|rakhna|dalna|daalna|banana|add\s+karna|karo)|nahi\s+(?:chahiye|chahie|lagana|rakhna)|nahin\s+(?:chahiye|chahie|lagana|rakhna)|nai\s+(?:chahiye|chahie)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
+
+const HINGLISH_POST_NEG_RE =
+  /\b(?:mat\s+(?:lagana|rakhna|dalna|daalna|banana|add\s+karna|karo)|nahi\s+(?:chahiye|chahie|lagana|rakhna)|nahin\s+(?:chahiye|chahie|lagana|rakhna)|nai\s+(?:chahiye|chahie)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
+
+const HINGLISH_POST_NEG_END_RE = new RegExp(
+  `${HINGLISH_POST_NEG_RE.source}\\s*$`,
+  "i"
+);
+
+const FALSE_NEGATION_RE =
+  /\b(?:no\s+(?:idea|problem|worries)|not\s+(?:sure|decided|only))\b/i;
+
+function hasClauseExclusionCue(text: string): boolean {
+  if (FALSE_NEGATION_RE.test(text)) {
+    return EXCLUSION_RE.test(text.replace(FALSE_NEGATION_RE, " "));
+  }
+  return EXCLUSION_RE.test(text);
+}
 
 const TENTATIVE_RE =
   /\b(?:maybe|perhaps|possibly|might|could\s+be|not\s+sure|unsure|still\s+deciding|thinking\s+about|let'?s\s+see|later|phase\s*2|eventually|down\s+the\s+line|if\s+possible|if\s+budget\s+allows|tbd|to\s+be\s+decided|roughly|around|approx(?:imately)?|ballpark|somewhere\s+around|shayad|dekh\s+lenge|baad\s+mein)\b/i;
@@ -134,7 +152,19 @@ function splitSentences(text: string): RawSpan[] {
 }
 
 const COMMA_CLAUSE_RIGHT_RE =
-  /^(?:but|however|although|though|whereas|because|since|so|unless|skip|avoid|exclude|no|don't|do\s+not|won't|I\s+|we\s+|they\s+|please\s+|and\s+(?:we|I|they|please|don't|do\s+not|skip|no)\b)/i;
+  /^(?:but|however|although|though|whereas|lekin|par|magar|because|since|so|unless|skip|avoid|exclude|no|don't|do\s+not|won't|I\s+|we\s+|they\s+|please\s+|and\s+(?:we|I|they|please|don't|do\s+not|skip|no)\b)/i;
+
+const CONTRAST_START_RE =
+  /^(?:but|however|though|although|whereas|lekin|par|magar)\b/i;
+
+const POSITIVE_AFTER_NEG_RE =
+  /^(?:need|want|add|include|require|chahiye|(?:we|i|they)\s+(?:need|want|also\s+need|require))\b/i;
+
+const NEGATION_START_RE =
+  /^(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t|do\s+not|never)\b/i;
+
+const TOPIC_SHIFT_AFTER_EXCL_RE =
+  /^(?:need|want|add|include|require|budget|cost|price|deadline|timeline|launch|go\s+live|deliver|delivery|around|approx|roughly|lagbhag|kareeb|[₹$€£]|Rs\.?|INR)\b/i;
 
 const UNSPACED_HYPHEN_RIGHT_RE =
   /^(?:we|i|they|it|you|he|she|because|since|as|for|so|but|though)\b/i;
@@ -146,12 +176,26 @@ function splitSentenceIntoClauses(text: string, sentSpan: RawSpan): RawSpan[] {
   for (let i = sentSpan.startChar; i < sentSpan.endChar; i++) {
     const ch = text[i];
 
-    // Semicolon, em-dash, en-dash
-    if (ch === ";" || ch === "—" || ch === "–") {
+    // Semicolon, em-dash, en-dash (preserve numeric/currency ranges on en-dash)
+    if (ch === ";" || ch === "—") {
       const span = trimSpan(text, start, i);
       if (span) results.push(span);
       start = i + 1;
       continue;
+    }
+
+    if (ch === "–") {
+      const leftTrimmed = text.slice(start, i).trimEnd();
+      const rightTrimmed = text.slice(i + 1, sentSpan.endChar).trimStart();
+      const isNumericRange =
+        /[0-9k]$/i.test(leftTrimmed) &&
+        /^(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)?\d/i.test(rightTrimmed);
+      if (!isNumericRange) {
+        const span = trimSpan(text, start, i);
+        if (span) results.push(span);
+        start = i + 1;
+        continue;
+      }
     }
 
     // Spaced hyphen " - "
@@ -191,12 +235,47 @@ function splitSentenceIntoClauses(text: string, sentSpan: RawSpan): RawSpan[] {
       const prev = i > 0 ? text[i - 1] : "";
       const next = i + 1 < sentSpan.endChar ? text[i + 1] : "";
       if (/\d/.test(prev) && /\d/.test(next)) continue; // numeric comma 25,000
+      const leftText = text.slice(start, i);
       const rightTrimmed = text.slice(i + 1, sentSpan.endChar).trimStart();
-      if (COMMA_CLAUSE_RIGHT_RE.test(rightTrimmed)) {
+      if (
+        COMMA_CLAUSE_RIGHT_RE.test(rightTrimmed) ||
+        (hasClauseExclusionCue(leftText) &&
+          TOPIC_SHIFT_AFTER_EXCL_RE.test(rightTrimmed))
+      ) {
         const span = trimSpan(text, start, i);
         if (span) results.push(span);
         start = i + 1;
         continue;
+      }
+    }
+
+    // Contrast words or scoped negation boundaries without punctuation
+    if (i > start && /\s/.test(text[i - 1]) && /[A-Za-z]/.test(ch)) {
+      const leftSlice = text.slice(start, i);
+      if (leftSlice.trim().length > 0) {
+        const rightSlice = text.slice(i, sentSpan.endChar);
+        if (CONTRAST_START_RE.test(rightSlice)) {
+          const span = trimSpan(text, start, i);
+          if (span) results.push(span);
+          start = i;
+          continue;
+        }
+        const coordMatch = /^(?:and|aur)\b/i.exec(rightSlice);
+        if (coordMatch) {
+          const afterCoord = rightSlice.slice(coordMatch[0].length).trimStart();
+          const leftExcl = hasClauseExclusionCue(leftSlice);
+          const shouldSplitCoord =
+            (leftExcl && POSITIVE_AFTER_NEG_RE.test(afterCoord)) ||
+            (leftExcl && NEGATION_START_RE.test(afterCoord)) ||
+            HINGLISH_POST_NEG_END_RE.test(leftSlice.trim()) ||
+            (!leftExcl && HINGLISH_POST_NEG_RE.test(afterCoord));
+          if (shouldSplitCoord) {
+            const span = trimSpan(text, start, i);
+            if (span) results.push(span);
+            start = i;
+            continue;
+          }
+        }
       }
     }
   }
@@ -217,7 +296,7 @@ function classifyRole(clauseText: string): ClauseRole {
   if (CONTEXT_RE.test(trimmed)) {
     return "context";
   }
-  if (EXCLUSION_RE.test(trimmed)) {
+  if (hasClauseExclusionCue(trimmed)) {
     return "exclusion";
   }
   if (TENTATIVE_RE.test(trimmed)) {
