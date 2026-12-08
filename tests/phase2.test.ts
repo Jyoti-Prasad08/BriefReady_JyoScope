@@ -170,7 +170,7 @@ describe("Phase 2 — 1. Gemini Client (Fault Injection, Schema, Prompt Delimite
     let calls = 0;
     const mockGen: GeminiGenerateFn = async ({ config }) => {
       calls++;
-      expect(config.temperature).toBe(0);
+      expect("temperature" in config).toBe(false);
       expect(config.responseMimeType).toBe("application/json");
       if (calls === 1) {
         return "{not valid json";
