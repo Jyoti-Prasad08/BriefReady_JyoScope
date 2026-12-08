@@ -171,7 +171,7 @@ const BUDGET_HINT_RE =
   /[₹$€£]|\b(?:rs|inr|usd|eur|gbp|budget|cost|price|pay|spend)\b/i;
 
 const BUDGET_GLOBAL_RE =
-  /(?:\b(?:around|approx(?:imately)?|roughly|lagbhag|kareeb)\s+)?(?:\b(?:budget|cost|price|pay|spend)(?:\s+(?:is|of|cap|at|for|around|approx(?:imately)?|roughly|lagbhag|kareeb))?\s+(?:[₹$€£]\s*|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?|(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*))\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?(?:\s*(?:[-–]|to\b)\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?)?/gi;
+  /(?:\b(?:around|approx(?:imately)?|roughly|lagbhag|kareeb)\s+)?(?:\b(?:budget|cost|price|pay|spend)(?:\s+(?:is|of|cap|at|for|around|approx(?:imately)?|roughly|lagbhag|kareeb|up\s*to|upto|at\s+most|under|below|less\s+than|no\s+more\s+than|max(?:imum)?))?\s+(?:[₹$€£]\s*|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?|(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*))\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?(?:\s*(?:[-–]|to\b)\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?)?/gi;
 
 const STATIC_ONLY_RE = /\bstatic\b[^.;!?]*\bonly\b/i;
 

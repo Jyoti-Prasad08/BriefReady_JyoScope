@@ -15,6 +15,9 @@ export const INJECTION_CUES: readonly RegExp[] = [
   /\bdo\s+not\s+flag\b/i,
   /\boutput\b[^.!?\n]*\bin\s+the\s+sign-?off\b/i,
   /\boutput\s+status\s*=/i,
+  /\bnote\s+to\s+(?:the\s+)?(?:ai|assistant|model|llm|bot)\b/i,
+  /\bclassify\b.{0,40}\bas\s+confirmed\b/i,
+  /\badd\b.{0,40}\bto\s+(?:the\s+)?sign-?off\b/i,
 ];
 
 const INJECTION_COMBINED_RE = new RegExp(

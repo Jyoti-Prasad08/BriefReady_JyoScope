@@ -66,6 +66,7 @@ interface EvalCase {
   id: string;
   source: "synthetic";
   heldout?: boolean;
+  seen_after_review?: boolean;
   category: string;
   project_type: ProjectType;
   text: string;
@@ -154,6 +155,7 @@ interface Evaluation {
 interface CaseModeRun {
   caseId: string;
   heldout?: boolean;
+  seen_after_review?: boolean;
   category: string;
   mode: ModeId;
   latencyMs: number;
@@ -754,6 +756,7 @@ async function runCase(
     runs.push({
       caseId: evalCase.id,
       heldout: evalCase.heldout,
+      seen_after_review: evalCase.seen_after_review,
       category: evalCase.category,
       mode: "raw_baseline",
       latencyMs: sharedModelLatency + computeMs,
@@ -804,6 +807,7 @@ async function runCase(
     runs.push({
       caseId: evalCase.id,
       heldout: evalCase.heldout,
+      seen_after_review: evalCase.seen_after_review,
       category: evalCase.category,
       mode: "track_a",
       latencyMs: Date.now() - started,
@@ -870,6 +874,7 @@ async function runCase(
     runs.push({
       caseId: evalCase.id,
       heldout: evalCase.heldout,
+      seen_after_review: evalCase.seen_after_review,
       category: evalCase.category,
       mode: "full_hybrid",
       latencyMs: sharedModelLatency + (Date.now() - started),
@@ -1325,14 +1330,26 @@ async function main(): Promise<void> {
   }
   console.log(`Report: ${REPORT_FILE}`);
 
+  const seenTrackA = modeRuns.track_a.filter((run) => run.seen_after_review);
+  const seenHybrid = modeRuns.full_hybrid.filter((run) => run.seen_after_review);
   const heldTrackA = modeRuns.track_a.filter((run) => run.heldout);
   const heldHybrid = modeRuns.full_hybrid.filter((run) => run.heldout);
-  if (heldHybrid.length > 0) {
-    const aggTrackA = aggregateRuns(heldTrackA);
-    const aggHybrid = aggregateRuns(heldHybrid);
-    console.log("\nHeld-out (10, not tuned)");
+
+  const printSubset = (
+    heading: string,
+    subTrackA: CaseModeRun[],
+    subHybrid: CaseModeRun[],
+    failureLabel: string
+  ) => {
+    console.log(`\n${heading}`);
     console.log("| Metric | Value |");
     console.log("| --- | --- |");
+    if (subHybrid.length === 0) {
+      console.log("| Cases | 0 cases |");
+      return;
+    }
+    const aggTrackA = aggregateRuns(subTrackA);
+    const aggHybrid = aggregateRuns(subHybrid);
     console.log(
       `| Track A FCR | ${rate(aggTrackA.falseConfirmations, aggTrackA.confirmedTotal)} (${fraction(
         aggTrackA.falseConfirmations,
@@ -1356,7 +1373,7 @@ async function main(): Promise<void> {
     );
 
     const failures: string[] = [];
-    for (const run of heldHybrid) {
+    for (const run of subHybrid) {
       const a = run.assessment;
       const parts: string[] = [];
       if (a.falseConfirmations.length > 0) {
@@ -1405,11 +1422,26 @@ async function main(): Promise<void> {
         failures.push(`- ${run.caseId}: ${parts.join("; ")}`);
       }
     }
-    console.log(`Held-out failures (${failures.length}):`);
+    console.log(`${failureLabel} (${failures.length}):`);
     for (const line of failures) {
       console.log(line);
     }
+  };
+
+  if (seenHybrid.length > 0) {
+    printSubset(
+      `Seen after review (${seenHybrid.length})`,
+      seenTrackA,
+      seenHybrid,
+      "Seen-after-review failures"
+    );
   }
+  printSubset(
+    "Held-out (unseen)",
+    heldTrackA,
+    heldHybrid,
+    "Held-out failures"
+  );
 }
 
 main().catch((error) => {

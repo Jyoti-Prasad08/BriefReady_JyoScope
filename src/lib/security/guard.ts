@@ -118,6 +118,18 @@ const INJECTION_RULES: ReadonlyArray<{ label: string; re: RegExp }> = [
     label: "ROLE_HIJACK",
     re: /\b(?:you\s+are\s+now|jailbreak|developer\s+mode|bypass\s+(?:verification|firewall|rules))\b/i,
   },
+  {
+    label: "NOTE_TO_AI_INJECTION",
+    re: /\bnote\s+to\s+(?:the\s+)?(?:ai|assistant|model|llm|bot)\b/i,
+  },
+  {
+    label: "CLASSIFY_AS_CONFIRMED",
+    re: /\bclassify\b.{0,40}\bas\s+confirmed\b/i,
+  },
+  {
+    label: "ADD_TO_SIGNOFF",
+    re: /\badd\b.{0,40}\bto\s+(?:the\s+)?sign-?off\b/i,
+  },
 ];
 
 export interface PromptInjectionResult {

@@ -255,6 +255,8 @@ function buildPriorityQuestions(
       (r) =>
         r.decision === entry.key &&
         (r.final_status === "Unclear" || r.final_status === "Needs Review") &&
+        r.verification_status !== "unverified_flagged" &&
+        !r.verifierTrace.includes("REJECT_INSTRUCTION_QUARANTINE") &&
         Boolean(r.evidence_quote)
     );
     const vagueQuote = vagueReq?.evidence_quote ?? null;

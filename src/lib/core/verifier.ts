@@ -39,6 +39,9 @@ const VAGUE_FESTIVAL_DEADLINE_RE =
 const APPROX_NUM_RE =
   /(?:~|±|\baround\b|\bapprox(?:imately)?\b|\broughly\b|\bballpark\b|\babout\b|\bnearly\b|\balmost\b|\blagbhag\b|\bkareeb\b|\bqareeb\b|\bsomewhere\s+around\b|\bup\s*to\b|\bupto\b|\bor\s+so\b|\d+\s*\+|\d+(?:\.\d+)?\s*(?:k|lakh|lakhs|lac|lacs|crore|cr)?\s*[-–]\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)?\d+|\b\d+\s+to\s+\d+\b)/i;
 
+const BUDGET_CEILING_RE =
+  /\b(?:tak|up\s*to|upto|at\s+most|under|below|less\s+than|no\s+more\s+than|max(?:imum)?)\b/i;
+
 const WEEKDAY_RE =
   /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 
@@ -403,6 +406,7 @@ export function verifyRequirement(
   } else if (
     ["budget", "deadline", "pages_scope"].includes(proposal.decision) &&
     (hasApproxNumCue(clause.text) ||
+      (proposal.decision === "budget" && BUDGET_CEILING_RE.test(clause.text)) ||
       (proposal.decision === "deadline" && hasBareWeekdayWithoutDate(clause.text))) &&
     status === "Confirmed"
   ) {
