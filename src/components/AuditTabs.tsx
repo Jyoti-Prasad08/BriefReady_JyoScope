@@ -7,6 +7,7 @@ import { DECISION_ORDER, DECISION_RUBRIC } from "@/lib/core/rubric";
 import type {
   DecisionKey,
   DraftQuestion,
+  ProjectType,
   RequirementStatus,
   ScopeLedger,
   UserDraft,
