@@ -13,6 +13,6 @@ const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const res = await ai.models.generateContent({
   model,
   contents: 'Return JSON: {"ok": true}',
-  config: { responseMimeType: "application/json", temperature: 0 },
+  config: { responseMimeType: "application/json" },
 });
 console.log("Model:", model, "Response:", res.text);

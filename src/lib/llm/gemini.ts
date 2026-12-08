@@ -27,7 +27,6 @@ export interface GeminiGenerateParams {
   abortSignal: AbortSignal;
   config: {
     systemInstruction: string;
-    temperature: number;
     responseMimeType: string;
     responseJsonSchema: unknown;
     thinkingConfig: { thinkingLevel: ThinkingLevel };
@@ -235,7 +234,7 @@ function createSdkGenerateFn(apiKey: string): GeminiGenerateFn {
 }
 
 /**
- * Calls Gemini with strict 7s AbortController timeout, temperature 0, minimal thinking,
+ * Calls Gemini with strict 7s AbortController timeout, minimal thinking,
  * native Zod v4 JSON schema, max 1 retry on JSON/Zod error ONLY, and 0 retries on 429/503/timeout.
  */
 export async function extractWithGemini(
@@ -281,7 +280,6 @@ export async function extractWithGemini(
           abortSignal: controller.signal,
           config: {
             systemInstruction: SYSTEM_INSTRUCTION,
-            temperature: 0,
             responseMimeType: "application/json",
             responseJsonSchema: jsonSchema,
             thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },

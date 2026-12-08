@@ -31,7 +31,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   returned spans MUST project back to rawSource UTF-16 offsets via projectMaskedSpanToRaw().
 - Zod v4 + Gemini rules: Use Zod v4 native z.toJSONSchema() (NEVER zod-to-json-schema).
   Use @google/genai with process.env.GEMINI_MODEL (default "gemini-3.5-flash-lite"),
-  temperature: 0, minimal thinking, 7s AbortController, max 1 Zod retry, 0 retries on 429/503.
+  minimal thinking, 7s AbortController, max 1 Zod retry, 0 retries on 429/503.
 - Unresolved or conflict-locked brief fields ALWAYS render as "To be confirmed".
 - Zero-LLM-trust Sign-Off: composeSignOff() is 100% deterministic with zero unconfirmed defaults.
 - Originality rule: Author 100% original examples, regexes, presets, and eval cases.
@@ -45,15 +45,23 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   (3) what you did NOT build. -->
 
   # BriefReady v2.0 — Strict Agent Rules (Round 2 ONLY)
-- Source of truth: docs/SPEC.md (Round 2 column ONLY) + docs/PS.md. Never build Round 3 items.
+- Never build Round 3 items.
 - Zero over-engineering: no DB, no auth, no extra npm packages, no animation libs, no /share#, no Question Critic, no Risk Radar, no Scope Tension, no multi-turn Turn 2+ UI.
 - Pure zero-IO core: src/lib/core/ must NEVER import react, next, DOM/window/localStorage, fetch, node:*, or @google/genai.
 - Untrusted LLM invariant: nothing becomes "Confirmed" without verifyRequirement() + assertSafetyInvariants(). Target FCR: 0.0%.
 - Exact span invariant: every Confirmed/Excluded item has [startChar, endChar] matching rawSource.slice(startChar, endChar).
 - PII offset invariant: Track B receives maskedText only; project all returned spans back to rawSource via projectMaskedSpanToRaw().
-- Zod v4 + Gemini contract: use native z.toJSONSchema() passed to config.responseJsonSchema (NEVER zod-to-json-schema, NEVER z.union/anyOf). Model: process.env.GEMINI_MODEL (default "gemini-3.5-flash-lite"), temperature: 0, minimal thinking, 7s timeout, max 1 Zod retry, 0 retries on 429/503.
+- Zod v4 + Gemini contract: use native z.toJSONSchema() passed to config.responseJsonSchema (NEVER zod-to-json-schema, NEVER z.union/anyOf). Model: process.env.GEMINI_MODEL (default "gemini-3.5-flash-lite"), minimal thinking, 7s timeout, max 1 Zod retry, 0 retries on 429/503.
 - Unresolved or Conflict Locked brief fields ALWAYS render as "To be confirmed". Sign-Off is 100% deterministic with zero unconfirmed defaults.
 - Token discipline: read ONLY files named in the prompt; do NOT explore unrelated files, re-read unchanged files, or explain code you are about to write. Write minimal, clean code directly.
 - Originality (Rule 9): use 100% original examples and test cases only.
 - Gate after every phase: run `npm run typecheck && npm run check:core && npm test`. Stop if anything fails.
 - Final reply format (max 8 lines): changed files, exact command output, and what was NOT built.
+
+## Round 2 rules
+- The brief shows only (a) the client's exact quoted words or (b) text labelled "Added by you", else "To be confirmed". Never model summaries.
+- Never present an assumption as fact. If unsure: Needs Review, never Confirmed or Excluded.
+- No new dependencies. src/lib/core stays zero-IO (npm run check:core).
+- Write the failing test first, then the fix. Run single test files while working; npm run verify once at the end.
+- SPEC.md may be stale. Trust code and tests.
+- Never call live Gemini. Run eval only as `npm run eval -- --mock`, then `git checkout -- eval/REPORT.md`.
