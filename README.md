@@ -2,7 +2,7 @@
 
 Paste a messy client request. Get a scope brief that separates **confirmed facts**, **unclear wording**, and **missing decisions** — with exact quotes, a deliverables checklist, prioritised questions, a Turn 0→1 reply loop, and a deterministic sign-off.
 
-> **Live Vercel demo:** **PLACEHOLDER — add the deployed HTTPS URL here before submission.** Suggested form: `https://<your-project>.vercel.app`. Do not claim a URL is live until it has been deployed and opened in incognito.
+> **Live Vercel demo:** https://brief-ready-jyo-scope-plum.vercel.app/
 
 ## 60-second judge demo path
 
