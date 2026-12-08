@@ -96,6 +96,7 @@ export const LedgerTurnSchema = z.object({
 export const ScopeLedgerSchema = z.object({
   id: z.string(),
   project_type: ProjectTypeSchema,
+  secondary_types: z.array(ProjectTypeSchema).optional(),
   turns: z.array(LedgerTurnSchema),
   requirements: z.array(VerifiedRequirementSchema),
   diff_actions: z.array(DiffActionSchema).default([]),
@@ -122,6 +123,7 @@ export const DraftQuestionSchema = z.object({
 export const UserDraftSchema = z.object({
   ledger_id: z.string(),
   project_type: ProjectTypeSchema,
+  secondary_types: z.array(ProjectTypeSchema).optional(),
   fields: z.partialRecord(DecisionKeySchema, DraftFieldSchema),
   questions: z.array(DraftQuestionSchema).max(12),
   sign_off_text: z.string(),

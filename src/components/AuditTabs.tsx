@@ -38,6 +38,31 @@ const TABS: readonly { id: AuditTabId; label: string }[] = [
   { id: "signoff", label: "Sign-Off" },
 ];
 
+const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
+  website: "Website",
+  app: "App",
+  design: "Design",
+  general: "General",
+};
+
+export function formatProjectTypeLabel(
+  projectType: ProjectType,
+  secondaryTypes?: ProjectType[]
+): string {
+  if (projectType === "general") {
+    return "General (no clear type)";
+  }
+  const primaryLabel = PROJECT_TYPE_LABELS[projectType] ?? "General (no clear type)";
+  const extras = (secondaryTypes ?? [])
+    .filter((t) => t !== projectType && t !== "general")
+    .map((t) => PROJECT_TYPE_LABELS[t])
+    .filter(Boolean);
+  if (extras.length === 0) {
+    return primaryLabel;
+  }
+  return [primaryLabel, ...extras].join(" + ");
+}
+
 export function AuditTabs({
   activeTab,
   onChangeTab,
@@ -220,8 +245,11 @@ export function AuditTabs({
                   </h3>
                   <p className="text-xs text-slate-500">
                     Detected project type:{" "}
-                    <span className="font-semibold capitalize text-slate-800">
-                      {ledger.project_type}
+                    <span className="font-semibold text-slate-800">
+                      {formatProjectTypeLabel(
+                        ledger.project_type,
+                        ledger.secondary_types
+                      )}
                     </span>
                   </p>
                 </div>

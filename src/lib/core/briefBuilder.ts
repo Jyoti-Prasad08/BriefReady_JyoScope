@@ -381,6 +381,9 @@ export function buildBrief(
   const draft: UserDraft = {
     ledger_id: ledger.id,
     project_type: ledger.project_type,
+    ...(ledger.secondary_types && ledger.secondary_types.length > 0
+      ? { secondary_types: ledger.secondary_types }
+      : {}),
     fields,
     questions,
     sign_off_text: signOffText,

@@ -20,22 +20,84 @@ export interface TrackAResult {
   ledger: ScopeLedger;
   topBlockers: DecisionKey[];
   projectType: ProjectType;
+  secondaryTypes: ProjectType[];
 }
 
-const APP_SIGNALS_RE =
-  /\b(?:mobile\s*app|ios\s*app|android\s*app|react\s+native|flutter|apk|app\s+store|play\s+store|push\s+notifications?)\b/i;
-const DESIGN_SIGNALS_RE =
-  /\b(?:logo\s+design|brand\s+(?:identity|guidelines)|figma|ui\/ux|brochure|flyer|poster|illustration|packaging\s+design|typography)\b/i;
-const WEBSITE_SIGNALS_RE =
-  /\b(?:website|web\s*site|landing\s+page|wordpress|shopify|webflow|woocommerce|next\.js|web\s*app|pages?|domain|hosting)\b/i;
+type SpecificProjectType = Exclude<ProjectType, "general">;
+
+const PROJECT_TYPE_TOKEN_RE =
+  /\b(mobile\s+apps?|play\s+store|app\s+store|react\s+native|web\s+apps?|web\s+sites?|landing\s+pages?|visiting\s+cards?|e-commerce|storefronts?|wordpress|shopify|webflow|portfolios?|websites?|wix|stores?|shops?|sites?|android|flutter|ios|apps?|packaging|wireframes?|brochures?|branding|screens?|mockups?|posters?|flyers?|figma|logos?|ui|ux)\b/gi;
+
+const TOKEN_FAMILY_MAP: Array<[RegExp, SpecificProjectType]> = [
+  [/^(?:mobile\s+apps?|play\s+store|app\s+store|react\s+native|android|flutter|ios|apps?)$/i, "app"],
+  [
+    /^(?:web\s+apps?|web\s+sites?|landing\s+pages?|e-commerce|storefronts?|wordpress|shopify|webflow|portfolios?|websites?|wix|stores?|shops?|sites?)$/i,
+    "website",
+  ],
+  [
+    /^(?:visiting\s+cards?|packaging|wireframes?|brochures?|branding|screens?|mockups?|posters?|flyers?|figma|logos?|ui|ux)$/i,
+    "design",
+  ],
+];
+
+const PRECEDING_NEGATION_RE = /(?:^|[\s,;.(])(?:no|not|without|skip|exclude|drop)\s+$/i;
+
+export function detectProjectTypes(rawText: string): {
+  primary: ProjectType;
+  secondary: ProjectType[];
+} {
+  const scores: Record<SpecificProjectType, number> = {
+    website: 0,
+    app: 0,
+    design: 0,
+  };
+  const firstMention: Record<SpecificProjectType, number> = {
+    website: Number.POSITIVE_INFINITY,
+    app: Number.POSITIVE_INFINITY,
+    design: Number.POSITIVE_INFINITY,
+  };
+
+  PROJECT_TYPE_TOKEN_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PROJECT_TYPE_TOKEN_RE.exec(rawText)) !== null) {
+    const prefix = rawText.slice(Math.max(0, match.index - 16), match.index);
+    if (PRECEDING_NEGATION_RE.test(prefix)) {
+      continue;
+    }
+    const token = match[0];
+    let family: SpecificProjectType | null = null;
+    for (const [re, fam] of TOKEN_FAMILY_MAP) {
+      if (re.test(token)) {
+        family = fam;
+        break;
+      }
+    }
+    if (!family) continue;
+    scores[family] += 1;
+    if (match.index < firstMention[family]) {
+      firstMention[family] = match.index;
+    }
+  }
+
+  const matched = (["website", "app", "design"] as SpecificProjectType[])
+    .filter((fam) => scores[fam] > 0)
+    .sort((a, b) => {
+      if (scores[b] !== scores[a]) return scores[b] - scores[a];
+      return firstMention[a] - firstMention[b];
+    });
+
+  if (matched.length === 0) {
+    return { primary: "general", secondary: [] };
+  }
+
+  return {
+    primary: matched[0],
+    secondary: matched.slice(1),
+  };
+}
 
 export function detectProjectType(rawText: string): ProjectType {
-  if (APP_SIGNALS_RE.test(rawText)) return "app";
-  if (DESIGN_SIGNALS_RE.test(rawText) && !WEBSITE_SIGNALS_RE.test(rawText)) {
-    return "design";
-  }
-  if (WEBSITE_SIGNALS_RE.test(rawText)) return "website";
-  return "general";
+  return detectProjectTypes(rawText).primary;
 }
 
 function slugifySlot(prefix: string, quote: string, fallbackIdx: number): string {
@@ -628,7 +690,11 @@ export function analyzeDeterministic(
   }
 ): TrackAResult {
   const turnId = options?.turnId ?? 0;
-  const projectType = options?.projectType ?? detectProjectType(rawSource);
+  const detectedTypes = options?.projectType
+    ? { primary: options.projectType, secondary: [] as ProjectType[] }
+    : detectProjectTypes(rawSource);
+  const projectType = detectedTypes.primary;
+  const secondaryTypes = detectedTypes.secondary;
   const clauses = segmentText(rawSource);
   const rawRequirements = extractTrackARequirements(rawSource, clauses, turnId);
   const { requirements, diffActions } = lockIntraTurnConflicts(rawRequirements);
@@ -636,6 +702,7 @@ export function analyzeDeterministic(
   const ledger: ScopeLedger = {
     id: options?.ledgerId ?? "ledger_local",
     project_type: projectType,
+    ...(secondaryTypes.length > 0 ? { secondary_types: secondaryTypes } : {}),
     turns: [
       {
         turn_id: turnId,
@@ -684,5 +751,6 @@ export function analyzeDeterministic(
     ledger,
     topBlockers,
     projectType,
+    secondaryTypes,
   };
 }

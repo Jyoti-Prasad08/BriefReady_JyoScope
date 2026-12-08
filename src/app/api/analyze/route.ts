@@ -118,7 +118,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
 
     const mergedLedger = monotonicMerge(trackA.ledger, verifiedTrackB, {
-      projectType: projectTypeOverride ?? geminiRes.data.project_type,
+      projectType: projectTypeOverride ?? trackA.projectType,
+      secondaryTypes: projectTypeOverride ? undefined : trackA.secondaryTypes,
     });
     const { draft, checklist, topBlockers } = buildBrief(mergedLedger);
     assertSafetyInvariants(mergedLedger, draft);

@@ -96,7 +96,7 @@ export function verifyTrackBProposals(
 export function monotonicMerge(
   trackALedger: ScopeLedger,
   verifiedTrackB: VerifiedRequirement[],
-  options?: { projectType?: ProjectType }
+  options?: { projectType?: ProjectType; secondaryTypes?: ProjectType[] }
 ): ScopeLedger {
   const mergedReqs: VerifiedRequirement[] = trackALedger.requirements.map((r) => ({
     ...r,
@@ -186,9 +186,16 @@ export function monotonicMerge(
   // 3. Intra-message contradiction detection -> Conflict Locked
   const locked = lockIntraTurnConflicts(mergedReqs, diffActions);
 
+  const resolvedSecondaryTypes = options?.projectType
+    ? options?.secondaryTypes
+    : options?.secondaryTypes ?? trackALedger.secondary_types;
+
   const mergedLedger: ScopeLedger = {
     ...trackALedger,
     project_type: options?.projectType ?? trackALedger.project_type,
+    ...(resolvedSecondaryTypes && resolvedSecondaryTypes.length > 0
+      ? { secondary_types: resolvedSecondaryTypes }
+      : { secondary_types: undefined }),
     requirements: locked.requirements,
     diff_actions: locked.diffActions,
   };
