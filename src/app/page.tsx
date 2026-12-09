@@ -1,10 +1,6 @@
-import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { Workspace } from "@/components/Workspace";
+import React from "react";
+import { LandingExperience } from "@/components/landing/LandingExperience";
 
 export default function Home() {
-  return (
-    <ErrorBoundary>
-      <Workspace />
-    </ErrorBoundary>
-  );
+  return <LandingExperience />;
 }

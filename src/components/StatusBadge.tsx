@@ -19,21 +19,21 @@ interface BadgeStyle {
 
 const BADGE_STYLES: Record<BadgeVariant, BadgeStyle> = {
   Confirmed: {
-    bg: "bg-emerald-50",
-    text: "text-emerald-800",
-    border: "border-emerald-300",
+    bg: "bg-[var(--status-confirmed-bg)]",
+    text: "text-[var(--status-confirmed-fg)]",
+    border: "border-emerald-300/70",
     label: "Confirmed",
   },
   Excluded: {
-    bg: "bg-slate-100",
-    text: "text-slate-700",
-    border: "border-slate-300",
+    bg: "bg-[var(--status-excluded-bg)]",
+    text: "text-[var(--status-excluded-fg)]",
+    border: "border-slate-300/70",
     label: "Excluded",
   },
   Unclear: {
-    bg: "bg-amber-50",
-    text: "text-amber-900",
-    border: "border-amber-300",
+    bg: "bg-[var(--status-unclear-bg)]",
+    text: "text-[var(--status-unclear-fg)]",
+    border: "border-amber-300/70",
     label: "Unclear",
   },
   "Needs Review": {
@@ -43,9 +43,9 @@ const BADGE_STYLES: Record<BadgeVariant, BadgeStyle> = {
     label: "Needs Review",
   },
   "Conflict Locked": {
-    bg: "bg-rose-50",
-    text: "text-rose-800",
-    border: "border-rose-300",
+    bg: "bg-[var(--status-conflict-bg)]",
+    text: "text-[var(--status-conflict-fg)]",
+    border: "border-rose-300/70",
     label: "Conflict Locked",
   },
   Missing: {

@@ -26,16 +26,16 @@ export function BlockedPanel({
     <section
       id={panelId}
       aria-label="Blocked by code"
-      className="rounded-xl border border-slate-200 bg-slate-50/70"
+      className="glass-surface-solid overflow-hidden"
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={handleToggle}
-        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100/70"
+        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-semibold text-[var(--ink-navy)] hover:bg-[var(--ink-blue)]/5"
       >
         <span>Blocked by code ({entries.length})</span>
-        <span className="text-[11px] font-medium text-slate-500">
+        <span className="text-[11px] font-medium text-[var(--ink-muted)]">
           {open ? "Hide" : "Show"}
         </span>
       </button>

@@ -79,22 +79,22 @@ export function QuoteAuditModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#070B1D]/65 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="quote-audit-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div className="glass-surface-solid flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--glass-border-subtle)] px-5 py-4">
           <div>
             <h2
               id="quote-audit-modal-title"
-              className="text-base font-bold text-slate-900"
+              className="text-base font-bold text-[var(--ink-navy)]"
             >
               Check My Quote Draft
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[var(--ink-muted)]">
               100% deterministic offline audit comparing your draft quote against the client&apos;s verified scope ledger.
             </p>
           </div>
@@ -102,7 +102,7 @@ export function QuoteAuditModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+            className="min-h-[44px] min-w-[44px] rounded-full border border-[var(--glass-border-subtle)] px-3 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
           >
             Close
           </button>
@@ -144,7 +144,7 @@ export function QuoteAuditModal({
               type="button"
               disabled={!ledger || !quoteText.trim()}
               onClick={handleCheck}
-              className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+              className="cta-blue-pill min-h-[44px] rounded-full px-5 text-xs font-semibold disabled:opacity-40"
             >
               Check Quote Draft
             </button>

@@ -231,12 +231,12 @@ export function AuditTabs({
     return (
       <section
         aria-label="Audit Results"
-        className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center"
+        className="glass-surface-solid border-dashed p-8 text-center"
       >
-        <h2 className="text-base font-semibold text-slate-800">
+        <h2 className="text-base font-semibold text-[var(--ink-navy)]">
           Ready to Audit Client Scope
         </h2>
-        <p className="mt-1.5 text-sm text-slate-500">
+        <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
           Pick one of the 6 sample presets or paste a client message to run the instant deterministic rules engine and verified AI audit.
         </p>
       </section>
@@ -248,13 +248,13 @@ export function AuditTabs({
   return (
     <section
       aria-label="Audit Workspace Tabs"
-      className="rounded-xl border border-slate-200 bg-white shadow-sm"
+      className="glass-card-sm overflow-hidden"
     >
       {/* 5-Tab Bar */}
       <div
         role="tablist"
         aria-label="Scope Workbench Views"
-        className="flex flex-wrap border-b border-slate-200 bg-slate-50/70 px-2 pt-2"
+        className="flex flex-wrap gap-1 border-b border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/55 px-3 pt-2.5"
       >
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id;
@@ -265,10 +265,10 @@ export function AuditTabs({
               role="tab"
               aria-selected={isActive}
               onClick={() => onChangeTab(tab.id)}
-              className={`min-h-[44px] rounded-t-lg border-b-2 px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+              className={`min-h-[44px] rounded-t-xl border-b-2 px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
                 isActive
-                  ? "border-slate-900 bg-white text-slate-900"
-                  : "border-transparent text-slate-600 hover:bg-white/60 hover:text-slate-900"
+                  ? "border-[#2B4FE0] bg-[var(--bg-surface)] text-[var(--ink-blue)]"
+                  : "border-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/60 hover:text-[var(--ink-navy)]"
               }`}
             >
               {tab.label}
@@ -287,20 +287,20 @@ export function AuditTabs({
         {activeTab === "audit" && (
           <div role="tabpanel" aria-label="Audit Summary" className="space-y-5">
             {/* Readiness X/12 Meter */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="glass-surface-solid p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold text-slate-900">
+                    <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
                       Scope Readiness: {readinessStats.resolvedCount} / 12 Decisions
                     </h3>
-                    <span className="text-xs font-medium text-slate-500">
+                    <span className="text-xs font-medium text-[var(--ink-muted)]">
                       ({readinessStats.clientQuotedCount} client-quoted · {readinessStats.addedByYouCount} added by you)
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[var(--ink-muted)]">
                     Detected project type:{" "}
-                    <span className="font-semibold text-slate-800">
+                    <span className="font-semibold text-[var(--ink-navy)]">
                       {formatProjectTypeLabel(
                         ledger.project_type,
                         ledger.secondary_types
@@ -308,14 +308,14 @@ export function AuditTabs({
                     </span>
                   </p>
                 </div>
-                <span className="font-mono text-lg font-bold text-slate-900">
+                <span className="font-mono text-lg font-bold text-[var(--ink-blue)]">
                   {readinessPct}%
                 </span>
               </div>
 
-              <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-[var(--ink-blue)]/15">
                 <div
-                  className="h-full rounded-full bg-emerald-600 transition-all"
+                  className="h-full rounded-full bg-[#059669] transition-all"
                   style={{ width: `${readinessPct}%` }}
                 />
               </div>
@@ -391,11 +391,11 @@ export function AuditTabs({
 
             {/* Verified & Flagged Requirement Cards */}
             <div className="space-y-2.5">
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
                 Extracted Claims ({activeReqs.length})
               </h3>
               {activeReqs.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-slate-200 p-4 text-xs text-slate-500">
+                <p className="rounded-xl border border-dashed border-[var(--glass-border-subtle)] p-4 text-xs text-[var(--ink-muted)]">
                   No explicit requirements were verified from the text yet. Review the missing blockers below.
                 </p>
               ) : (
@@ -419,22 +419,22 @@ export function AuditTabs({
                         }
                         className={`flex min-h-[44px] w-full flex-col gap-1 rounded-xl border p-3 text-left transition-colors ${
                           isSelected
-                            ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
-                            : "border-slate-200 bg-white hover:bg-slate-50"
+                            ? "border-[#2B4FE0] bg-[var(--ink-blue)]/5 ring-1 ring-[#2B4FE0]"
+                            : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--ink-blue)]/50"
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-semibold text-slate-700">
+                            <span className="text-xs font-semibold text-[var(--ink-navy)]">
                               {DECISION_RUBRIC[req.decision].label}
                             </span>
                             <StatusBadge variant={req.final_status} />
                           </div>
-                          <span className="font-mono text-[11px] text-slate-500">
+                          <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                             Turn {req.origin_turn_id} · {req.source}
                           </span>
                         </div>
-                        <p className="text-sm text-slate-900">{mainLine}</p>
+                        <p className="text-sm text-[var(--ink-navy)]">{mainLine}</p>
                         {req.verifierTrace.length > 0 && (
                           <p className="text-[11px] text-amber-800">
                             {req.verifierTrace

@@ -763,17 +763,17 @@ export function Workspace() {
     : 1;
 
   return (
-    <div className="min-h-screen bg-slate-100/70 text-slate-900">
+    <div className="bg-arch-grid min-h-screen text-[var(--ink-navy)]">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="glass-pill sticky top-0 z-30 rounded-none border-x-0 border-t-0">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1E3FD8] text-sm font-bold text-white shadow-sm">
               BR
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-slate-900">
+                <h1 className="font-display text-xl tracking-tight text-[var(--ink-navy)]">
                   BriefReady v2.0
                 </h1>
                 {analysisMode !== "idle" && (
@@ -794,12 +794,12 @@ export function Workspace() {
                   </span>
                 )}
                 {isAnalyzing && (
-                  <span className="text-[11px] font-medium text-slate-500">
+                  <span className="text-[11px] font-medium text-[var(--ink-muted)]">
                     AI check running...
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[var(--ink-muted)]">
                 Zero-assumption scope firewall · Verbatim client quotes, &ldquo;Added by you&rdquo;, or &ldquo;To be confirmed&rdquo; — never AI-invented text
               </p>
             </div>
@@ -811,7 +811,7 @@ export function Workspace() {
                 <button
                   type="button"
                   onClick={() => setReplyModalOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-900 bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  className="cta-blue-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
                 >
                   <span>Paste Client Reply</span>
                   <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-bold">
@@ -821,7 +821,7 @@ export function Workspace() {
                 <button
                   type="button"
                   onClick={() => setQuoteModalOpen(true)}
-                  className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="glass-surface-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
                 >
                   Check My Quote Draft
                 </button>
@@ -832,7 +832,7 @@ export function Workspace() {
               type="button"
               disabled={undoStack.length === 0}
               onClick={handleUndo}
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              className="glass-surface-solid min-h-[44px] rounded-full px-3.5 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)] disabled:opacity-40"
             >
               Undo ({undoStack.length})
             </button>
@@ -840,7 +840,7 @@ export function Workspace() {
             <button
               type="button"
               onClick={handleClearSavedData}
-              className="min-h-[44px] rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+              className="min-h-[44px] rounded-full border border-rose-300/80 bg-[var(--status-conflict-bg)] px-3.5 text-xs font-semibold text-[var(--status-conflict-fg)] hover:opacity-90"
             >
               Clear Saved Data
             </button>
@@ -904,10 +904,10 @@ export function Workspace() {
             type="button"
             onClick={() => setMobileShowOriginal(false)}
             aria-pressed={!mobileShowOriginal}
-            className={`min-h-[44px] flex-1 rounded-lg border text-xs font-semibold ${
+            className={`min-h-[44px] flex-1 rounded-full border text-xs font-semibold ${
               !mobileShowOriginal
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-slate-300 bg-white text-slate-700"
+                ? "border-[#2B4FE0] bg-[#2B4FE0] text-white"
+                : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)]"
             }`}
           >
             Audit & Brief
@@ -916,10 +916,10 @@ export function Workspace() {
             type="button"
             onClick={() => setMobileShowOriginal(true)}
             aria-pressed={mobileShowOriginal}
-            className={`min-h-[44px] flex-1 rounded-lg border text-xs font-semibold ${
+            className={`min-h-[44px] flex-1 rounded-full border text-xs font-semibold ${
               mobileShowOriginal
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-slate-300 bg-white text-slate-700"
+                ? "border-[#2B4FE0] bg-[#2B4FE0] text-white"
+                : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)]"
             }`}
           >
             View Original
@@ -1022,7 +1022,7 @@ export function Workspace() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 rounded-xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-lg"
+          className="fixed bottom-5 right-5 z-50 rounded-full bg-[#1E3FD8] px-5 py-3 text-xs font-semibold text-white shadow-xl"
         >
           {toastMessage}
         </div>

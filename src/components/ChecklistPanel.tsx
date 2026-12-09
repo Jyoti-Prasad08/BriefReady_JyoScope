@@ -130,18 +130,18 @@ export function ChecklistPanel({
           <section
             key={group.key}
             aria-label={group.title}
-            className={`rounded-xl border p-4 ${
+            className={`rounded-2xl border p-4 ${
               group.key === "notIncluded"
-                ? "border-slate-300 bg-slate-50/80"
-                : "border-slate-200 bg-white"
+                ? "border-[var(--glass-border-subtle)] bg-[var(--status-excluded-bg)]/55"
+                : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]"
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
                   {group.title} ({items.length})
                 </h3>
-                <p className="text-xs text-slate-500">{group.subtitle}</p>
+                <p className="text-xs text-[var(--ink-muted)]">{group.subtitle}</p>
               </div>
               {group.key === "notIncluded" && (
                 <StatusBadge variant="Excluded" customLabel="Zero Checkboxes" />
@@ -242,7 +242,7 @@ export function ChecklistPanel({
                     group.defaultStatus
                   )
                 }
-                className="min-h-[44px] rounded-lg border border-slate-300 bg-slate-50 px-4 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
               >
                 Add
               </button>

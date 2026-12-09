@@ -150,12 +150,12 @@ export function VerbatimPane({
     return (
       <section
         aria-label="Verbatim Source View"
-        className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center"
+        className="glass-surface-solid border-dashed p-6 text-center"
       >
-        <p className="text-sm font-medium text-slate-700">
+        <p className="text-sm font-medium text-[var(--ink-navy)]">
           Verbatim Evidence View
         </p>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-[var(--ink-muted)]">
           Paste a client message above and click Audit Scope to inspect color-coded evidence spans and firewall rules.
         </p>
       </section>
@@ -165,14 +165,14 @@ export function VerbatimPane({
   return (
     <section
       aria-label="Verbatim Source View"
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+      className="glass-card-sm p-4 sm:p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border-subtle)] pb-3">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">
+          <h2 className="text-sm font-semibold text-[var(--ink-navy)]">
             Immutable Verbatim Source (Turn 0..{turns.length - 1})
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[var(--ink-muted)]">
             Click any highlighted phrase to inspect the exact span and firewall trace.
           </p>
         </div>
@@ -204,19 +204,19 @@ export function VerbatimPane({
           return (
             <div
               key={turn.turn_id}
-              className="rounded-lg border border-slate-200 bg-slate-50/60 p-3"
+              className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/85 p-3.5"
             >
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                <span className="inline-flex items-center rounded-md bg-[var(--ink-blue)]/10 px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-blue)]">
                   Turn {turn.turn_id} ·{" "}
                   {turn.turn_id === 0 ? "Original Request" : "Client Reply"}
                 </span>
-                <span className="font-mono text-[11px] text-slate-500">
+                <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                   {turn.raw_source.length} chars · Read-only
                 </span>
               </div>
 
-              <div className="whitespace-pre-wrap break-words font-sans text-sm leading-7 text-slate-900">
+              <div className="whitespace-pre-wrap break-words font-mono text-[13px] leading-7 text-[var(--ink-navy)]">
                 {segments.map((seg, idx) => {
                   const req = seg.primaryReq;
                   if (!req) {
@@ -253,7 +253,7 @@ export function VerbatimPane({
         <div
           role="region"
           aria-label="Verifier Trace Inspector"
-          className="mt-4 rounded-xl border border-slate-300 bg-slate-900 p-4 text-slate-100 shadow-lg"
+          className="mt-4 rounded-2xl border border-[#2B4FE0]/40 bg-[#0B1230] p-4 text-slate-100 shadow-lg"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">

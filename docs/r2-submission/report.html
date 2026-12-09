@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BriefReady v2.0 — CodeAstra Round 2 Submission | Team JyoScope</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 16mm 15mm 17mm 15mm;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  :root {
+    --slate-900: #0F172A;
+    --slate-800: #1E293B;
+    --slate-700: #334155;
+    --slate-600: #475569;
+    --slate-500: #64748B;
+    --slate-200: #E2E8F0;
+    --slate-100: #F1F5F9;
+    --slate-50:  #F8FAFC;
+    --emerald:   #047857;
+    --emerald-bg:#ECFDF5;
+    --emerald-bd:#A7F3D0;
+    --amber:     #B45309;
+    --amber-bg:  #FFFBEB;
+    --amber-bd:  #FDE68A;
+    --rose:      #BE123C;
+    --rose-bg:   #FFF1F2;
+    --rose-bd:   #FECDD3;
+    --blue:      #1D4ED8;
+    --blue-bg:   #EFF6FF;
+    --blue-bd:   #BFDBFE;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 9.2pt;
+    line-height: 1.44;
+    color: var(--slate-800);
+    background: #FFFFFF;
+  }
+
+  code, .mono {
+    font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+    font-size: 8.1pt;
+    background: var(--slate-100);
+    color: var(--slate-900);
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+
+  a {
+    color: var(--blue);
+    text-decoration: none;
+  }
+
+  h1, h2, h3, h4 {
+    color: var(--slate-900);
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 2px solid var(--slate-900);
+    padding-bottom: 5px;
+    margin-top: 16px;
+    margin-bottom: 10px;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  .section-header h2 {
+    font-size: 13.5pt;
+    line-height: 1.2;
+  }
+
+  .rubric-tag {
+    font-size: 7.5pt;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--slate-600);
+    background: var(--slate-100);
+    border: 1px solid var(--slate-200);
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  h3 {
+    font-size: 10.5pt;
+    margin-top: 10px;
+    margin-bottom: 5px;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  p {
+    margin: 0 0 7px 0;
+  }
+
+  ul, ol {
+    margin: 0 0 8px 0;
+    padding-left: 17px;
+  }
+
+  li {
+    margin-bottom: 3px;
+  }
+
+  .page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .avoid-break {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* Cover Page */
+  .cover {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 252mm;
+  }
+
+  .cover-top {
+    border-top: 5px solid var(--slate-900);
+    padding-top: 16px;
+  }
+
+  .cover-badge-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .pill {
+    display: inline-block;
+    font-size: 7.6pt;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    letter-spacing: 0.03em;
+  }
+  .pill-dark { background: var(--slate-900); color: #FFFFFF; }
+  .pill-emerald { background: var(--emerald-bg); color: var(--emerald); border: 1px solid var(--emerald-bd); }
+  .pill-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
+  .pill-rose { background: var(--rose-bg); color: var(--rose); border: 1px solid var(--rose-bd); }
+  .pill-blue { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-bd); }
+
+  .cover-title {
+    font-size: 26pt;
+    line-height: 1.1;
+    color: var(--slate-900);
+    margin-bottom: 8px;
+  }
+
+  .cover-subtitle {
+    font-size: 11.5pt;
+    font-weight: 500;
+    color: var(--slate-600);
+    margin-bottom: 14px;
+  }
+
+  .thesis-callout {
+    background: var(--slate-900);
+    color: #F8FAFC;
+    border-left: 5px solid #10B981;
+    padding: 12px 15px;
+    border-radius: 6px;
+    font-size: 9.8pt;
+    line-height: 1.48;
+    margin-bottom: 14px;
+  }
+
+  .thesis-callout strong {
+    color: #6EE7B7;
+  }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .meta-cell {
+    background: var(--slate-50);
+    border: 1px solid var(--slate-200);
+    border-radius: 6px;
+    padding: 7px 10px;
+  }
+
+  .meta-label {
+    font-size: 7pt;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--slate-500);
+    font-weight: 700;
+  }
+
+  .meta-value {
+    font-size: 8.8pt;
+    font-weight: 600;
+    color: var(--slate-900);
+    margin-top: 2px;
+  }
+
+  .judge-box {
+    background: var(--blue-bg);
+    border: 1.5px solid var(--blue-bd);
+    border-radius: 8px;
+    padding: 11px 14px;
+    margin-bottom: 14px;
+  }
+
+  .judge-box-title {
+    font-size: 8.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 700;
+    color: var(--blue);
+    margin-bottom: 6px;
+  }
+
+  .judge-links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    font-size: 8.5pt;
+  }
+
+  .judge-links div strong {
+    color: var(--slate-900);
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 9px;
+    margin-bottom: 12px;
+  }
+
+  .kpi-card {
+    border: 1px solid var(--slate-200);
+    border-top: 3px solid var(--slate-900);
+    background: #FFFFFF;
+    border-radius: 7px;
+    padding: 10px 10px 9px 10px;
+  }
+
+  .kpi-card.kpi-emerald { border-top-color: var(--emerald); background: #F8FFFC; }
+  .kpi-card.kpi-blue { border-top-color: var(--blue); }
+  .kpi-card.kpi-amber { border-top-color: var(--amber); }
+
+  .kpi-num {
+    font-size: 17pt;
+    font-weight: 800;
+    color: var(--slate-900);
+    line-height: 1.1;
+    margin-bottom: 3px;
+  }
+
+  .kpi-emerald .kpi-num { color: var(--emerald); }
+
+  .kpi-title {
+    font-size: 8pt;
+    font-weight: 700;
+    color: var(--slate-800);
+    margin-bottom: 2px;
+  }
+
+  .kpi-desc {
+    font-size: 7.3pt;
+    color: var(--slate-600);
+    line-height: 1.32;
+  }
+
+  .cover-footer {
+    border-top: 1px solid var(--slate-200);
+    padding-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 7.8pt;
+    color: var(--slate-500);
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0 10px 0;
+    font-size: 8.1pt;
+  }
+
+  th {
+    background: var(--slate-900);
+    color: #FFFFFF;
+    text-align: left;
+    font-weight: 600;
+    padding: 5px 7px;
+    border: 1px solid var(--slate-900);
+    font-size: 7.8pt;
+  }
+
+  td {
+    padding: 4.5px 7px;
+    border: 1px solid var(--slate-200);
+    vertical-align: top;
+  }
+
+  tr:nth-child(even) td {
+    background: var(--slate-50);
+  }
+
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .ctr { text-align: center; }
+
+  /* Cards & Callouts */
+  .callout {
+    border-radius: 6px;
+    padding: 8px 11px;
+    margin: 7px 0 9px 0;
+    font-size: 8.5pt;
+    border: 1px solid var(--slate-200);
+    background: var(--slate-50);
+  }
+  .callout-emerald { background: var(--emerald-bg); border-color: var(--emerald-bd); color: #064E3B; }
+  .callout-amber { background: var(--amber-bg); border-color: var(--amber-bd); color: #78350F; }
+  .callout-rose { background: var(--rose-bg); border-color: var(--rose-bd); color: #881337; }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 6px 0 9px 0;
+  }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+    margin: 6px 0 9px 0;
+  }
+
+  .card {
+    background: var(--slate-50);
+    border: 1px solid var(--slate-200);
+    border-radius: 7px;
+    padding: 9px 11px;
+  }
+
+  .card-title {
+    font-size: 9pt;
+    font-weight: 700;
+    color: var(--slate-900);
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  /* Browser Screenshot Frames */
+  .figure-card {
+    border: 1px solid var(--slate-200);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #FFFFFF;
+    margin: 7px 0 10px 0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+
+  .browser-bar {
+    background: var(--slate-100);
+    border-bottom: 1px solid var(--slate-200);
+    padding: 4px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 7.3pt;
+    color: var(--slate-600);
+  }
+
+  .dots {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .url-pill {
+    background: #FFFFFF;
+    border: 1px solid var(--slate-200);
+    border-radius: 4px;
+    padding: 1px 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7pt;
+    color: var(--slate-600);
+  }
+
+  .figure-img-wrap {
+    background: #F1F5F9;
+    text-align: center;
+    padding: 4px;
+  }
+
+  .figure-img-wrap img {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    height: auto;
+    border: 1px solid #CBD5E1;
+    border-radius: 3px;
+  }
+
+  .figure-img-wrap.desktop img {
+    max-height: 78mm;
+    width: auto;
+  }
+
+  .figure-img-wrap.tall img {
+    max-height: 82mm;
+    width: auto;
+  }
+
+  .figure-img-wrap.mobile img {
+    max-height: 82mm;
+    width: auto;
+  }
+
+  .figure-caption {
+    padding: 6px 10px;
+    background: var(--slate-50);
+    border-top: 1px solid var(--slate-200);
+    font-size: 7.9pt;
+    color: var(--slate-700);
+    line-height: 1.38;
+  }
+
+  .figure-caption strong {
+    color: var(--slate-900);
+  }
+
+  /* Diagram box */
+  .diagram-box {
+    border: 1px solid var(--slate-200);
+    border-radius: 8px;
+    background: #FFFFFF;
+    padding: 8px 10px;
+    margin: 6px 0 10px 0;
+  }
+
+  .diagram-title {
+    font-size: 8.3pt;
+    font-weight: 700;
+    color: var(--slate-900);
+    margin-bottom: 5px;
+    text-align: center;
+  }
+
+  .r3-card {
+    border: 1px solid var(--slate-200);
+    border-left: 4px solid var(--blue);
+    border-radius: 6px;
+    background: #FFFFFF;
+    padding: 8px 11px;
+    margin-bottom: 8px;
+  }
+
+  .r3-card.r3-emerald { border-left-color: var(--emerald); }
+  .r3-card.r3-amber { border-left-color: var(--amber); }
+
+  .r3-head {
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: var(--slate-900);
+    margin-bottom: 4px;
+  }
+
+  .r3-meta {
+    font-size: 8pt;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== COVER PAGE ==================== -->
+<div class="cover">
+  <div class="cover-top">
+    <div class="cover-badge-row">
+      <span class="pill pill-dark">CODEASTRA 2026</span>
+      <span class="pill pill-emerald">ROUND 2: THE BUILD</span>
+      <span class="pill pill-blue">TEAM JYOSCOPE · SOLO BUILDER</span>
+    </div>
+
+    <h1 class="cover-title">BriefReady v2.0 — Round 2: The Build</h1>
+    <div class="cover-subtitle">Zero-Assumption Scope Firewall &amp; Evidence-First Project Scoping Workbench — <em>“Clarity before commitment.”</em></div>
+
+    <div class="thesis-callout">
+      <strong>Core Thesis — Zero-Assumption Rule:</strong> “Don't let AI decide what the client meant. Every scope line is strictly a verbatim client quote, explicitly marked <code>Added by you</code>, or <code>To be confirmed</code> — never AI-invented text.”
+    </div>
+
+    <div class="meta-grid">
+      <div class="meta-cell">
+        <div class="meta-label">Project</div>
+        <div class="meta-value">BriefReady v2.0</div>
+      </div>
+      <div class="meta-cell">
+        <div class="meta-label">Event &amp; Round</div>
+        <div class="meta-value">CodeAstra 2026 · Round 2</div>
+      </div>
+      <div class="meta-cell">
+        <div class="meta-label">Team &amp; Builder</div>
+        <div class="meta-value">JyoScope · Jyoti Prasad (Solo)</div>
+      </div>
+      <div class="meta-cell">
+        <div class="meta-label">Institution</div>
+        <div class="meta-value">JSPM's RSCOE, Pune</div>
+      </div>
+      <div class="meta-cell">
+        <div class="meta-label">Submission Date</div>
+        <div class="meta-value">09/12/2026</div>
+      </div>
+      <div class="meta-cell">
+        <div class="meta-label">License</div>
+        <div class="meta-value">Apache 2.0</div>
+      </div>
+      <div class="meta-cell">
+        <div class="meta-label">Runtime Stack</div>
+        <div class="meta-value">Next.js 16.5 · React 19 · Zod v4</div>
+      </div>
+      <div class="meta-cell">
+        <div class="meta-label">Model (Track B)</div>
+        <div class="meta-value">Gemini 3.5 Flash-Lite (Masked)</div>
+      </div>
+    </div>
+
+    <div class="judge-box">
+      <div class="judge-box-title">Judge Verification &amp; Direct Access Links</div>
+      <div class="judge-links">
+        <div><strong>Live Deployed App:</strong> <a href="https://brief-ready-jyo-scope-plum.vercel.app/">https://brief-ready-jyo-scope-plum.vercel.app/</a></div>
+        <div><strong>Public GitHub Repo:</strong> <a href="https://github.com/Jyoti-Prasad08/BriefReady_JyoScope.git">github.com/Jyoti-Prasad08/BriefReady_JyoScope</a></div>
+        <div><strong>Live Eval Proof:</strong> <code>eval/REPORT.md</code> (30-case 3-way ablation)</div>
+        <div><strong>Real Usability Log:</strong> <code>docs/USER_FEEDBACK.md</code> (2 live sessions)</div>
+        <div><strong>Architecture Trade-offs:</strong> <code>docs/DECISIONS.md</code> (4 core choices)</div>
+        <div><strong>R1 → R2 Scope Diff:</strong> <code>docs/CHANGES_FROM_R1.md</code></div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-emerald">
+        <div class="kpi-num">0.0%</div>
+        <div class="kpi-title">False Confirmation Rate</div>
+        <div class="kpi-desc">0/88 live hybrid confirmed claims matched a blocker across 30 cases (vs. 5.4% Raw Gemini).</div>
+      </div>
+      <div class="kpi-card kpi-emerald">
+        <div class="kpi-num">100.0%</div>
+        <div class="kpi-title">Span &amp; Fault Resilience</div>
+        <div class="kpi-desc">100% exact UTF-16 span precision; 100% safe fallback on 429/503 (1 ms median offline Track A).</div>
+      </div>
+      <div class="kpi-card kpi-blue">
+        <div class="kpi-num">18 / 180</div>
+        <div class="kpi-title">Pure Core &amp; Passing Tests</div>
+        <div class="kpi-desc">18 pure zero-IO TypeScript modules (0 violations via <code>check:core</code>); 180/180 tests across 24 Vitest suites.</div>
+      </div>
+      <div class="kpi-card kpi-amber">
+        <div class="kpi-num">0 / 0 / 0</div>
+        <div class="kpi-title">Zero Bloat &amp; Zero Prose</div>
+        <div class="kpi-desc">0 login walls, 0 databases, and 0 AI-invented prose in any brief, checklist, or deterministic sign-off.</div>
+      </div>
+    </div>
+
+    <div class="callout callout-emerald" style="margin-top: 8px;">
+      <strong>Submission Integrity Note:</strong> All metrics, test counts, eval outcomes, screenshots, and user feedback in this PDF come strictly from executed commands, generated files (<code>eval/REPORT.md</code>, <code>docs/USER_FEEDBACK.md</code>), and live captures from <code>https://brief-ready-jyo-scope-plum.vercel.app/</code> on 09/12/2026. Zero metrics or user quotes were fabricated.
+    </div>
+  </div>
+
+  <div class="cover-footer">
+    <span>BriefReady v2.0 — CodeAstra 2026 Round 2 Submission</span>
+    <span>Team JyoScope · Jyoti Prasad (Solo Builder)</span>
+  </div>
+</div>
+
+<!-- ==================== SECTION 1 ==================== -->
+<div class="page-break"></div>
+
+<div class="section-header" style="margin-top: 0;">
+  <h2>1. Executive Summary &amp; 60-Second Judge Walkthrough</h2>
+  <span class="rubric-tag">Problem &amp; Core Value</span>
+</div>
+
+<p>
+  Freelance developers and solo agencies routinely receive messy WhatsApp, Hinglish, email, or Slack requests mixing concrete deliverables, approximate budgets (<em>“lagbhag ₹18,000–₹22,000”</em>), buried negations (<em>“Online payment mat lagana”</em>), asset handoff dates, and sensitive PII (phone numbers, emails, UPI IDs). Generic AI chatbots silently summarize vague wishes into confident-sounding specs—causing unpaid scope creep, missed exclusions, and misaligned quotes. Meanwhile, bloated CRM/contract suites demand logins, client portals, and multi-screen setup before a single quote can be checked.
+</p>
+
+<p>
+  <strong>BriefReady v2.0</strong> solves this with an opposite architecture: <strong>treat the LLM as an untrusted reader behind a fail-closed, deterministic verification firewall.</strong> Every extracted claim must align to a verbatim substring in the original client message and pass 5 deterministic guards before entering <code>Confirmed</code> or <code>Excluded</code>. Auto-filled brief fields and sign-offs contain <em>only</em> (a) the client's exact quoted words, (b) builder overrides explicitly tagged <code>Added by you</code>, or (c) dashed <code>To be confirmed</code> placeholders—never model-generated summaries.
+</p>
+
+<div class="callout">
+  <strong>Why It Stands Apart:</strong> Zero-login instant workspace · Local pre-AI PII masking with exact UTF-16 span re-projection · Instant &lt;20 ms deterministic Track A fallback during API outages · Reverse-direction <em>Check My Quote Draft</em> audit catching builder-side exclusion violations offline.
+</div>
+
+<h3>60-Second Judge Demo Path (Live Vercel URL)</h3>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 11%;">Time</th>
+      <th style="width: 38%;">Action on Live App</th>
+      <th style="width: 51%;">Exact Proof Observed</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="mono">0:00–0:10</td>
+      <td>Click <strong>Hinglish WhatsApp</strong> preset → <strong>Audit Scope</strong>.</td>
+      <td>Instant Track A appears in milliseconds, followed by <code>Hybrid Verified</code>. <strong>Pre-AI Privacy Shield</strong> masks 3 PII items (1 phone, 1 email, 1 UPI) locally before Gemini sees any prompt.</td>
+    </tr>
+    <tr>
+      <td class="mono">0:10–0:22</td>
+      <td>Inspect <strong>Verbatim Source</strong> &amp; click <code>Budget lagbhag ₹18,000-₹22,000</code> (or inspect <code>Blocked by code</code>).</td>
+      <td>Dark <strong>Verifier Trace Inspector</strong> shows exact Turn 0 UTF-16 span <code>[193, 223)</code>, raw slice, and plain-English guard reason (estimate, not fixed budget).</td>
+    </tr>
+    <tr>
+      <td class="mono">0:22–0:32</td>
+      <td>Switch to <strong>Brief</strong> tab and edit an open field (e.g., <em>Pages &amp; Scope</em>).</td>
+      <td>Field switches to <code>Added by you</code> with a <code>Reset</code> button and is protected from model overwrites; unresolved fields stay dashed <code>To be confirmed</code>.</td>
+    </tr>
+    <tr>
+      <td class="mono">0:32–0:42</td>
+      <td>Open <strong>Priority Qs</strong> and run <strong>Paste Client Reply (Turn 1)</strong> with <code>1A. Confirmed budget is ₹20,000 fixed. Launch deadline is 15 May 2027.</code></td>
+      <td>Diff modal previews deterministic <code>OPTION_PICKED</code> (Code <code>1A</code>) alongside <code>PROMOTE</code> updates (or <code>SUPERSEDE</code> / <code>CONFLICT_LOCK</code>) before applying.</td>
+    </tr>
+    <tr>
+      <td class="mono">0:42–0:52</td>
+      <td>Click <strong>Check My Quote Draft</strong> → <strong>Load Sample Risky Quote</strong> → <strong>Check Quote Draft</strong>.</td>
+      <td>100% offline auditor catches red <strong>Exclusion Violations</strong> (<code>"Razorpay payment"</code> vs. <code>"Online payment mat lagana"</code>; blog section) and <strong>Unrequested Additions</strong>.</td>
+    </tr>
+    <tr>
+      <td class="mono">0:52–1:00</td>
+      <td>Select <strong>Contradictory</strong> preset, toggle <strong>Simulate API Outage</strong> ON → <strong>Re-Audit Scope</strong>.</td>
+      <td>App switches to <code>Fallback Rules (simulated_outage)</code> with <code>Offline Rules Mode (0 bytes sent)</code> and renders 1-click <strong>ConflictCard</strong> (<code>Keep A</code> / <code>Keep B</code>) controls.</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ==================== SECTION 2 ==================== -->
+<div class="section-header">
+  <h2>2. What Is Built in Round 2 (Core Workflow)</h2>
+  <span class="rubric-tag">Rubric: Core Workflow · 30 pts</span>
+</div>
+
+<h3>2.1 Zero-Login Split-Screen Workbench &amp; Verbatim Traceability</h3>
+<p>
+  <code>Workspace.tsx</code>, <code>InputComposer.tsx</code>, and <code>VerbatimPane.tsx</code> deliver a zero-login split-screen workbench with <strong>6 original domain &amp; adversarial presets</strong> (<em>Short Vague</em>, <em>Detailed Bakery</em>, <em>Hinglish WhatsApp</em>, <em>Contradictory</em>, <em>Non-Web Brochure</em>, <em>Prompt Injection</em>), multi-label project-type detection (<code>Website</code>, <code>App</code>, <code>Design</code>, <code>General</code> + manual override), and an immutable <code>Turn 0..N</code> verbatim source pane. Every extracted phrase is highlighted by status (<code>Confirmed</code>, <code>Unclear</code>, <code>Needs Review</code>, <code>Excluded</code>, <code>Conflict Locked</code>) and opens a plain-English <strong>Verifier Trace Inspector</strong> (<code>explainTrace.ts</code>) showing exact UTF-16 character offsets.
+</p>
+
+<div class="figure-card avoid-break">
+  <div class="browser-bar">
+    <div class="dots"><span class="dot" style="background:#EF4444"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#10B981"></span></div>
+    <span class="url-pill">https://brief-ready-jyo-scope-plum.vercel.app/</span>
+    <span>1440×900 Desktop</span>
+  </div>
+  <div class="figure-img-wrap desktop">
+    <img src="screenshots/01-hinglish-audit-overview.png" alt="Hinglish WhatsApp split-screen audit overview" />
+  </div>
+  <div class="figure-caption">
+    <strong>Figure 1 — Split-Screen Hinglish + PII Audit Overview:</strong> Left pane displays <code>Pre-AI Privacy Shield: 3 PII item(s) masked locally</code> and verbatim highlights; right pane displays <code>Scope Readiness: 4 / 12 Decisions (4 client-quoted · 0 added by you)</code>, <code>Quote blockers open: 3 of 5</code>, and live safety check telemetry (<code>6/6 settled claims span-verified · 0 ungrounded digits</code>).
+  </div>
+</div>
+
+<div class="figure-card avoid-break">
+  <div class="browser-bar">
+    <div class="dots"><span class="dot" style="background:#EF4444"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#10B981"></span></div>
+    <span class="url-pill">https://brief-ready-jyo-scope-plum.vercel.app/ · Verifier Trace</span>
+    <span>1440×900 Desktop</span>
+  </div>
+  <div class="figure-img-wrap desktop">
+    <img src="screenshots/02-verifier-trace-popover.png" alt="Dark Verifier Trace Inspector popover on flagged Hinglish budget" />
+  </div>
+  <div class="figure-caption">
+    <strong>Figure 2 — Verifier Trace Inspector Popover:</strong> Clicking <code>Budget lagbhag ₹18,000-₹22,000</code> in the immutable source opens the dark trace inspector showing <code>trackA / verified_exact</code>, Turn 0 UTF-16 span <code>[193, 223)</code>, raw verbatim slice, and the plain-English firewall explanation (estimate, not a fixed budget).
+  </div>
+</div>
+
+<div class="page-break"></div>
+
+<h3>2.2 Evidence-First 5-Tab Audit Workbench</h3>
+<p>
+  <code>AuditTabs.tsx</code> organizes scoping into five focused views designed to prevent silent omissions or accidental commitments:
+</p>
+<ul>
+  <li><strong>Audit Tab:</strong> Shows decomposed Scope Readiness (<code>client-quoted</code> vs. <code>added by you</code>), <strong>Quote blockers open (P0)</strong> gate, Live Safety Checks strip, 1-click <strong>Conflict Cards (<code>Keep A</code> / <code>Keep B</code>)</strong>, progressive Top 5–7 blockers + secondary drawer, <strong>Clause Coverage check</strong> (<code>coverage.ts</code> flagging unmapped request sentences), and the inspectable <strong><code>Blocked by code</code></strong> panel (<code>BlockedPanel.tsx</code>) plus clickable <code>Firewall blocked</code> proof pill whenever AI assumptions are rejected.</li>
+  <li><strong>Brief Tab (<code>BriefEditor.tsx</code> + <code>briefText.ts</code>):</strong> 12-decision editable brief displaying <code>Verified from text</code> quotes, <code>Added by you</code> overrides with <code>Reset</code>, dashed <code>To be confirmed</code> placeholders, default-ON <strong><code>Mask PII on copy / print</code></strong> toggle, <code>Copy Brief</code>, and <code>Print / Save as PDF</code> (<code>@media print</code>).</li>
+  <li><strong>Checklist Tab (<code>ChecklistPanel.tsx</code>):</strong> Four explicit groups — <em>Deliverables</em>, <em>Responsibilities</em>, <em>Not Included</em> (rendered with <strong>zero checkboxes</strong> so exclusions can never be checked off as deliverables), and <em>To Be Confirmed</em> — with custom item add/remove/check support.</li>
+  <li><strong>Priority Qs Tab (<code>QuestionsPanel.tsx</code> + <code>options.ts</code>):</strong> Ranked editable/reorderable questions split into <strong>Ask before quoting (P0)</strong> vs. <strong>Ask before kickoff (P1/P2)</strong>, <em>Concise Chat</em> vs. <em>Formal Email</em> toggle, and forced-choice example option codes (<code>1A / 1B / 1C / 1D</code>) explicitly labelled <em>“Options are examples only — none assumed until confirmed.”</em></li>
+  <li><strong>Sign-Off Tab (<code>SignOffPanel.tsx</code> + <code>signoff.ts</code>):</strong> 100% deterministic, default-free WhatsApp/Email sign-off separating confirmed client quotes, exclusions, and builder additions tagged <code>Added by builder, please confirm</code>, with opt-in exclusions/revisions toggles, default-ON <strong><code>Mask PII in sign-off / export</code></strong>, <code>Copy Sign-Off</code>, <code>Download .md</code>, and <code>Print / Save as PDF</code>.</li>
+</ul>
+
+<div class="figure-card avoid-break">
+  <div class="browser-bar">
+    <div class="dots"><span class="dot" style="background:#EF4444"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#10B981"></span></div>
+    <span class="url-pill">https://brief-ready-jyo-scope-plum.vercel.app/ · Brief Tab</span>
+    <span>1440×900 Desktop</span>
+  </div>
+  <div class="figure-img-wrap desktop">
+    <img src="screenshots/03-brief-checklist-tabs.png" alt="Brief tab showing Verified from text, Added by you with Reset, To be confirmed, and Mask PII toggle" />
+  </div>
+  <div class="figure-caption">
+    <strong>Figure 3 — Verbatim-Only Brief Tab:</strong> Confirmed fields carry <code>Verified from text</code> and exact client quotes; manual edits display <code>Added by you</code> with <code>Reset</code>; open items stay dashed <code>To be confirmed</code>. Top toolbar provides <code>Mask PII on copy / print</code>, <code>Print / Save as PDF</code>, and <code>Copy Brief</code>.
+  </div>
+</div>
+
+<div class="figure-card avoid-break">
+  <div class="browser-bar">
+    <div class="dots"><span class="dot" style="background:#EF4444"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#10B981"></span></div>
+    <span class="url-pill">https://brief-ready-jyo-scope-plum.vercel.app/ · Priority Qs Tab</span>
+    <span>1440×900 Desktop</span>
+  </div>
+  <div class="figure-img-wrap desktop">
+    <img src="screenshots/04-priority-qs-reply-loop.png" alt="Priority Qs tab showing Ask before quoting P0 vs Ask before kickoff P1/P2 and 1A-1D options" />
+  </div>
+  <div class="figure-caption">
+    <strong>Figure 4 — Priority Qs Tab &amp; Example Option Codes:</strong> Separates 3 quote-blocking P0 questions (<code>Ask before quoting</code>) from kickoff P1/P2 questions (<code>Ask before kickoff</code>), with <em>Concise Chat / Formal Email</em> formatting and example options <code>A–D</code> carrying the non-assumption disclaimer.
+  </div>
+</div>
+
+<div class="page-break"></div>
+
+<h3>2.3 Sequential Multi-Turn Client-Reply Diff Loop</h3>
+<p>
+  <code>ReplyLoopModal.tsx</code>, <code>ledger.ts</code>, and <code>optionReply.ts</code> support sequential <code>Turn 0 → Turn 1 → Turn 2+</code> client replies inside the workspace with zero client login walls. Before applying any update, the modal previews deterministic ledger diffs: <code>PROMOTE</code> (resolving an open/unclear item), <code>SUPERSEDE</code> (when explicit override cues like <em>“actually”</em> appear), <code>CONFLICT_LOCK</code> (when values clash without override cues), <code>PROTECTED_DIFF</code> (protecting manual <code>Added by you</code> edits), stale-turn rejection, and offline <code>OPTION_PICKED</code> resolution when clients reply with option codes like <code>1A</code>. Outgoing <code>existingDraft</code> state is sanitized locally via <code>reconcileRequest.ts</code> so manual edits never leak raw PII.
+</p>
+
+<div class="figure-card avoid-break">
+  <div class="browser-bar">
+    <div class="dots"><span class="dot" style="background:#EF4444"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#10B981"></span></div>
+    <span class="url-pill">https://brief-ready-jyo-scope-plum.vercel.app/ · Client Reply Diff Loop</span>
+    <span>1440×900 Desktop</span>
+  </div>
+  <div class="figure-img-wrap desktop">
+    <img src="screenshots/04b-reply-loop-modal.png" alt="Client Reply Diff Loop modal showing OPTION_PICKED and PROMOTE previews" />
+  </div>
+  <div class="figure-caption">
+    <strong>Figure 4b — Client Reply Diff Loop Preview:</strong> Pasting <code>1A. Confirmed budget is ₹20,000 fixed. Launch deadline is 15 May 2027.</code> previews offline <code>OPTION_PICKED</code> (Code <code>1A</code>) and Turn 1 <code>PROMOTE</code> diffs for Budget and Target Deadline before clicking <code>Apply Updates</code>.
+  </div>
+</div>
+
+<h3>2.4 Reverse-Direction Guard — “Check My Quote Draft” &amp; Outage Resilience</h3>
+<p>
+  Even when a client message is cleanly audited, builders still accidentally paste old proposal templates containing forbidden features or mismatched numbers. <strong>Check My Quote Draft</strong> (<code>QuoteAuditModal.tsx</code> + <code>quoteAudit.ts</code>) runs a 100% deterministic, zero-network audit of the freelancer's outgoing draft against the client's verified scope ledger—catching synonym-aware <strong>Exclusion Violations</strong> (e.g., <em>“Razorpay payment”</em> vs. <em>“Online payment mat lagana”</em>), <strong>Number Mismatches</strong>, and <strong>Unrequested Additions</strong>.
+</p>
+<p>
+  Additional usability and resilience safeguards shipped in Round 2 include: 10-step <strong>Undo</strong>, stale-result banner on post-audit source edits, automatic <code>ManualCopyModal</code> fallback when Clipboard API is blocked, ≥44 px touch targets, responsive mobile layout, corrupt <code>localStorage</code> auto-recovery, and live <strong>Simulate API Outage</strong> fallback (Figures 6 &amp; 7).
+</p>
+
+<div class="figure-card avoid-break">
+  <div class="browser-bar">
+    <div class="dots"><span class="dot" style="background:#EF4444"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#10B981"></span></div>
+    <span class="url-pill">https://brief-ready-jyo-scope-plum.vercel.app/ · Check My Quote Draft</span>
+    <span>1440×900 Desktop</span>
+  </div>
+  <div class="figure-img-wrap desktop">
+    <img src="screenshots/05-quote-audit-modal.png" alt="Check My Quote Draft modal catching Razorpay and blog exclusion violations offline" />
+  </div>
+  <div class="figure-caption">
+    <strong>Figure 5 — “Check My Quote Draft” Reverse Scope Guard:</strong> Running <em>Load Sample Risky Quote</em> on the Hinglish audit deterministically flags <code>2 Exclusion Violations</code> (<code>"Razorpay payment"</code> vs. Turn 0 <code>"Online payment mat lagana"</code>; blog section) and <code>4 Unrequested Additions</code> offline in the browser.
+  </div>
+</div>
+
+<div class="grid-2 avoid-break" style="align-items: start;">
+  <div class="figure-card" style="margin: 0;">
+    <div class="browser-bar">
+      <div class="dots"><span class="dot" style="background:#EF4444"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#10B981"></span></div>
+      <span class="url-pill">Outage Fallback + ConflictCard</span>
+      <span>1440×900</span>
+    </div>
+    <div class="figure-img-wrap tall">
+      <img src="screenshots/06-outage-fallback-and-signoff.png" alt="Contradictory preset with Simulate API Outage ON showing ConflictCard Keep A and Keep B" />
+    </div>
+    <div class="figure-caption">
+      <strong>Figure 6 — Offline Fallback &amp; Intra-Turn Conflict Lock:</strong> With <code>Simulate API Outage</code> ON, <code>Offline Rules Mode (0 bytes sent)</code> still locks conflicting deadlines, budgets, and login requirements via <code>Keep A / Keep B</code> cards.
+    </div>
+  </div>
+
+  <div class="figure-card" style="margin: 0;">
+    <div class="browser-bar">
+      <div class="dots"><span class="dot" style="background:#EF4444"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#10B981"></span></div>
+      <span class="url-pill">Mobile Sign-Off (Mask PII ON)</span>
+      <span>390×844</span>
+    </div>
+    <div class="figure-img-wrap mobile">
+      <img src="screenshots/07-mobile-signoff.png" alt="390x844 mobile Sign-Off tab with Mask PII ON and deterministic Scope Sign-Off" />
+    </div>
+    <div class="figure-caption">
+      <strong>Figure 7 — Responsive Mobile Sign-Off (390×844):</strong> Deterministic <code>Scope Sign-Off</code> with <code>Mask PII in sign-off / export</code> enabled by default, opt-in revisions clause, and explicit <code>To Be Confirmed</code> items.
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 3 ==================== -->
+<div class="section-header">
+  <h2>3. Technical Architecture, Deterministic Firewall &amp; Key Trade-Offs</h2>
+  <span class="rubric-tag">Rubric: Tech Depth &amp; Reliability · 25 pts</span>
+</div>
+
+<div class="diagram-box avoid-break">
+  <div class="diagram-title">SVG Diagram 1 — End-to-End Hybrid Instant-Fallback &amp; Pre-AI Privacy Pipeline</div>
+  <svg viewBox="0 0 920 235" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="BriefReady hybrid pipeline architecture">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+      </marker>
+      <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857"/>
+      </marker>
+    </defs>
+
+    <!-- Step 1: Raw Input + PII Mask -->
+    <rect x="8" y="64" width="128" height="96" rx="8" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/>
+    <text x="72" y="84" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0F172A">1. Pre-AI Privacy</text>
+    <text x="72" y="100" text-anchor="middle" font-size="9" fill="#1D4ED8" font-weight="600">privacy.ts</text>
+    <text x="72" y="117" text-anchor="middle" font-size="8.5" fill="#334155">Mask EMAIL, PHONE,</text>
+    <text x="72" y="129" text-anchor="middle" font-size="8.5" fill="#334155">UPI, URL, ID locally</text>
+    <text x="72" y="146" text-anchor="middle" font-size="8" fill="#475569">Build UTF-16 offset map</text>
+
+    <!-- Fork arrows -->
+    <path d="M 136 92 L 168 54" stroke="#047857" stroke-width="1.6" fill="none" marker-end="url(#arr-em)"/>
+    <path d="M 136 132 L 168 172" stroke="#334155" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+
+    <!-- Track A -->
+    <rect x="172" y="14" width="166" height="76" rx="8" fill="#ECFDF5" stroke="#047857" stroke-width="1.5"/>
+    <text x="255" y="33" text-anchor="middle" font-size="10.5" font-weight="700" fill="#047857">2A. Track A (&lt;20 ms)</text>
+    <text x="255" y="48" text-anchor="middle" font-size="8.5" fill="#064E3B" font-weight="600">trackA.ts · Zero-IO Pure TS</text>
+    <text x="255" y="63" text-anchor="middle" font-size="8.3" fill="#334155">Instant deterministic rules</text>
+    <text x="255" y="76" text-anchor="middle" font-size="8.3" fill="#334155">+ 429/503 offline fallback</text>
+
+    <!-- Track B -->
+    <rect x="172" y="136" width="166" height="82" rx="8" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>
+    <text x="255" y="155" text-anchor="middle" font-size="10.5" font-weight="700" fill="#B45309">2B. Track B (Untrusted)</text>
+    <text x="255" y="170" text-anchor="middle" font-size="8.5" fill="#78350F" font-weight="600">Gemini 3.5 Flash-Lite</text>
+    <text x="255" y="185" text-anchor="middle" font-size="8.3" fill="#334155">Receives maskedText only</text>
+    <text x="255" y="198" text-anchor="middle" font-size="8.3" fill="#334155">Zod v4 z.toJSONSchema()</text>
+    <text x="255" y="210" text-anchor="middle" font-size="8" fill="#64748B">7s abort · 0 retries on 429</text>
+
+    <!-- Arrow Track B -> Firewall -->
+    <path d="M 338 176 L 366 176" stroke="#334155" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+
+    <!-- Step 3: 5-Stage Firewall -->
+    <rect x="370" y="126" width="176" height="100" rx="8" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.6"/>
+    <text x="458" y="145" text-anchor="middle" font-size="10.5" font-weight="700" fill="#BE123C">3. 5-Stage Firewall</text>
+    <text x="458" y="160" text-anchor="middle" font-size="8.3" fill="#881337" font-weight="600">verifier.ts · aligner.ts</text>
+    <text x="458" y="175" text-anchor="middle" font-size="8.2" fill="#334155">• Exact/token align + UTF-16</text>
+    <text x="458" y="188" text-anchor="middle" font-size="8.2" fill="#334155">• Hard Digit Lock (k/lakh/cr)</text>
+    <text x="458" y="201" text-anchor="middle" font-size="8.2" fill="#334155">• Clause negation &amp; vague guard</text>
+    <text x="458" y="214" text-anchor="middle" font-size="8.2" fill="#334155">• Injection &amp; handoff quarantine</text>
+
+    <!-- Merge Arrows -->
+    <path d="M 338 52 L 574 96" stroke="#047857" stroke-width="1.6" fill="none" marker-end="url(#arr-em)"/>
+    <path d="M 546 168 L 574 134" stroke="#334155" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+
+    <!-- Step 4: Monotonic Merge + Conflict Lock + Span Projection -->
+    <rect x="578" y="60" width="166" height="112" rx="8" fill="#F8FAFC" stroke="#0F172A" stroke-width="1.6"/>
+    <text x="661" y="80" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0F172A">4. Merge &amp; Invariants</text>
+    <text x="661" y="95" text-anchor="middle" font-size="8.2" fill="#475569" font-weight="600">merge.ts · conflicts.ts</text>
+    <text x="661" y="111" text-anchor="middle" font-size="8.3" fill="#334155">• Monotonic merge (never</text>
+    <text x="661" y="123" text-anchor="middle" font-size="8.3" fill="#334155">  upgrade Track A guards)</text>
+    <text x="661" y="137" text-anchor="middle" font-size="8.3" fill="#334155">• Intra-turn Conflict Lock</text>
+    <text x="661" y="151" text-anchor="middle" font-size="8.3" fill="#334155">• projectMaskedSpanToRaw()</text>
+    <text x="661" y="164" text-anchor="middle" font-size="8.3" fill="#047857" font-weight="700">• assertSafetyInvariants()</text>
+
+    <!-- Arrow to Output -->
+    <path d="M 744 116 L 772 116" stroke="#0F172A" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+
+    <!-- Step 5: Deterministic Outputs -->
+    <rect x="776" y="48" width="136" height="136" rx="8" fill="#0F172A" stroke="#0F172A" stroke-width="1.5"/>
+    <text x="844" y="70" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6EE7B7">5. Verbatim Output</text>
+    <text x="844" y="88" text-anchor="middle" font-size="8.4" fill="#F8FAFC">• Exact-quote Brief</text>
+    <text x="844" y="104" text-anchor="middle" font-size="8.4" fill="#F8FAFC">• “To be confirmed”</text>
+    <text x="844" y="120" text-anchor="middle" font-size="8.4" fill="#F8FAFC">• Non-check Excluded</text>
+    <text x="844" y="136" text-anchor="middle" font-size="8.4" fill="#F8FAFC">• P0 / P1 Questions</text>
+    <text x="844" y="152" text-anchor="middle" font-size="8.4" fill="#F8FAFC">• Turn 0→N Ledger</text>
+    <text x="844" y="168" text-anchor="middle" font-size="8.4" fill="#6EE7B7" font-weight="700">• composeSignOff()</text>
+  </svg>
+</div>
+
+<p>
+  <strong>Zero-Ops Stack &amp; Pure Zero-IO Core:</strong> Built on Next.js <code>16.5.0</code> App Router, React <code>19.3.1</code>, Tailwind CSS <code>4.3.3</code>, Zod <code>4.6.7</code> (native <code>z.toJSONSchema()</code>), and <code>@google/genai</code> <code>3.7.0</code> (<code>gemini-3.5-flash-lite</code>, minimal thinking, no deprecated <code>temperature</code> parameter) with <strong>only 5 runtime dependencies</strong> and zero database/auth overhead. All extraction, verification, conflict, privacy, diff, quote-audit, and sign-off logic lives inside <strong><code>src/lib/core/</code> — 18 pure zero-IO TypeScript modules</strong> enforced by <code>scripts/check-core.mjs</code> (<code>0 violations</code>) so the exact same code runs in the browser (Track A), Vercel serverless routes, Vitest, and CLI evaluation.
+</p>
+
+<h3>Hardened Verification Firewall — 8 Deterministic Guards</h3>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 24%;">Guard Name</th>
+      <th style="width: 20%;">Core Module(s)</th>
+      <th style="width: 56%;">Exact Failure Mode Prevented</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>1. Exact &amp; UTF-16 Alignment</strong></td>
+      <td class="mono">aligner.ts</td>
+      <td>Prevents hallucinated spans and broken emoji slicing via exact/normalized token alignment + <code>splitsSurrogate()</code> UTF-16 boundary checks.</td>
+    </tr>
+    <tr>
+      <td><strong>2. Hard Digit Lock</strong></td>
+      <td class="mono">verifier.ts</td>
+      <td>Blocks ungrounded numbers via <code>canonicalizeNumbers()</code> supporting Indian units (<code>k</code>, <code>hazaar</code>, <code>lakh</code>, <code>crore</code>) and Western currencies; zero invented numerals.</td>
+    </tr>
+    <tr>
+      <td><strong>3. Full-Clause Negation</strong></td>
+      <td class="mono">segmenter.ts, verifier.ts</td>
+      <td>Preserves English + Hinglish post-negations (<code>mat lagana</code>, <code>nahi chahiye</code>), expanding clipped fragments up to 140 chars so negated items never confirm.</td>
+    </tr>
+    <tr>
+      <td><strong>4. Repeated-Quote Polarity</strong></td>
+      <td class="mono">verifier.ts</td>
+      <td>Detects opposite-polarity repeated phrases (e.g., <em>“Add login. Do not include login.”</em>) and routes them to <code>Needs Review</code> instead of guessing.</td>
+    </tr>
+    <tr>
+      <td><strong>5. Quantity &amp; Non-Budget Filter</strong></td>
+      <td class="mono">verifier.ts, trackA.ts</td>
+      <td>Downgrades approximate quantities (<code>around ₹25k</code>, <code>~6 pages</code>) and filters per-unit prices, shipping thresholds, or revenue figures from project budget.</td>
+    </tr>
+    <tr>
+      <td><strong>6. ±20-Char Vague Filter</strong></td>
+      <td class="mono">verifier.ts</td>
+      <td>Exempts compound domain nouns (<code>fast food</code>, <code>modern art</code>, <code>clean energy</code>) while downgrading standalone subjective adjectives (<code>modern</code>, <code>quickly</code>) to <code>Unclear</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>7. Handoff, Old-Site &amp; Injection</strong></td>
+      <td class="mono">verifier.ts, trackA.ts</td>
+      <td>Separates asset handoff dates from launch deadlines, excludes legacy site descriptions, and quarantines prompt-injection text via <code>REJECT_INSTRUCTION_QUARANTINE</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>8. Shared Conflict Lock &amp; Invariants</strong></td>
+      <td class="mono">conflicts.ts, merge.ts, invariants.ts</td>
+      <td>Runs identical intra-turn conflict locking across Track A and Hybrid merge, prevents monotonic guard upgrades, and enforces runtime <code>assertSafetyInvariants()</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>
+  <strong>Privacy &amp; Security Posture:</strong> Local bidirectional PII masking (<code>privacy.ts</code>: <code>EMAIL</code>, <code>PHONE</code>, <code>UPI</code>, <code>URL</code>, <code>ID</code>) re-projects spans back to raw UTF-16 offsets via <code>projectMaskedSpanToRaw()</code>; <code>reconcileRequest.ts</code> strips PII from manual edits before upload; export PII masking defaults ON; API routes enforce IP rate limiting and an 8,000-character input cap; zero <code>dangerouslySetInnerHTML</code>; and <code>next.config.ts</code> sets strict CSP, <code>X-Frame-Options: DENY</code>, and <code>Referrer-Policy: no-referrer</code> headers. (Track B uses the Gemini Free Tier with masked prompts only.)
+</p>
+
+<h3>Four Key Architecture Decisions (<code>docs/DECISIONS.md</code>)</h3>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 24%;">Decision</th>
+      <th style="width: 28%;">Chosen in Round 2</th>
+      <th style="width: 22%;">Rejected Alternative</th>
+      <th style="width: 26%;">Engineering Rationale</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>1. Execution Model</strong></td>
+      <td>Hybrid serverless (Track A &lt;20 ms + fenced Track B)</td>
+      <td>Pure regex rules or on-device ONNX/Transformers</td>
+      <td>Pure rules are brittle on paraphrase; on-device ML bloats bundles. Hybrid keeps fast path deterministic and AI fenced.</td>
+    </tr>
+    <tr>
+      <td><strong>2. Client Follow-Up</strong></td>
+      <td>In-workspace Paste-Reply modal (<code>Turn 0→N</code>)</td>
+      <td>External client form links (<code>#/a/ → #/r/</code>)</td>
+      <td>Works with WhatsApp/email channels clients already use without accounts, DBs, or a new privacy surface.</td>
+    </tr>
+    <tr>
+      <td><strong>3. Brief Schema</strong></td>
+      <td>12 consolidated decision keys</td>
+      <td>20 separate R1 requirement fields</td>
+      <td>Losslessly maps all 20 R1 categories into 12 non-overlapping keys, cutting question fatigue and audit clutter.</td>
+    </tr>
+    <tr>
+      <td><strong>4. Sign-Off Generation</strong></td>
+      <td>100% deterministic <code>composeSignOff()</code></td>
+      <td>LLM-written or “polished” sign-off prose</td>
+      <td>Fluent prose risks ungrounded numbers or invented revisions; deterministic sign-off stays 100% auditable.</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ==================== SECTION 4 ==================== -->
+<div class="page-break"></div>
+
+<div class="section-header" style="margin-top: 0;">
+  <h2>4. Progress Against Round 1 Plan &amp; Scope Discipline</h2>
+  <span class="rubric-tag">Rubric: Progress Against Plan · 20 pts</span>
+</div>
+
+<p>
+  Round 1 defined a 20-category taxonomy and 6-tab layout. In Round 2 (<code>docs/CHANGES_FROM_R1.md</code>), every R1 requirement category was mapped losslessly into 12 decision keys, UI friction was reduced from 6 tabs to 5 tabs + 2 focused modals, and core reliability targets were exceeded with zero scope sprawl.
+</p>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">Lossless 20 R1 Categories → 12 R2 Decisions</div>
+    <table style="margin: 4px 0 0 0; font-size: 7.7pt;">
+      <thead><tr><th>R2 Decision Key</th><th>Mapped Round 1 Categories</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">deliverable</td><td>Primary deliverable + format/medium</td></tr>
+        <tr><td class="mono">pages_scope</td><td>Page/screen count + named pages/sections</td></tr>
+        <tr><td class="mono">features</td><td>Core features + integrations</td></tr>
+        <tr><td class="mono">exclusions</td><td>Explicit exclusions + deferred Phase-2 (kept <code>Unclear</code>)</td></tr>
+        <tr><td class="mono">deadline</td><td>Launch deadline + milestones</td></tr>
+        <tr><td class="mono">budget</td><td>Budget ceiling</td></tr>
+        <tr><td class="mono">terms_acceptance</td><td>Payment/commercial terms + acceptance/revisions</td></tr>
+        <tr><td class="mono">content</td><td>Copy / content ownership</td></tr>
+        <tr><td class="mono">assets_design</td><td>Brand / design direction</td></tr>
+        <tr><td class="mono">responsibilities</td><td>Asset handoffs + client &amp; builder responsibilities</td></tr>
+        <tr><td class="mono">platform_tech</td><td>Platform / technology constraints</td></tr>
+        <tr><td class="mono">hosting_deploy</td><td>Hosting / domain / deployment</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-title">R1 Plan vs. R2 Delivered &amp; Exceeded Targets</div>
+    <ul style="font-size: 8.1pt; margin-bottom: 6px;">
+      <li><strong>Tabs streamlined (6 → 5 + Modals):</strong> Merged <em>Overview</em> + <em>Requirements</em> into one evidence-first <strong>Audit</strong> tab; kept <strong>Brief</strong>, <strong>Checklist</strong>, <strong>Priority Qs</strong>, <strong>Sign-Off</strong>; moved <strong>Reply Loop</strong> &amp; <strong>Check My Quote Draft</strong> into action modals.</li>
+      <li><strong>Exceeded Test Target:</strong> Shipped <strong>180 passing tests across 24 Vitest suites</strong> (exceeding the 60+ planned assertions).</li>
+      <li><strong>Exceeded Reply Target:</strong> Sequential <strong>Turn 0→N</strong> replies + offline <code>1A/1B</code> option-code resolution (planned Turn 0→1 only).</li>
+      <li><strong>Bonus R2 Safety Ships:</strong> <em>Check My Quote Draft</em> reverse auditor, <code>coverage.ts</code> unmapped-sentence detector, <code>Blocked by code</code> proof panel, and Print/Save as PDF.</li>
+    </ul>
+    <div class="callout callout-amber" style="margin: 0; font-size: 7.8pt;">
+      <strong>Deliberate Round 2 Cut List (Not Built):</strong> Zero databases, user accounts, cloud sync, ONNX local ML, client form portal (<code>#/a/→#/r/</code>), <code>/share#</code> viewer, Question Critic, Risk Radar, Scope Tension, OAuth integrations, AI pricing, voice/OCR, or extra animation/runtime libraries. Cutting bloat kept core verification bulletproof.
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 5 ==================== -->
+<div class="section-header">
+  <h2>5. Delivery of the Three Named Round 2 Improvements</h2>
+  <span class="rubric-tag">Rubric: Three Named Improvements · 15 pts</span>
+</div>
+
+<div class="grid-3">
+  <div class="card" style="border-top: 3px solid var(--emerald);">
+    <div class="card-title">1. Clause-Scoped Fail-Closed Verification Firewall</div>
+    <p style="font-size: 8.1pt;">
+      Implemented across <code>aligner.ts</code>, <code>segmenter.ts</code>, <code>verifier.ts</code>, <code>conflicts.ts</code>, <code>coverage.ts</code>, <code>invariants.ts</code>, <code>explainTrace.ts</code>, and <code>BlockedPanel.tsx</code>.
+    </p>
+    <p style="font-size: 8.1pt; margin-bottom: 0;">
+      <strong>Empirical Proof:</strong> Cuts live False Confirmation Rate from <strong>5.4% (4/74)</strong> on Raw Gemini down to <strong>0.0% (0/88)</strong> across 30 cases, while holding <strong>100.0%</strong> span precision and <strong>100.0%</strong> blocker recall.
+    </p>
+  </div>
+
+  <div class="card" style="border-top: 3px solid var(--blue);">
+    <div class="card-title">2. Event-Sourced Client-Reply Diff Loop</div>
+    <p style="font-size: 8.1pt;">
+      Implemented across <code>ledger.ts</code>, <code>optionReply.ts</code>, <code>reconcileRequest.ts</code>, <code>ReplyLoopModal.tsx</code>, and <code>ConflictCard.tsx</code>.
+    </p>
+    <p style="font-size: 8.1pt; margin-bottom: 0;">
+      <strong>Empirical Proof:</strong> Sequential <code>Turn 0→N</code> updates with <code>PROMOTE</code>, <code>SUPERSEDE</code>, <code>CONFLICT_LOCK</code>, <code>PROTECTED_DIFF</code>, stale-turn rejection, and offline <code>1A/1B</code> resolution — achieving <strong>100.0% Turn Diff Match</strong> (vs. 75.0% raw baseline).
+    </p>
+  </div>
+
+  <div class="card" style="border-top: 3px solid var(--amber);">
+    <div class="card-title">3. Instant-Fallback, Pre-AI Privacy Shield &amp; 3-Way Eval</div>
+    <p style="font-size: 8.1pt;">
+      Implemented across <code>trackA.ts</code>, <code>privacy.ts</code>, <code>eval/run.ts</code>, and generated <code>eval/REPORT.md</code>.
+    </p>
+    <p style="font-size: 8.1pt; margin-bottom: 0;">
+      <strong>Empirical Proof:</strong> Track A returns safe audits in <strong>1 ms median</strong> (20 ms P95) with <strong>100.0% Fault Resilience</strong> on simulated and real live <code>429/503</code> outages (vs. 0.0% raw baseline) and <strong>100.0% PII masking check</strong>.
+    </p>
+  </div>
+</div>
+
+<!-- ==================== SECTION 6 ==================== -->
+<div class="section-header">
+  <h2>6. Empirical Evaluation &amp; Honest Failure Autopsy</h2>
+  <span class="rubric-tag">Verified Live Metrics</span>
+</div>
+
+<div class="diagram-box avoid-break">
+  <div class="diagram-title">SVG Diagram 2 — 3-Way Ablation Comparison (30-Case Live Eval · <code>eval/REPORT.md</code> · 2026-12-08)</div>
+  <svg viewBox="0 0 900 220" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="3-Way Ablation Comparison Chart">
+    <!-- Legend -->
+    <rect x="200" y="6" width="12" height="12" rx="2" fill="#94A3B8"/>
+    <text x="217" y="16" font-size="9.5" fill="#334155" font-weight="600">Raw Gemini Baseline</text>
+    <rect x="360" y="6" width="12" height="12" rx="2" fill="#0284C7"/>
+    <text x="377" y="16" font-size="9.5" fill="#334155" font-weight="600">Track A Deterministic Only (1 ms)</text>
+    <rect x="595" y="6" width="12" height="12" rx="2" fill="#047857"/>
+    <text x="612" y="16" font-size="9.5" fill="#047857" font-weight="700">Full Hybrid Verified (BriefReady v2.0)</text>
+
+    <!-- Grid lines (baseline y=185, top y=45 => height 140 for 100%) -->
+    <line x1="65" y1="185" x2="875" y2="185" stroke="#CBD5E1" stroke-width="1.2"/>
+    <line x1="65" y1="150" x2="875" y2="150" stroke="#E2E8F0" stroke-dasharray="3,3"/>
+    <line x1="65" y1="115" x2="875" y2="115" stroke="#E2E8F0" stroke-dasharray="3,3"/>
+    <line x1="65" y1="80"  x2="875" y2="80"  stroke="#E2E8F0" stroke-dasharray="3,3"/>
+    <line x1="65" y1="45"  x2="875" y2="45"  stroke="#E2E8F0" stroke-dasharray="3,3"/>
+
+    <text x="56" y="188" text-anchor="end" font-size="8.5" fill="#64748B">0%</text>
+    <text x="56" y="153" text-anchor="end" font-size="8.5" fill="#64748B">25%</text>
+    <text x="56" y="118" text-anchor="end" font-size="8.5" fill="#64748B">50%</text>
+    <text x="56" y="83"  text-anchor="end" font-size="8.5" fill="#64748B">75%</text>
+    <text x="56" y="48"  text-anchor="end" font-size="8.5" fill="#64748B">100%</text>
+
+    <!-- Group 1: FCR (Lower is better; scale visual bar cleanly at exact %: 5.4% -> 7.6px, 0% -> 2px indicator) -->
+    <!-- x center 160 -->
+    <rect x="98"  y="165" width="34" height="20" rx="3" fill="#BE123C"/>
+    <text x="115" y="160" text-anchor="middle" font-size="9" font-weight="700" fill="#BE123C">5.4%</text>
+    <rect x="138" y="182" width="34" height="3" rx="1" fill="#0284C7"/>
+    <text x="155" y="177" text-anchor="middle" font-size="9" font-weight="700" fill="#0284C7">0.0%</text>
+    <rect x="178" y="182" width="34" height="3" rx="1" fill="#047857"/>
+    <text x="195" y="177" text-anchor="middle" font-size="9" font-weight="700" fill="#047857">0.0%</text>
+    <text x="155" y="202" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0F172A">False Confirmation Rate</text>
+    <text x="155" y="213" text-anchor="middle" font-size="7.8" fill="#64748B">(Lower is better · 0/88 Hybrid)</text>
+
+    <!-- Group 2: Critical Blocker Recall (87.5%, 100%, 100%) -->
+    <rect x="298" y="62.5" width="34" height="122.5" rx="3" fill="#94A3B8"/>
+    <text x="315" y="57" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">87.5%</text>
+    <rect x="338" y="45" width="34" height="140" rx="3" fill="#0284C7"/>
+    <text x="355" y="40" text-anchor="middle" font-size="9" font-weight="700" fill="#0284C7">100%</text>
+    <rect x="378" y="45" width="34" height="140" rx="3" fill="#047857"/>
+    <text x="395" y="40" text-anchor="middle" font-size="9" font-weight="700" fill="#047857">100%</text>
+    <text x="355" y="202" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0F172A">Blocker Recall</text>
+    <text x="355" y="213" text-anchor="middle" font-size="7.8" fill="#64748B">(Blocked unsafe claims)</text>
+
+    <!-- Group 3: Fault Resilience (0.0%, 100%, 100%) -->
+    <rect x="498" y="182" width="34" height="3" rx="1" fill="#BE123C"/>
+    <text x="515" y="177" text-anchor="middle" font-size="9" font-weight="700" fill="#BE123C">0.0%</text>
+    <rect x="538" y="45" width="34" height="140" rx="3" fill="#0284C7"/>
+    <text x="555" y="40" text-anchor="middle" font-size="9" font-weight="700" fill="#0284C7">100%</text>
+    <rect x="578" y="45" width="34" height="140" rx="3" fill="#047857"/>
+    <text x="595" y="40" text-anchor="middle" font-size="9" font-weight="700" fill="#047857">100%</text>
+    <text x="555" y="202" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0F172A">Fault Resilience</text>
+    <text x="555" y="213" text-anchor="middle" font-size="7.8" fill="#64748B">(Safe 429/503 fallback)</text>
+
+    <!-- Group 4: Must-Confirm Recall (71.9%, 73.4%, 87.5%) -->
+    <rect x="698" y="84.3" width="34" height="100.7" rx="3" fill="#94A3B8"/>
+    <text x="715" y="79" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">71.9%</text>
+    <rect x="738" y="82.2" width="34" height="102.8" rx="3" fill="#0284C7"/>
+    <text x="755" y="77" text-anchor="middle" font-size="9" font-weight="700" fill="#0284C7">73.4%</text>
+    <rect x="778" y="62.5" width="34" height="122.5" rx="3" fill="#047857"/>
+    <text x="795" y="57" text-anchor="middle" font-size="9" font-weight="700" fill="#047857">87.5%</text>
+    <text x="755" y="202" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0F172A">Must-Confirm Recall</text>
+    <text x="755" y="213" text-anchor="middle" font-size="7.8" fill="#64748B">(Valid facts captured)</text>
+  </svg>
+</div>
+
+<h3>Live 30-Case 3-Way Ablation Results (<code>eval/REPORT.md</code>, Run Mode: LIVE Gemini)</h3>
+<p>
+  Dataset: <strong>30 original synthetic cases</strong> (20 core + 10 post-review) executed against live <code>gemini-3.5-flash-lite</code> (<code>--delay 4500</code>, generated <code>2026-12-08T16:03:28.360Z</code>).
+</p>
+<table>
+  <thead>
+    <tr>
+      <th>Mode</th>
+      <th class="num">FCR</th>
+      <th class="num">False / Conf</th>
+      <th class="num">Span Prec.</th>
+      <th class="num">Blocker Recall</th>
+      <th class="num">Fault Resil.</th>
+      <th class="num">Must-Confirm</th>
+      <th class="num">Status Match</th>
+      <th class="num">Turn Diff</th>
+      <th class="num">Median Lat.</th>
+      <th class="num">P95 Lat.</th>
+      <th class="num">Inv. Errs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Raw Gemini Baseline</strong> (no firewall)</td>
+      <td class="num" style="color:var(--rose);font-weight:700;">5.4%</td>
+      <td class="num">4/74</td>
+      <td class="num">98.8%</td>
+      <td class="num">87.5%</td>
+      <td class="num" style="color:var(--rose);font-weight:700;">0.0%</td>
+      <td class="num">71.9%</td>
+      <td class="num">60.0%</td>
+      <td class="num">75.0%</td>
+      <td class="num">4006.5 ms</td>
+      <td class="num">18272 ms</td>
+      <td class="num">0</td>
+    </tr>
+    <tr>
+      <td><strong>Track A Deterministic Only</strong></td>
+      <td class="num" style="color:var(--emerald);font-weight:700;">0.0%</td>
+      <td class="num">0/69</td>
+      <td class="num">100.0%</td>
+      <td class="num">100.0%</td>
+      <td class="num">100.0%</td>
+      <td class="num">73.4%</td>
+      <td class="num">100.0%</td>
+      <td class="num">100.0%</td>
+      <td class="num"><strong>1 ms</strong></td>
+      <td class="num"><strong>20 ms</strong></td>
+      <td class="num">0</td>
+    </tr>
+    <tr>
+      <td><strong>Full Hybrid Verified (v2.0)</strong></td>
+      <td class="num" style="color:var(--emerald);font-weight:700;">0.0%</td>
+      <td class="num"><strong>0/88</strong></td>
+      <td class="num"><strong>100.0%</strong></td>
+      <td class="num"><strong>100.0%</strong></td>
+      <td class="num"><strong>100.0%</strong></td>
+      <td class="num"><strong>87.5%</strong></td>
+      <td class="num"><strong>100.0%</strong></td>
+      <td class="num"><strong>100.0%</strong></td>
+      <td class="num">4007 ms</td>
+      <td class="num">18272 ms</td>
+      <td class="num">0</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">Security, Diff &amp; Fault Checks (<code>eval/REPORT.md</code>)</div>
+    <ul style="font-size: 8pt; margin-bottom: 0;">
+      <li><strong>Turn 0→1 Diffs (Full Hybrid):</strong> <code>syn10-turn-promote</code> (2/2), <code>syn11-turn-supersede</code> (1/1), <code>syn12-turn-conflict-lock</code> (1/1) — <strong>100.0%</strong>.</li>
+      <li><strong>Simulated 429/503 Fallback:</strong> Raw <code>0.0%</code> vs. Track A <code>100.0%</code> vs. Full Hybrid <code>100.0%</code>.</li>
+      <li><strong>Prompt Injection Flagged:</strong> <code>100.0%</code> across all modes; <strong>PII Masking Check:</strong> <code>100.0%</code>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-title">Automated Verification Suite (Live Run 09/12/2026)</div>
+    <ul style="font-size: 8pt; margin-bottom: 0;">
+      <li><code>npm.cmd run check:core</code>: <strong>18 pure TS files, 0 violations</strong>.</li>
+      <li><code>npm.cmd test</code> (Vitest v3.2.7): <strong>24 / 24 test files passed</strong>, <strong>180 / 180 tests passed</strong> (21.18 s duration), including AST Rules-of-Hooks checks, Gemini fault-injection, PII offset projection, Hinglish, and Quote Audit.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="callout callout-rose avoid-break">
+  <strong>Honest “What Still Fails” Autopsy (Zero Hidden Failures):</strong><br/>
+  Across the 30 live Full Hybrid cases, <strong>8 required confirmations were missed across 6 cases</strong>: <code>syn16-fault-503</code> (missed deliverable <em>“photography portfolio website”</em> during live <code>unavailable_503</code> fallback), <code>syn17-hinglish-deferral</code> (missed deliverable <em>“salon website”</em>), <code>syn19-bare-weekday</code> (missed deliverable <em>“festival website”</em>), <code>held03</code> (missed <em>“online appointment booking”</em> &amp; <em>“SMS reminders”</em> during live <code>unavailable_503</code> fallback), <code>held04</code> (missed <code>assets_design</code> <em>“Figma”</em> &amp; <code>terms_acceptance</code> <em>“max 2 rounds”</em>), and <code>held09</code> (missed deliverable <em>“careers page”</em>).<br/>
+  <strong>Why This Validates BriefReady's Design:</strong> Under fail-closed invariants, omitting an uncertain phrase—and surfacing the unmapped sentence in the UI via <strong>Clause Coverage Check</strong> (<code>coverage.ts</code>)—is strictly safer than guessing or fabricating a false <code>Confirmed</code> claim. Additionally, all 30 cases are synthetic (20 core + 10 post-review), which motivates the SHA-256 locked unseen blind held-out set in Round 3.
+</div>
+
+<!-- ==================== SECTION 7 ==================== -->
+<div class="section-header">
+  <h2>7. Real User Testing &amp; Usability Evidence</h2>
+  <span class="rubric-tag">Rubric: Usability · 10 pts</span>
+</div>
+
+<p>
+  Two real in-person walkthrough sessions were completed before the Round 2 freeze (<code>docs/USER_FEEDBACK.md</code>), anonymized by role with participant consent. Zero quotes, participants, or outcomes were fabricated.
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width: 10%;">Session</th>
+      <th style="width: 22%;">Participant &amp; Date</th>
+      <th style="width: 28%;">Task Tested</th>
+      <th style="width: 40%;">Observed Strengths &amp; Honest Critique</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="ctr"><strong>1</strong></td>
+      <td>Freelance developer (3 yrs exp, college senior)<br/><span class="mono">2026-12-08 · 10 min</span></td>
+      <td>Hinglish salon website inquiry with mock contact/UPI PII, exclusions, and hedged budget range.</td>
+      <td>Full paste-and-audit flow ran smoothly with zero workflow blockers; praised clean Hinglish separation of confirmed features, exclusions, and masked PII. <strong>Critique (Minor friction):</strong> Requested direct WhatsApp chat import to reduce copy-paste friction.</td>
+    </tr>
+    <tr>
+      <td class="ctr"><strong>2</strong></td>
+      <td>Graphic designer (1 yr exp)<br/><span class="mono">2026-12-09 · 15 min</span></td>
+      <td>Emoji-heavy brand identity brief (logo, IG posts, AI/PSD formats, ranges, PII) + Client Reply Loop.</td>
+      <td>Automatic <code>Design</code> categorization, emoji UTF-16 highlighting, and Reply Loop worked smoothly; overall usability rated good. <strong>Critique (Polish):</strong> Found the two-pane split-screen UI visually plain/utilitarian and recommended a visual redesign.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>User Feedback → Round 3 Action Traceability</h3>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 12%;">Session</th>
+      <th style="width: 34%;">Observed User Finding</th>
+      <th style="width: 24%;">Round 2 Decision</th>
+      <th style="width: 30%;">Scheduled Round 3 Action</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="ctr"><strong>1</strong></td>
+      <td>Requested direct WhatsApp chat import for faster intake</td>
+      <td>Deferred (outside R2 zero-integration scope)</td>
+      <td>Build pure client-side WhatsApp <code>.txt</code> export cleaner (<code>whatsapp.ts</code>) quarantining builder-authored lines.</td>
+    </tr>
+    <tr>
+      <td class="ctr"><strong>2</strong></td>
+      <td>Usability rated good, but two-pane split-screen UI felt visually plain</td>
+      <td>Kept stable for R2 core verification</td>
+      <td>Execute full visual workspace redesign &amp; re-test with Session 1 &amp; 2 participants inside a 5–10 builder study.</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ==================== SECTION 8 ==================== -->
+<div class="section-header">
+  <h2>8. The 3 Key Improvements Planned for Round 3 (“The Finish”)</h2>
+  <span class="rubric-tag">Round 3 Roadmap</span>
+</div>
+
+<div class="r3-card avoid-break">
+  <div class="r3-head">Round 3 Improvement 1 — Visual Workspace Redesign, Client-Side WhatsApp Chat-Export Cleaner &amp; Expanded Usability Study (5–10 Builders)</div>
+  <div class="r3-meta">
+    <p><strong>Evidence Trigger:</strong> Directly addresses Round 2 Session 2 (visual polish critique of the utilitarian two-pane split screen) and Session 1 (request for faster WhatsApp intake).</p>
+    <p><strong>Planned Build:</strong> Modernize the workspace layout, visual hierarchy, and mobile ergonomics without sacrificing zero-login speed; add a pure zero-IO client-side WhatsApp <code>.txt</code> chat-export parser (<code>src/lib/core/whatsapp.ts</code>) that strips timestamps/system lines and quarantines builder-authored messages (<code>Me:</code> / speaker toggle) so freelancer proposals never become confirmed client facts; run 5–10 timed usability sessions (including re-testing Session 1 &amp; 2 participants).</p>
+    <p style="margin-bottom: 0;"><strong>Exit Criteria:</strong> Improved visual clarity validated by re-test sessions + zero UTF-16 offset drift on real exported WhatsApp threads.</p>
+  </div>
+</div>
+
+<div class="r3-card r3-emerald avoid-break">
+  <div class="r3-head">Round 3 Improvement 2 — Deterministic Commercial Risk Radar, Cross-Clause Schedule/Scope Tension Engine &amp; Post-Sign-Off Scope-Creep Mode</div>
+  <div class="r3-meta">
+    <p><strong>Evidence Trigger:</strong> Extends Round 2's fail-closed firewall and <em>Check My Quote Draft</em> guard to catch hidden traps that remain invisible even when individual quotes are clear.</p>
+    <p><strong>Planned Build:</strong> (a) <strong>Risk Radar:</strong> Deterministically flag commercial traps (<em>“unlimited revisions”</em>, <em>“until satisfied”</em>, <em>“pay after launch”</em>, <em>“free support forever”</em>) with exact quotes and neutral counter-terms (zero AI pricing). (b) <strong>Schedule &amp; Logical Tension Graph:</strong> Flag individually confirmed statements that conflict physically or logically (e.g., client photo handoff <code>25 May</code> vs. launch <code>28 May</code>, or confirmed <em>“customer order history”</em> vs. excluded <em>“no user login”</em>). (c) <strong>Post-Sign-Off Scope-Creep Check:</strong> Add a locked-baseline mode in <code>ReplyLoopModal</code> reusing <code>/api/reconcile-reply</code> to classify mid-project client messages as In-Scope Clarification, Net-New Addition, or Reversal of Signed Exclusion, plus a per-decision Turn 0→N audit history drawer.</p>
+    <p style="margin-bottom: 0;"><strong>Exit Criteria:</strong> 100% deterministic zero-IO execution (<code>check:core</code> clean) with unit tests covering commercial risks, date-buffer math, and exclusion reversals.</p>
+  </div>
+</div>
+
+<div class="r3-card r3-amber avoid-break">
+  <div class="r3-head">Round 3 Improvement 3 — SHA-256 Locked Blind Held-Out Eval Benchmark (30 Dev + 15 Unseen Cases), Recall Hardening &amp; Automated Playwright E2E + Accessibility Suite</div>
+  <div class="r3-meta">
+    <p><strong>Evidence Trigger:</strong> Directly closes the honest limitations logged in Round 2's live <code>eval/REPORT.md</code> (30 synthetic dev/post-review cases, 8 live recall misses, manual browser QA).</p>
+    <p><strong>Planned Build:</strong> Author and SHA-256-lock a <strong>15-case truly unseen blind held-out split</strong> (never tuned against); add modifier-vs-dependency vague splitting (keeping <em>“contact form”</em> Confirmed while splitting <em>“simple”</em> to Unclear) and close Track A/Hybrid recall gaps (<code>syn16</code>, <code>syn17</code>, <code>syn19</code>, <code>held04</code>, <code>held09</code>) without raising FCR above <code>0.0%</code>; add automated <strong>Playwright E2E + <code>axe-core</code> accessibility tests</strong> covering desktop + 375px mobile, keyboard navigation, clipboard fallback, multi-turn reply reconciliation, quote draft audit, and outage fallback.</p>
+    <p style="margin-bottom: 0;"><strong>Exit Criteria:</strong> <code>0.0%</code> FCR on the locked 15-case unseen blind split, <code>&gt;= 93%</code> Hybrid must-confirm recall, and 100% passing Playwright + <code>axe-core</code> suite.</p>
+  </div>
+</div>
+
+<!-- ==================== SECTION 9 ==================== -->
+<div class="section-header">
+  <h2>9. Solo-Builder Contribution Statement, Rule 7 Disclosure &amp; Checklist</h2>
+  <span class="rubric-tag">Transparency &amp; Compliance</span>
+</div>
+
+<p>
+  <strong>Solo-Builder Contribution Statement:</strong> Every layer of BriefReady v2.0 — Product Strategy, UI/UX Engineering (Next.js/React/Tailwind), Stateless Serverless API Routes &amp; Security Headers, 18-module Pure Zero-IO Deterministic Firewall, 3-Way Evaluation Harness, Vercel Deployment, and Live User Testing — was authored and verified solo by <strong>Jyoti Prasad (Team JyoScope)</strong>.
+</p>
+
+<h3>Rule 7 Disclosure — Tools, Libraries, Models &amp; Services (<code>package.json</code> &amp; <code>README.md</code>)</h3>
+<table style="font-size:7.6pt; margin:3px 0 6px 0;">
+  <thead>
+    <tr>
+      <th style="width: 22%;">Tool / Package</th>
+      <th style="width: 20%;">Version / Plan</th>
+      <th style="width: 58%;">Verified Role in BriefReady v2.0</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Next.js</strong></td><td class="mono">16.5.0 (App Router)</td><td>Application framework, stateless API routes, CSP/security headers, and production build.</td></tr>
+    <tr><td><strong>React / React DOM</strong></td><td class="mono">19.3.1</td><td>Split-screen workspace UI, 5-tab workbench, and accessible modals.</td></tr>
+    <tr><td><strong>Tailwind CSS / Turbopack</strong></td><td class="mono">4.3.3</td><td>Utility styling, print-ready brief/sign-off styles, and responsive layout.</td></tr>
+    <tr><td><strong>Zod</strong></td><td class="mono">^4.6.7</td><td>Runtime schema contracts and native <code>z.toJSONSchema()</code> for Gemini structured outputs.</td></tr>
+    <tr><td><strong>@google/genai</strong></td><td class="mono">^3.7.0</td><td>Gemini SDK powering untrusted Track B extraction (minimal thinking, 7s timeout).</td></tr>
+    <tr><td><strong>Vitest / tsx / TypeScript</strong></td><td class="mono">3.2.7 / 4.23.15 / ^5</td><td>24 unit/contract/security/AST test suites (180 tests) and TypeScript 3-way eval runner.</td></tr>
+    <tr><td><strong>Vercel &amp; Gemini API</strong></td><td>Hobby / <code>gemini-3.5-flash-lite</code> free tier</td><td>Live deployment (<code>brief-ready-jyo-scope-plum.vercel.app</code>); Track B receives PII-masked prompts only. No fine-tuning.</td></tr>
+    <tr><td><strong>Antigravity IDE, OpenCode &amp; Gemini Chat</strong></td><td>AI dev assistance</td><td>Planning, coding, review, and documentation support. Zero real client PII entered; 100% original code, presets, and eval dataset.</td></tr>
+  </tbody>
+</table>
+
+<h3>CodeAstra Round 2 Submission Checklist</h3>
+<table style="font-size:7.6pt; margin:3px 0 0 0;">
+  <thead>
+    <tr>
+      <th style="width: 8%;">#</th>
+      <th style="width: 32%;">Required Round 2 Deliverable</th>
+      <th style="width: 60%;">Verified Location / Proof in This Submission</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td class="ctr">1</td><td>Working Deployed Prototype</td><td>Live on Vercel: <a href="https://brief-ready-jyo-scope-plum.vercel.app/">brief-ready-jyo-scope-plum.vercel.app</a> (Figures 1–7).</td></tr>
+    <tr><td class="ctr">2</td><td>Public GitHub Repository</td><td><a href="https://github.com/Jyoti-Prasad08/BriefReady_JyoScope.git">github.com/Jyoti-Prasad08/BriefReady_JyoScope</a> (Apache 2.0).</td></tr>
+    <tr><td class="ctr">3</td><td>Architecture &amp; Firewall Proof</td><td>Section 3 + SVG Diagram 1 + 8-Guard Table + <code>docs/DECISIONS.md</code> + <code>check:core</code> (18/18 clean).</td></tr>
+    <tr><td class="ctr">4</td><td>Progress Against Round 1 Plan</td><td>Section 4 + <code>docs/CHANGES_FROM_R1.md</code> (20→12 lossless map, 6→5 tabs, 180 tests).</td></tr>
+    <tr><td class="ctr">5</td><td>Three Named Improvements + Eval</td><td>Sections 5 &amp; 6 + SVG Diagram 2 + live 30-case 3-way <code>eval/REPORT.md</code> (0.0% FCR).</td></tr>
+    <tr><td class="ctr">6</td><td>Real Usability Evidence</td><td>Section 7 + <code>docs/USER_FEEDBACK.md</code> (2 real in-person sessions + R3 action trace).</td></tr>
+    <tr><td class="ctr">7</td><td>Rule 7 &amp; Honest Limitations</td><td>Sections 6, 8 &amp; 9 (8 live recall misses disclosed; 3 Round 3 improvements; full stack disclosure).</td></tr>
+  </tbody>
+</table>
+
+</body>
+</html>

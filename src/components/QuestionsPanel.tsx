@@ -87,20 +87,20 @@ export function QuestionsPanel({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">
+          <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
             Top Priority Questions ({activeQuestions.length} open / {questions.length} total)
           </h3>
-          <p className="text-xs font-medium text-slate-600">
+          <p className="text-xs font-medium text-[var(--ink-muted)]">
             {p0Count} before quoting (P0) · {kickoffCount} before kickoff (P1/P2)
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[var(--ink-muted)]">
             Edit, reorder, or mark questions answered before copying to send to your client.
           </p>
         </div>
 
         {/* Concise Chat / Formal Email Toggle */}
         <div
-          className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1"
+          className="inline-flex rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-1"
           role="group"
           aria-label="Message tone"
         >
@@ -108,10 +108,10 @@ export function QuestionsPanel({
             type="button"
             onClick={() => onChangeTone("chat")}
             aria-pressed={tone === "chat"}
-            className={`min-h-[44px] rounded-md px-3 text-xs font-semibold transition-colors ${
+            className={`min-h-[44px] rounded-full px-3.5 text-xs font-semibold transition-colors ${
               tone === "chat"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-[#2B4FE0] text-white shadow-sm"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink-navy)]"
             }`}
           >
             Concise Chat
@@ -120,10 +120,10 @@ export function QuestionsPanel({
             type="button"
             onClick={() => onChangeTone("email")}
             aria-pressed={tone === "email"}
-            className={`min-h-[44px] rounded-md px-3 text-xs font-semibold transition-colors ${
+            className={`min-h-[44px] rounded-full px-3.5 text-xs font-semibold transition-colors ${
               tone === "email"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-[#2B4FE0] text-white shadow-sm"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink-navy)]"
             }`}
           >
             Formal Email
@@ -283,7 +283,7 @@ export function QuestionsPanel({
           <button
             type="button"
             onClick={() => onCopy(formattedMessage)}
-            className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+            className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold"
           >
             Copy {tone === "chat" ? "Chat Message" : "Email Draft"}
           </button>

@@ -117,24 +117,24 @@ export function InputComposer({
   return (
     <section
       aria-label="Client Request Input"
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+      className="glass-card-sm p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">
+          <h2 className="text-sm font-semibold text-[var(--ink-navy)]">
             Client Request (Turn 0)
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[var(--ink-muted)]">
             Paste a WhatsApp, email, or Slack message. Press Ctrl+Enter to audit.
           </p>
         </div>
         <span
           className={`text-xs font-mono font-medium ${
             overLimit
-              ? "text-rose-700"
+              ? "text-[var(--status-conflict-fg)]"
               : charCount > 7000
-                ? "text-amber-700"
-                : "text-slate-500"
+                ? "text-[var(--status-unclear-fg)]"
+                : "text-[var(--ink-muted)]"
           }`}
         >
           {charCount.toLocaleString()} / 8,000 chars
@@ -151,10 +151,10 @@ export function InputComposer({
               onChangeRawText(preset.text);
               onChangeProjectType(preset.projectType);
             }}
-            className="min-h-[44px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+            className="min-h-[44px] rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-left text-xs font-medium text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)]"
           >
             <span>{preset.label}</span>
-            <span className="ml-1.5 rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+            <span className="ml-1.5 rounded bg-[var(--ink-blue)]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-blue)]">
               {preset.tag}
             </span>
           </button>
@@ -168,10 +168,10 @@ export function InputComposer({
         rows={hasResult ? 4 : 6}
         placeholder="Paste the raw client message here..."
         aria-label="Client message text"
-        className="mt-3 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+        className="mt-3 w-full rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-3 text-sm text-[var(--ink-navy)] placeholder:text-[var(--ink-muted)]/70 focus:border-[var(--ink-blue)] focus:outline-none"
       />
       {overLimit && (
-        <p className="mt-1 text-xs font-medium text-rose-700">
+        <p className="mt-1 text-xs font-medium text-[var(--status-conflict-fg)]">
           Message exceeds the 8,000 character limit. Please shorten it before analyzing.
         </p>
       )}
@@ -199,10 +199,10 @@ export function InputComposer({
                 type="button"
                 onClick={() => onChangeProjectType(opt.id)}
                 aria-pressed={active}
-                className={`min-h-[44px] rounded-lg border px-3 text-xs font-medium transition-colors ${
+                className={`min-h-[44px] rounded-full border px-3 text-xs font-medium transition-colors ${
                   active
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    ? "border-[#2B4FE0] bg-[#2B4FE0] text-white"
+                    : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
                 }`}
               >
                 {opt.label}
@@ -217,15 +217,15 @@ export function InputComposer({
             role="switch"
             aria-checked={simulateOutage}
             onClick={() => onToggleOutage(!simulateOutage)}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 text-xs font-medium ${
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-xs font-medium ${
               simulateOutage
-                ? "border-amber-400 bg-amber-50 text-amber-900"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                ? "border-amber-400 bg-[var(--status-unclear-bg)] text-[var(--status-unclear-fg)]"
+                : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
             }`}
           >
             <span
               className={`inline-block h-2.5 w-2.5 rounded-full ${
-                simulateOutage ? "bg-amber-600" : "bg-slate-300"
+                simulateOutage ? "bg-amber-500" : "bg-slate-300"
               }`}
             />
             <span>Simulate API Outage</span>
@@ -235,7 +235,7 @@ export function InputComposer({
             type="button"
             onClick={onAnalyze}
             disabled={!canSubmit}
-            className="min-h-[44px] rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+            className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none"
           >
             {isAnalyzing ? "Auditing..." : hasResult ? "Re-Audit Scope" : "Audit Scope"}
           </button>
@@ -243,7 +243,7 @@ export function InputComposer({
       </div>
 
       {/* Honest Privacy Badge */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2 text-xs text-[var(--ink-muted)]">
         <div className="flex items-center gap-2">
           <svg
             className="h-4 w-4 shrink-0 text-emerald-700"

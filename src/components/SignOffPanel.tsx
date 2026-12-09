@@ -58,11 +58,11 @@ export function SignOffPanel({
 
   return (
     <div className="space-y-4">
-      <div className="print-hide rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <h3 className="text-sm font-semibold text-slate-900">
+      <div className="print-hide glass-surface-solid p-4">
+        <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
           Deterministic Default-Free Sign-Off
         </h3>
-        <p className="mt-1 text-xs text-slate-600">
+        <p className="mt-1 text-xs text-[var(--ink-muted)]">
           Zero AI-invented text: every line is a verbatim client quote, explicitly marked &ldquo;Added by builder, please confirm&rdquo;, or &ldquo;To be confirmed&rdquo;. Generated 100% deterministically from verified ledger facts, and revisions appear only if opted in below.
         </p>
 
@@ -157,7 +157,7 @@ export function SignOffPanel({
         </div>
       </div>
 
-      <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-white p-4 font-sans text-sm leading-relaxed text-slate-900">
+      <pre className="whitespace-pre-wrap rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 font-mono text-xs leading-relaxed text-[var(--ink-navy)]">
         {displaySignOffText}
       </pre>
 
@@ -165,21 +165,21 @@ export function SignOffPanel({
         <button
           type="button"
           onClick={() => window.print()}
-          className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+          className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
         >
           Print / Save as PDF
         </button>
         <button
           type="button"
           onClick={handleDownloadMd}
-          className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+          className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
         >
           Download .md
         </button>
         <button
           type="button"
           onClick={() => onCopy(displaySignOffText)}
-          className="min-h-[44px] rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+          className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold"
         >
           Copy Sign-Off
         </button>

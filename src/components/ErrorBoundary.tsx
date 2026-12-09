@@ -39,7 +39,7 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="mx-auto my-12 max-w-lg rounded-xl border border-rose-300 bg-rose-50 p-6 text-rose-950 shadow-sm">
+        <div className="glass-surface-solid mx-auto my-12 max-w-lg border-rose-300 p-6 text-rose-950">
           <h2 className="text-lg font-semibold">Workspace encountered an error</h2>
           <p className="mt-2 text-sm text-rose-900">
             {this.state.message}
@@ -48,14 +48,14 @@ export class ErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={this.handleReset}
-              className="min-h-[44px] rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-900 hover:bg-rose-100"
+              className="min-h-[44px] rounded-full border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-900 hover:bg-rose-100"
             >
               Try Again
             </button>
             <button
               type="button"
               onClick={this.handleWipeAndReload}
-              className="min-h-[44px] rounded-lg bg-rose-700 px-4 py-2 text-sm font-medium text-white hover:bg-rose-800"
+              className="min-h-[44px] rounded-full bg-rose-700 px-4 py-2 text-sm font-medium text-white hover:bg-rose-800"
             >
               Clear Saved Data & Reload
             </button>

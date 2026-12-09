@@ -152,28 +152,28 @@ export function ReplyLoopModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#070B1D]/65 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reply-loop-title"
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+      <div className="glass-surface-solid max-h-[90vh] w-full max-w-2xl overflow-y-auto p-5 shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--glass-border-subtle)] pb-3">
           <div>
             <h2
               id="reply-loop-title"
-              className="text-base font-semibold text-slate-900"
+              className="text-base font-semibold text-[var(--ink-navy)]"
             >
               Client Reply Diff Loop (Turn 0 → Turn {nextTurnId})
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
               Paste the client&apos;s WhatsApp or email reply to preview PROMOTE, SUPERSEDE, CONFLICT_LOCK, and manual-edit protections before applying.
             </p>
           </div>
           <button
             type="button"
             onClick={handleResetAndClose}
-            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            className="min-h-[44px] min-w-[44px] rounded-full border border-[var(--glass-border-subtle)] px-3 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
           >
             Close
           </button>
@@ -223,7 +223,7 @@ export function ReplyLoopModal({
                 type="button"
                 disabled={!canPreview}
                 onClick={handlePreviewDiff}
-                className="min-h-[44px] rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-500"
+                className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none"
               >
                 {loading ? "Computing Diff..." : "Preview Diff"}
               </button>
