@@ -121,9 +121,6 @@ No user accounts, databases, or cloud sync. No on-device ONNX/Transformers model
 | **tsx** | 4.23.15 | Runs `eval/run.ts` under TypeScript. |
 | **Vercel** | Deployment target | Hosts the Next.js app (https://brief-ready-jyo-scope-plum.vercel.app/). |
 | **Gemini API** | `gemini-3.5-flash-lite` default; free tier | Track B extraction only. Prompts are PII-masked; the model is treated as untrusted and all output passes the deterministic firewall. No fine-tuning. |
-| **Antigravity IDE** | Development environment | Used for coding and editing during the build. |
-| **OpenCode** | Agentic coding assistant | Used for implementation, review, documentation, and eval harness work. |
-| **Gemini chat** | Planning assistant | Used for planning and architecture discussion. No real client PII was entered into chat. |
 
 **Originality:** the 30 eval cases, demo texts, regexes, presets, and test expectations were authored for this project. No external repository example, dataset, or template was copied.
 
