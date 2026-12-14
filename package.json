@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:real": "npm run build && playwright test e2e/real-api.spec.ts",
     "check:core": "node scripts/check-core.mjs",
     "eval": "tsx eval/run.ts",
     "eval:blind": "tsx eval/run.ts --dataset blind",

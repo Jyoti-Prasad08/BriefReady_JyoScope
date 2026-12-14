@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.PORT ?? 3100);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+const IS_WINDOWS = process.platform === "win32";
 
 const MATRIX = [
   {
@@ -45,10 +46,17 @@ export default defineConfig({
       colorScheme: entry.colorScheme,
     },
   })),
-  webServer: {
-    command: `node ./node_modules/next/dist/bin/next start -p ${PORT}`,
-    url: `${BASE_URL}/workspace`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  globalSetup: IS_WINDOWS ? "./e2e/win-webserver.ts" : undefined,
+  webServer: IS_WINDOWS
+    ? undefined
+    : {
+        command: `node ./node_modules/next/dist/bin/next start -p ${PORT}`,
+        url: `${BASE_URL}/workspace`,
+        reuseExistingServer: !process.env.CI,
+        timeout: 120_000,
+        gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+        env: {
+          GEMINI_API_KEY: "",
+        },
+      },
 });
