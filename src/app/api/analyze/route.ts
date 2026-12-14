@@ -6,7 +6,8 @@ import { maskWithOffsetMap } from "@/lib/core/privacy";
 import { segmentText } from "@/lib/core/segmenter";
 import { analyzeDeterministic } from "@/lib/core/trackA";
 import { extractBlockedProposals } from "@/lib/core/verifier";
-import { extractWithGemini, type E2EGeminiFault } from "@/lib/llm/gemini";
+import type { E2EGeminiFault } from "@/lib/llm/gemini";
+import { extractWithFailover } from "@/lib/llm/resilient";
 import {
   ProjectTypeSchema,
   WorkflowModeSchema,
@@ -108,6 +109,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       {
         mode: "deterministic_fallback",
         fallbackReason: "simulated_outage",
+        provider: null,
         ledger: trackA.ledger,
         draft,
         checklist,
@@ -129,12 +131,15 @@ export async function POST(request: Request): Promise<NextResponse> {
       : undefined;
 
   try {
-    const geminiRes = await extractWithGemini(maskedText, {
+    // Gemini first; optional secondary provider (Groq) on 429/503/timeout.
+    // Both providers receive only PII-masked text and their output must pass
+    // verifyTrackBProposals() + monotonicMerge() below.
+    const llmRes = await extractWithFailover(maskedText, {
       projectTypeHint: projectTypeOverride,
       e2eFault,
     });
 
-    if (!geminiRes.ok) {
+    if (!llmRes.ok) {
       assertSafetyInvariants(trackA.ledger);
       const { draft, checklist, topBlockers } = buildBrief(trackA.ledger, {
         workflowMode,
@@ -142,7 +147,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json(
         {
           mode: "deterministic_fallback",
-          fallbackReason: geminiRes.reason,
+          fallbackReason: llmRes.reason,
+          provider: null,
           ledger: trackA.ledger,
           draft,
           checklist,
@@ -159,12 +165,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       maskedText,
       maskedText,
       [],
-      geminiRes.data.requirements,
+      llmRes.data.requirements,
       clauses,
       0
     );
     const blockedByCode = extractBlockedProposals(
-      geminiRes.data.requirements,
+      llmRes.data.requirements,
       verifiedTrackB
     );
 
@@ -184,6 +190,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json(
       {
         mode: "hybrid_verified",
+        provider: llmRes.provider,
         ledger: ledgerWithMode,
         draft,
         checklist,
@@ -202,6 +209,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       {
         mode: "deterministic_fallback",
         fallbackReason: "unexpected_error",
+        provider: null,
         ledger: trackA.ledger,
         draft,
         checklist,

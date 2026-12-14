@@ -90,6 +90,16 @@ const FALLBACK_REASON_LABELS: Record<string, string> = {
   local_only: "kept local by your choice",
 };
 
+const PROVIDER_LABELS: Record<string, string> = {
+  gemini: "Gemini",
+  groq: "Groq",
+};
+
+export function formatProviderLabel(provider: string | null | undefined): string {
+  const key = (provider ?? "").trim().toLowerCase();
+  return PROVIDER_LABELS[key] ?? "";
+}
+
 export function formatFallbackBadgeText(
   fallbackReason: string | null | undefined,
   prefix = "Offline Rules"

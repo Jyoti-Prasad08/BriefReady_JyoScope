@@ -6,7 +6,8 @@ import { monotonicMerge, verifyTrackBProposals } from "@/lib/core/merge";
 import { maskWithOffsetMap } from "@/lib/core/privacy";
 import { segmentText } from "@/lib/core/segmenter";
 import { analyzeDeterministic } from "@/lib/core/trackA";
-import { extractWithGemini } from "@/lib/llm/gemini";
+import type { LlmProviderId } from "@/lib/llm/resilient";
+import { extractWithFailover } from "@/lib/llm/resilient";
 import {
   ScopeLedgerSchema,
   UserDraftSchema,
@@ -117,20 +118,23 @@ export async function POST(request: Request): Promise<NextResponse> {
     ? "simulated_outage"
     : undefined;
   let replyClaims: VerifiedRequirement[] = replyTrackA.ledger.requirements;
+  let llmProvider: LlmProviderId | null = null;
 
   if (!simulateOutage) {
     try {
-      const geminiRes = await extractWithGemini(maskedReplyText, {
+      // Gemini first; secondary provider only on 429/503/timeout. Output is
+      // always re-verified through the firewall before merging.
+      const llmRes = await extractWithFailover(maskedReplyText, {
         projectTypeHint: ledger.project_type,
       });
 
-      if (geminiRes.ok) {
+      if (llmRes.ok) {
         const replyClauses = segmentText(maskedReplyText);
         const verifiedB = verifyTrackBProposals(
           maskedReplyText,
           maskedReplyText,
           [],
-          geminiRes.data.requirements,
+          llmRes.data.requirements,
           replyClauses,
           nextTurnId
         );
@@ -139,9 +143,10 @@ export async function POST(request: Request): Promise<NextResponse> {
         });
         replyClaims = mergedReply.requirements;
         mode = "hybrid_verified";
+        llmProvider = llmRes.provider;
         fallbackReason = undefined;
       } else {
-        fallbackReason = geminiRes.reason;
+        fallbackReason = llmRes.reason;
       }
     } catch {
       fallbackReason = "unexpected_error";
@@ -167,6 +172,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   return NextResponse.json(
     {
       mode,
+      provider: llmProvider,
       ...(fallbackReason ? { fallbackReason } : {}),
       diff: reconciled.diffActions,
       previewLedger: reconciled.previewLedger,

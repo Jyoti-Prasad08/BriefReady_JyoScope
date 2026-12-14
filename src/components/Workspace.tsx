@@ -19,7 +19,7 @@ import { analyzeDeterministic } from "@/lib/core/trackA";
 import type { BlockedProposalEntry } from "@/lib/core/verifier";
 import type { WhatsAppCleanResult } from "@/lib/core/whatsapp";
 import { buildDemoBriefIndex } from "@/lib/demoWorkspace";
-import { formatFallbackBadgeText } from "@/lib/displayLabels";
+import { formatFallbackBadgeText, formatProviderLabel } from "@/lib/displayLabels";
 import type {
   AudioTranscriptSegment,
   ImageRegion,
@@ -190,6 +190,7 @@ export function Workspace() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<AnalysisMode>("idle");
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const [aiProvider, setAiProvider] = useState<"gemini" | "groq" | null>(null);
   const [retryAfterSeconds, setRetryAfterSeconds] = useState(0);
   const [promptInjectionDetected, setPromptInjectionDetected] = useState(false);
   const [blockedByCode, setBlockedByCode] = useState<BlockedProposalEntry[]>(
@@ -953,6 +954,7 @@ export function Workspace() {
 
       if (!response.ok) {
         setAnalysisMode("deterministic_fallback");
+        setAiProvider(null);
         setFallbackReason(`http_${response.status}`);
         if (response.status === 429) {
           const rawRetry = response.headers.get("Retry-After");
@@ -966,6 +968,7 @@ export function Workspace() {
 
       const json = (await response.json()) as {
         mode: "hybrid_verified" | "deterministic_fallback";
+        provider?: "gemini" | "groq" | null;
         fallbackReason?: string;
         ledger: ScopeLedger;
         promptInjectionDetected?: boolean;
@@ -990,6 +993,7 @@ export function Workspace() {
       setLedger(projectedLedger);
       setDraft(hybridBuilt.draft);
       setAnalysisMode(json.mode);
+      setAiProvider(json.mode === "hybrid_verified" ? (json.provider ?? null) : null);
       setFallbackReason(json.fallbackReason ?? null);
       if (
         json.mode === "deterministic_fallback" &&
@@ -1006,6 +1010,7 @@ export function Workspace() {
     } catch (err) {
       if (requestId !== analyzeSeqRef.current) return;
       setAnalysisMode("deterministic_fallback");
+      setAiProvider(null);
       const isAbort = err instanceof Error && err.name === "AbortError";
       const isBrowserOffline =
         typeof navigator !== "undefined" && navigator.onLine === false;
@@ -1387,7 +1392,11 @@ export function Workspace() {
                     }`}
                   >
                     {analysisMode === "hybrid_verified"
-                      ? t(locale, "hybridVerified")
+                      ? `${t(locale, "hybridVerified")}${
+                          aiProvider
+                            ? ` · ${formatProviderLabel(aiProvider)}`
+                            : ""
+                        }`
                       : analysisMode === "trackA_only"
                         ? t(locale, "instantTrackA")
                         : formatFallbackBadgeText(
