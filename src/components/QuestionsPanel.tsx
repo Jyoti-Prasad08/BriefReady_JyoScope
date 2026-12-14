@@ -5,6 +5,7 @@ import {
   formatQuestionsAsChat,
   formatQuestionsAsEmail,
 } from "@/lib/core/briefBuilder";
+import { encodeClientLinkPayload } from "@/lib/core/clientLink";
 import { DECISION_RUBRIC, getDecisionPriority } from "@/lib/core/rubric";
 import type { DraftQuestion, ProjectType } from "@/lib/schemas";
 import { StatusBadge } from "./StatusBadge";
@@ -27,6 +28,12 @@ export function QuestionsPanel({
   const [clientName, setClientName] = useState("");
   const [senderName, setSenderName] = useState("");
   const [includeOptionCodes, setIncludeOptionCodes] = useState(true);
+  const [linkWarning, setLinkWarning] = useState<string | null>(null);
+
+  const clientLinkResult = useMemo(
+    () => encodeClientLinkPayload(questions, projectType),
+    [questions, projectType]
+  );
 
   const activeQuestions = useMemo(
     () => questions.filter((q) => !q.answered),
@@ -81,6 +88,18 @@ export function QuestionsPanel({
     const [item] = copy.splice(index, 1);
     copy.splice(target, 0, item);
     onChangeQuestions(copy);
+  };
+
+  const handleGenerateClientLink = () => {
+    if (!clientLinkResult.fragment) {
+      setLinkWarning(clientLinkResult.warning);
+      return;
+    }
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const url = `${origin}/r#${clientLinkResult.fragment}`;
+    setLinkWarning(clientLinkResult.warning);
+    onCopy(url);
   };
 
   return (
@@ -140,7 +159,19 @@ export function QuestionsPanel({
         <ol className="space-y-2.5">
           {questions.map((q, idx) => {
             const isP0 = getDecisionPriority(q.decision, projectType) === "P0";
-            return (
+            const handleGenerateClientLink = () => {
+    if (!clientLinkResult.fragment) {
+      setLinkWarning(clientLinkResult.warning);
+      return;
+    }
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const url = `${origin}/r#${clientLinkResult.fragment}`;
+    setLinkWarning(clientLinkResult.warning);
+    onCopy(url);
+  };
+
+  return (
               <li
                 key={q.id}
                 className={`rounded-xl border p-3 ${
@@ -280,14 +311,30 @@ export function QuestionsPanel({
             />
             Include option codes (1A, 1B...)
           </label>
-          <button
-            type="button"
-            onClick={() => onCopy(formattedMessage)}
-            className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold"
-          >
-            Copy {tone === "chat" ? "Chat Message" : "Email Draft"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={clientLinkResult.includedCount === 0}
+              onClick={handleGenerateClientLink}
+              className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] disabled:opacity-40"
+            >
+              Generate client link
+            </button>
+            <button
+              type="button"
+              onClick={() => onCopy(formattedMessage)}
+              className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold"
+            >
+              Copy {tone === "chat" ? "Chat Message" : "Email Draft"}
+            </button>
+          </div>
         </div>
+
+        {(linkWarning || clientLinkResult.truncated) && (
+          <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {linkWarning ?? clientLinkResult.warning}
+          </p>
+        )}
       </div>
     </div>
   );
