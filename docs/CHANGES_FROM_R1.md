@@ -79,3 +79,16 @@ The three named improvements are:
 3. **Instant-Fallback, Pre-AI Privacy Shield & 3-Way Eval Harness** — implemented in `src/lib/core/trackA.ts`, `src/lib/core/privacy.ts`, `eval/run.ts`, and `eval/REPORT.md`.
 
 The live numbers live in `eval/REPORT.md`; they are generated, not copied from a slide.
+
+## 6. Round 2 → Round 3 (v3.0)
+
+Round 3 focuses on **Usability, Completeness, Reliability, and Documentation** without violating the zero-IO core (`src/lib/core/`) or the fail-closed verification invariant. Items not yet built are marked **planned**.
+
+| Round 3 commitment | Target area / files | Status |
+| --- | --- | --- |
+| Onboarding, `.env.example`, `.env.local` & Vercel setup, accurate architecture diagram, dated roadmap | `.env.example`, `README.md`, `CHANGELOG.md`, `docs/CHANGES_FROM_R1.md` | Done (P1) |
+| Dynamic eval dataset count in generated report | `eval/run.ts` | Done (P1) |
+| Server-side PII masking in API routes (defense-in-depth beyond client masking) | `src/app/api/analyze/route.ts`, `src/app/api/reconcile-reply/route.ts` | **Planned** (P2) |
+| Expanded deterministic guards & regression tests | `src/lib/core/trackA.ts`, `src/lib/core/verifier.ts`, `tests/` | **Planned** (P3) |
+| Workspace UX, accessibility, and export ergonomics | `src/components/` | **Planned** (P4) |
+| Locked blind held-out eval & v3.0 release verification | `eval/blind.json`, `eval/run.ts`, `eval/REPORT.md` | **Planned** (P5) |

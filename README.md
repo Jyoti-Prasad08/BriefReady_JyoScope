@@ -1,4 +1,4 @@
-# BriefReady v2.0
+# BriefReady v3.0
 
 Paste a messy client request. Get a scope brief that separates **confirmed facts**, **unclear wording**, and **missing decisions** — with exact quotes, a deliverables checklist, prioritised questions, a Turn 0→1 reply loop, and a deterministic sign-off.
 
@@ -25,13 +25,18 @@ Paste a messy client request. Get a scope brief that separates **confirmed facts
 - Simulated API outage toggle and Track A fallback.
 - 3-mode eval harness: Raw Gemini baseline, Track A only, and Full Hybrid Verified.
 
+## What Changed in Round 3
+
+- **P1 — Docs & onboarding (done):** Added `.env.example`, updated `README.md` with `.env.local` and Vercel setup instructions, corrected the architecture diagram to reflect client-side PII masking in `BriefEditor.tsx` / client components, added `CHANGELOG.md` and a Round 3 section in `docs/CHANGES_FROM_R1.md`, and replaced the hardcoded `20 synthetic cases` count in `eval/run.ts` with `${dataset.cases.length}`.
+- **P2–P5 — Security, Core Guards, UX, and Blind Held-Out Eval (planned):** Server-side PII masking in `/api/analyze` and `/api/reconcile-reply`, expanded deterministic guards, workspace UX/accessibility polish, and a locked blind held-out evaluation are planned for upcoming phases and are **not yet implemented**.
+
 ## Architecture summary
 
 ```text
 Browser (Next.js App Router)
-  ├─ InputComposer + VerbatimPane + AuditTabs (5 tabs)
+  ├─ InputComposer + BriefEditor.tsx + VerbatimPane + AuditTabs (5 tabs)
+  │    └─ privacy.maskWithOffsetMap()        → client-side maskedText + offset segments
   ├─ /api/analyze
-  │    ├─ privacy.maskWithOffsetMap()        → maskedText + offset segments
   │    ├─ Track A: analyzeDeterministic()    → pure, zero-IO, <20 ms fallback
   │    ├─ Track B: Gemini (masked text)      → ProposedRequirement[]
   │    ├─ verifyTrackBProposals()            → 5-stage firewall + span projection
@@ -49,6 +54,16 @@ Browser (Next.js App Router)
 
 Prerequisites: Node.js 20+ and npm.
 
+1. Copy `.env.example` to `.env.local` and configure your environment variables:
+
+```bash
+cp .env.example .env.local
+```
+
+Set `GEMINI_API_KEY` (optional: leave blank to run Track A deterministic-only mode), `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`), and `NEXT_PUBLIC_GEMINI_TIER` (`free` or `paid`).
+
+2. Install dependencies and run checks:
+
 ```bash
 npm ci
 npm run typecheck
@@ -56,13 +71,19 @@ npm run check:core
 npm test
 ```
 
-Run the app:
+3. Run the app:
 
 ```bash
 npm run dev
 ```
 
 Open `http://localhost:3000`.
+
+### Vercel deployment
+
+1. Import the repository into Vercel (Next.js App Router preset, root directory `.`).
+2. In **Project Settings → Environment Variables**, add `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-3.5-flash-lite`), and `NEXT_PUBLIC_GEMINI_TIER` (`free` or `paid`).
+3. Deploy; `/api/analyze` and `/api/reconcile-reply` automatically degrade to Track A deterministic mode if `GEMINI_API_KEY` is unset or rate-limited.
 
 Run the eval harness offline (no API key, no network):
 
@@ -85,12 +106,30 @@ Optional model override: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). The e
 
 ## Eval and documentation
 
+Latest measured run from [`eval/REPORT.md`](eval/REPORT.md) (**30 synthetic cases**, Live Gemini `gemini-3.5-flash-lite`, executed `2026-12-08T16:03:28.360Z`):
+
+| Mode | FCR (False / Confirmed) | Exact Span Precision | Critical Blocker Recall | Fault Resilience | Must-confirm Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Raw Gemini Baseline | 5.4% (4/74) | 98.8% | 87.5% | 0.0% | 71.9% |
+| Track A Deterministic Only | 0.0% (0/69) | 100.0% | 100.0% | 100.0% | 73.4% |
+| Full Hybrid Verified | 0.0% (0/88) | 100.0% | 100.0% | 100.0% | 87.5% |
+
 - [`eval/REPORT.md`](eval/REPORT.md) — generated 3-mode results, exact measured FCR, span precision, blocker recall, fault resilience, latency, and the honest **What Still Fails** autopsy.
+- [`CHANGELOG.md`](CHANGELOG.md) — Round 2 and Round 3 (implemented vs planned) change log.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — four architecture trade-offs.
-- [`docs/CHANGES_FROM_R1.md`](docs/CHANGES_FROM_R1.md) — 20 R1 categories → 12 decisions; 6 tabs → 5 tabs + modal.
+- [`docs/CHANGES_FROM_R1.md`](docs/CHANGES_FROM_R1.md) — Round 1 → Round 2 → Round 3 mapping and scope status.
 - [`docs/USER_FEEDBACK.md`](docs/USER_FEEDBACK.md) — empty, structured template for 3–5 real peer/freelancer sessions. No fabricated feedback.
 - [`src/docs/SPEC.md`](src/docs/SPEC.md) — the implementation blueprint.
 - [`src/docs/PS.md`](src/docs/PS.md) — the problem statement.
+
+## Post-Round-3 Roadmap
+
+| Target Date | Milestone | Measurable Target |
+| --- | --- | --- |
+| 2027-01-15 | Server-side PII masking & API hardening | 100% of `/api/analyze` and `/api/reconcile-reply` requests masked server-side before Track B, 0 unmasked PII leaks in route tests |
+| 2027-02-01 | Deterministic guard & recall expansion | ≥90% Must-confirm Recall on synthetic + blind held-out cases while maintaining 0.0% FCR and 100.0% Exact Span Precision |
+| 2027-02-15 | Usability & accessibility pass | 0 critical/serious axe accessibility violations across all 5 workspace tabs and Reply Loop modal |
+| 2027-03-01 | Locked blind held-out evaluation | 100% invariant pass rate and 0.0% FCR on `eval/blind.json` with reproducible `eval/REPORT.md` |
 
 ## Honest limitations
 
