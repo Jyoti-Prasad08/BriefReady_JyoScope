@@ -1,6 +1,6 @@
 {
   "name": "briefready",
-  "version": "0.1.0",
+  "version": "3.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -12,6 +12,7 @@
     "test:e2e": "playwright test",
     "test:e2e:real": "npm run build && playwright test e2e/real-api.spec.ts",
     "check:core": "node scripts/check-core.mjs",
+    "gen:metrics": "node scripts/gen-metrics.mjs",
     "eval": "tsx eval/run.ts",
     "eval:blind": "tsx eval/run.ts --dataset blind",
     "eval:blind:mock": "tsx eval/run.ts --dataset blind --mock",

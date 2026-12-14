@@ -33,22 +33,23 @@ export function TryItSection({
             Clarity before commitment.
           </h2>
           <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-[#C9D6FF] sm:text-base">
-            Paste a messy client thread, audit every line against exact UTF-16
-            spans, and ship a default-free Sign-Off.
+            Paste a messy client thread, get the exact questions to ask, and send a clean scope summary with zero guessed defaults.
           </p>
 
           <div className="relative mt-8 inline-flex flex-col items-center">
-            <div className="relative inline-flex items-center justify-center">
-              <span
-                aria-hidden="true"
-                className="cta-ripple-ring pointer-events-none absolute -inset-2 rounded-full border border-white/45"
-              />
+            <div className="relative flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/workspace"
                 className="cta-blue-pill relative inline-flex min-h-[48px] items-center gap-2 rounded-full px-7 py-3 text-sm font-semibold sm:text-base"
               >
                 <span>Open the workbench</span>
                 <span aria-hidden="true">→</span>
+              </Link>
+              <Link
+                href="/workspace?demo=1"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-white/40 bg-white/10 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/20 sm:text-base"
+              >
+                <span>Open Demo Workspace</span>
               </Link>
             </div>
             <span className="mt-3 font-mono text-xs text-[#C9D6FF]">

@@ -220,7 +220,7 @@ function buildPriorityQuestions(
     (existingQuestions ?? []).map((q) => [q.decision, q])
   );
 
-  const ordered = getOrderedDecisions(projectType, workflowMode);
+  const ordered = getOrderedDecisions(projectType, workflowMode, rawSource);
   const questions: DraftQuestion[] = [];
   const seenDecisions = new Set<DecisionKey>();
 
@@ -281,7 +281,10 @@ function buildPriorityQuestions(
       decision: entry.key,
       question: optionSpec
         ? optionSpec.question
-        : formatCanonicalQuestion(entry.key, vagueQuote, workflowMode),
+        : formatCanonicalQuestion(entry.key, vagueQuote, workflowMode, {
+            projectType,
+            rawSource,
+          }),
       vague_quote: optionSpec ? optionSpec.exactQuote : vagueQuote,
       answered: prev?.answered ?? false,
       answered_in_turn: prev?.answered_in_turn ?? null,
@@ -347,9 +350,10 @@ export function formatQuestionsAsEmail(
     includeOptionCodes?: boolean;
   }
 ): string {
-  const projectLabel = options?.projectType
-    ? `${options.projectType} project`
-    : "project";
+  const projectLabel =
+    options?.projectType && options.projectType !== "general"
+      ? `${options.projectType} project`
+      : "project";
   const subject =
     options?.subject?.trim() ||
     `Quick scope questions for your ${projectLabel}`;
@@ -511,4 +515,109 @@ export function buildBrief(
     checklist,
     topBlockers,
   };
+}
+
+export interface UnclearSummaryLine {
+  decision: DecisionKey;
+  label: string;
+  text: string;
+  kind: "conflict" | "vague" | "missing";
+}
+
+/**
+ * Produces 3 to 5 plain-language lines summarizing what is still unclear or conflicting
+ * for the outcome-first workspace view, with zero internal status/audit jargon.
+ */
+export function buildUnclearSummaryLines(
+  ledger: ScopeLedger,
+  draft: UserDraft,
+  topBlockers: DecisionKey[],
+  maxLines = 5
+): UnclearSummaryLine[] {
+  const activeReqs = ledger.requirements.filter(
+    (r) => r.superseded_by_turn === null
+  );
+  const workflowMode = ledger.workflow_mode ?? draft.workflow_mode ?? "new_project";
+  const rawSource = ledger.turns.map((t) => t.raw_source).join("\n");
+
+  const lines: UnclearSummaryLine[] = [];
+  const seen = new Set<DecisionKey>();
+
+  const pushDecision = (decision: DecisionKey) => {
+    if (seen.has(decision) || lines.length >= maxLines) return;
+    const field = draft.fields[decision];
+    if (field?.edited) return;
+    const status = field?.status ?? "Missing";
+    if (status === "Confirmed" || status === "Excluded") return;
+    if (
+      isDecisionSuppressed(decision, status, ledger.project_type, {
+        workflowMode,
+        rawSource,
+      })
+    ) {
+      return;
+    }
+
+    seen.add(decision);
+    const label = DECISION_RUBRIC[decision].label;
+    const forKey = activeReqs.filter((r) => r.decision === decision);
+
+    if (status === "Conflict Locked") {
+      const conflictQuotes = forKey
+        .filter((r) => r.final_status === "Conflict Locked" && r.evidence_quote)
+        .map((r) => `“${r.evidence_quote}”`)
+        .slice(0, 2);
+      const detail =
+        conflictQuotes.length >= 2
+          ? `Two conflicting details (${conflictQuotes.join(" vs ")}) — confirm which one applies.`
+          : "Conflicting details found — confirm which one applies.";
+      lines.push({ decision, label, text: detail, kind: "conflict" });
+      return;
+    }
+
+    const unclearReq = forKey.find(
+      (r) =>
+        (r.final_status === "Unclear" || r.final_status === "Needs Review") &&
+        r.verification_status !== "unverified_flagged" &&
+        !r.verifierTrace.includes("REJECT_INSTRUCTION_QUARANTINE") &&
+        Boolean(r.evidence_quote?.trim())
+    );
+    if (unclearReq?.evidence_quote) {
+      lines.push({
+        decision,
+        label,
+        text: `They wrote “${unclearReq.evidence_quote}” — still needs a specific answer.`,
+        kind: "vague",
+      });
+      return;
+    }
+
+    const questionPrompt = formatCanonicalQuestion(decision, null, workflowMode, {
+      projectType: ledger.project_type,
+      rawSource,
+    });
+    lines.push({
+      decision,
+      label,
+      text: `Not mentioned yet — ${questionPrompt}`,
+      kind: "missing",
+    });
+  };
+
+  for (const q of draft.questions) {
+    if (!q.answered) {
+      pushDecision(q.decision);
+    }
+  }
+  for (const d of topBlockers) {
+    pushDecision(d);
+  }
+  if (lines.length < 3) {
+    for (const d of DECISION_ORDER) {
+      if (lines.length >= 3) break;
+      pushDecision(d);
+    }
+  }
+
+  return lines.slice(0, maxLines);
 }

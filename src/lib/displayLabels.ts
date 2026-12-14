@@ -1,4 +1,35 @@
-import type { DiffActionType, VerifiedRequirement } from "@/lib/schemas";
+import type {
+  DiffActionType,
+  RequirementStatus,
+  VerifiedRequirement,
+} from "@/lib/schemas";
+
+export const STATUS_PLAIN_LABELS: Record<RequirementStatus, string> = {
+  Confirmed: "Confirmed",
+  Excluded: "Not included",
+  Unclear: "Unclear",
+  "Needs Review": "Check wording",
+  "Conflict Locked": "Pick one",
+  Missing: "Not mentioned",
+};
+
+export const STATUS_TECHNICAL_LABELS: Record<RequirementStatus, string> = {
+  Confirmed: "Confirmed",
+  Excluded: "Excluded",
+  Unclear: "Unclear",
+  "Needs Review": "Needs Review",
+  "Conflict Locked": "Conflict Locked",
+  Missing: "Missing",
+};
+
+export function formatStatusLabel(
+  status: RequirementStatus,
+  technical = false
+): string {
+  return technical
+    ? STATUS_TECHNICAL_LABELS[status]
+    : STATUS_PLAIN_LABELS[status];
+}
 
 export const DIFF_ACTION_DISPLAY_LABELS: Record<DiffActionType, string> = {
   PROMOTE: "Answered",
@@ -46,13 +77,16 @@ export function formatVerificationStatus(
 const FALLBACK_REASON_LABELS: Record<string, string> = {
   http_429: "API busy, switched to instant local check",
   rate_limited_429: "API busy, switched to instant local check",
+  http_413: "message too long for AI, running local check",
   missing_api_key: "local mode",
   simulated_outage: "simulated outage",
+  offline: "browser offline, running local check",
   network_error: "connection unavailable, running local check",
   timeout: "AI timed out, running local check",
   unavailable_503: "AI service unavailable, running local check",
   invalid_json_or_zod: "AI format rejected, running local check",
   tour_preview: "interactive tour preview",
+  demo_workspace: "demo workspace",
 };
 
 export function formatFallbackBadgeText(

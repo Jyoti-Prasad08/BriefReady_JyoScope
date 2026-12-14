@@ -185,12 +185,12 @@ export function ReplyLoopModal({
   useEffect(() => {
     if (isOpen && prefilledReplyText) {
       setReplyText(prefilledReplyText);
-      setModeOverride("diff");
+      setModeOverride(initialMode);
       setPreview(null);
       setCreepReport(null);
       setErrorMsg(null);
     }
-  }, [isOpen, prefilledReplyText]);
+  }, [isOpen, prefilledReplyText, initialMode]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -263,7 +263,21 @@ export function ReplyLoopModal({
         promptInjectionDetected?: boolean;
       };
       if (!res.ok || !json.previewLedger || !json.diff) {
-        setErrorMsg(json.error || "Failed to reconcile client reply.");
+        if (res.status === 429) {
+          const retryRaw = res.headers.get("Retry-After");
+          const waitSec = retryRaw ? Number.parseInt(retryRaw, 10) : NaN;
+          setErrorMsg(
+            Number.isFinite(waitSec) && waitSec > 0
+              ? `Too many requests — please wait ${waitSec}s before previewing again.`
+              : "Too many requests — please wait a few seconds before previewing again."
+          );
+        } else if (res.status === 413) {
+          setErrorMsg(
+            "Reply exceeds the 8,000-character limit. Please shorten or split it into two replies."
+          );
+        } else {
+          setErrorMsg(json.error || "Failed to reconcile client reply.");
+        }
         return;
       }
 

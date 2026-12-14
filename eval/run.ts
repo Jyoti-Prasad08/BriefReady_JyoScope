@@ -1384,7 +1384,7 @@ function buildReport(
   }
   lines.push("- The deterministic guards are cue-based (English + Hinglish). Unseen slang, mixed scripts, or unusual punctuation can still evade a cue.");
   lines.push("- PII masking is regex-based (enforced client-side and server-side before Track B). It covers common email, phone, UPI, URL, and ID shapes; it is not a formal DLP system.");
-  lines.push("- The workspace supports sequential Turn 0→N replies in the Reply Loop modal (plus zero-DB `#r=` reply links and Post-Sign-Off Scope-Creep Check), while the eval harness measures single-turn and Turn 0→1 transitions.");
+  lines.push("- The workspace supports sequential Turn 0→N replies in the Reply Loop modal (plus zero-DB `/r#` reply links and Post-Sign-Off Scope-Creep Check), while the eval harness measures single-turn and Turn 0→1 transitions.");
   lines.push("- The app has no database, accounts, or cloud sync; this eval measures the pure zero-IO core and serverless fallback path.");
   lines.push("");
   lines.push("## Reproduce");

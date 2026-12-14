@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import {
   ADDED_BY_YOU,
   buildBriefText,
+  buildClientSafeBriefText,
   fieldInputValue,
   normalizeFieldEdit,
   TBC,
@@ -33,10 +34,13 @@ export function BriefEditor({
   onCopy: (text: string) => void;
 }) {
   const [maskPiiOnExport, setMaskPiiOnExport] = useState(true);
+  const [clientSafePreview, setClientSafePreview] = useState(false);
   const activeReqs = ledger.requirements.filter(
     (r) => r.superseded_by_turn === null
   );
-  const rawBriefText = buildBriefText(ledger, draft.fields);
+  const rawBriefText = clientSafePreview
+    ? buildClientSafeBriefText(ledger, draft.fields)
+    : buildBriefText(ledger, draft.fields);
   const exportBriefText = maskPiiOnExport
     ? maskWithOffsetMap(rawBriefText).maskedText
     : rawBriefText;
@@ -45,9 +49,39 @@ export function BriefEditor({
     <div className="space-y-3">
       <div className="print-hide flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2 text-xs text-[var(--ink-muted)]">
         <span>
-          Only verified Confirmed or Excluded details are auto-filled. Unresolved or Conflict Locked items remain <strong>{TBC}</strong>.
+          Only verified confirmed or not-included details are auto-filled. Anything open or conflicting remains <strong>{TBC}</strong>.
         </span>
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Brief view mode"
+            className="inline-flex rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={!clientSafePreview}
+              onClick={() => setClientSafePreview(false)}
+              className={`min-h-[38px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                !clientSafePreview
+                  ? "bg-[#2B4FE0] text-white"
+                  : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+              }`}
+            >
+              Edit Brief
+            </button>
+            <button
+              type="button"
+              aria-pressed={clientSafePreview}
+              onClick={() => setClientSafePreview(true)}
+              className={`min-h-[38px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                clientSafePreview
+                  ? "bg-[#2B4FE0] text-white"
+                  : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+              }`}
+            >
+              Client-Safe Preview
+            </button>
+          </div>
           <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-navy)]">
             <input
               type="checkbox"
@@ -69,7 +103,7 @@ export function BriefEditor({
             onClick={() => onCopy(exportBriefText)}
             className="cta-blue-pill min-h-[44px] shrink-0 rounded-full px-4 text-xs font-semibold"
           >
-            Copy Brief
+            {clientSafePreview ? "Copy Client-Safe Preview" : "Copy Brief"}
           </button>
         </div>
       </div>
@@ -78,7 +112,20 @@ export function BriefEditor({
         {exportBriefText}
       </pre>
 
-      <div className="print-hide space-y-2.5">
+      {clientSafePreview ? (
+        <div
+          aria-label="Client-Safe Brief Preview"
+          className="print-hide rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5"
+        >
+          <p className="mb-2 text-xs text-[var(--ink-muted)]">
+            Clean client-facing summary with internal status tags and trace data hidden.
+          </p>
+          <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[var(--ink-navy)]">
+            {exportBriefText}
+          </pre>
+        </div>
+      ) : (
+        <div className="print-hide space-y-2.5">
         {DECISION_ORDER.map((decision) => {
           const meta = DECISION_RUBRIC[decision];
           const field: DraftField = draft.fields[decision] ?? {
@@ -185,7 +232,8 @@ export function BriefEditor({
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

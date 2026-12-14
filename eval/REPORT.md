@@ -250,7 +250,7 @@ This section is generated from the observed run, not from a wish list. A clean s
 - Executed 47 original synthetic cases across the dev set and the SHA-256-locked blind held-out set. Synthetic coverage is evidence, not a guarantee on arbitrary real-world client messages.
 - The deterministic guards are cue-based (English + Hinglish). Unseen slang, mixed scripts, or unusual punctuation can still evade a cue.
 - PII masking is regex-based (enforced client-side and server-side before Track B). It covers common email, phone, UPI, URL, and ID shapes; it is not a formal DLP system.
-- The workspace supports sequential Turn 0→N replies in the Reply Loop modal (plus zero-DB `#r=` reply links and Post-Sign-Off Scope-Creep Check), while the eval harness measures single-turn and Turn 0→1 transitions.
+- The workspace supports sequential Turn 0→N replies in the Reply Loop modal (plus zero-DB `/r#` reply links and Post-Sign-Off Scope-Creep Check), while the eval harness measures single-turn and Turn 0→1 transitions.
 - The app has no database, accounts, or cloud sync; this eval measures the pure zero-IO core and serverless fallback path.
 
 ## Reproduce

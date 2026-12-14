@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { POST as analyzePost } from "../src/app/api/analyze/route";
 import {
@@ -250,5 +252,52 @@ describe("BriefReady Broader Audience & Vague-Language Upgrades", () => {
     expect(json.draft.workflow_mode).toBe("revision_feedback");
     expect(json.topBlockers).not.toContain("budget");
     expect(json.topBlockers).not.toContain("hosting_deploy");
+  });
+
+  it("7. 'make it pop, you know what I mean' in revision_feedback produces A/B/C/D options without budget/hosting questions and is wired end-to-end", async () => {
+    const req = new Request("http://localhost/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.43" },
+      body: JSON.stringify({
+        maskedText: "make it pop, you know what I mean",
+        workflowMode: "revision_feedback",
+        simulateOutage: true,
+      }),
+    });
+    const res = await analyzePost(req);
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      draft: {
+        workflow_mode?: string;
+        questions: Array<{
+          decision: string;
+          question: string;
+          options?: Array<{ letter: string; text: string }>;
+        }>;
+      };
+      topBlockers: string[];
+    };
+    expect(json.draft.workflow_mode).toBe("revision_feedback");
+    expect(json.topBlockers).not.toContain("budget");
+    expect(json.topBlockers).not.toContain("hosting_deploy");
+    const decisions = json.draft.questions.map((q) => q.decision);
+    expect(decisions).not.toContain("budget");
+    expect(decisions).not.toContain("hosting_deploy");
+
+    const popQ = json.draft.questions.find((q) => q.decision === "assets_design");
+    expect(popQ).toBeDefined();
+    expect(popQ?.options?.map((o) => o.letter)).toEqual(["A", "B", "C", "D"]);
+
+    const workspaceSrc = readFileSync(
+      path.resolve(__dirname, "../src/components/Workspace.tsx"),
+      "utf8"
+    );
+    const auditTabsSrc = readFileSync(
+      path.resolve(__dirname, "../src/components/AuditTabs.tsx"),
+      "utf8"
+    );
+    expect(workspaceSrc).toContain("workflowMode={workflowMode}");
+    expect(workspaceSrc).toContain("onChangeWorkflowMode={handleChangeWorkflowMode}");
+    expect(auditTabsSrc).toContain("workflowMode={activeWorkflowMode}");
   });
 });

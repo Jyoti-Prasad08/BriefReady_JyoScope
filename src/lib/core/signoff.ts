@@ -178,6 +178,114 @@ export function composeSignOff(
 }
 
 /**
+ * Plain-language Client-Safe Sign-Off preview: omits internal status/audit jargon
+ * while preserving the exact verbatim-only, default-free guarantee.
+ */
+export function composeClientSafeSignOff(
+  ledger: ScopeLedger,
+  options?: SignOffOptions,
+  draftFields?: Partial<Record<DecisionKey, DraftField>>
+): string {
+  const active = ledger.requirements.filter(
+    (r) => r.superseded_by_turn === null
+  );
+
+  const editedEntries: { decision: DecisionKey; label: string; value: string }[] =
+    [];
+  const editedDecisions = new Set<DecisionKey>();
+  if (draftFields) {
+    for (const decision of DECISION_ORDER) {
+      const field = draftFields[decision];
+      const trimmed = field?.edited ? field.value.trim() : "";
+      if (field?.edited && trimmed && trimmed !== TBC) {
+        editedDecisions.add(decision);
+        editedEntries.push({
+          decision,
+          label: DECISION_RUBRIC[decision].label,
+          value: trimmed,
+        });
+      }
+    }
+  }
+
+  const confirmed = active.filter(
+    (r) => r.final_status === "Confirmed" && !editedDecisions.has(r.decision)
+  );
+  const notIncluded = active.filter((r) => r.final_status === "Excluded");
+
+  const lines: string[] = [];
+  const title = options?.projectTitle?.trim();
+  lines.push(title ? `${title} — Scope Summary` : "Project Scope Summary");
+  lines.push("");
+
+  lines.push("Agreed Scope:");
+  if (confirmed.length === 0) {
+    lines.push("- No details confirmed yet.");
+  } else {
+    for (const decision of DECISION_ORDER) {
+      const items = confirmed.filter((i) => i.decision === decision);
+      if (items.length === 0) continue;
+      const label = DECISION_RUBRIC[decision].label;
+      const quotes = items
+        .map((i) => i.evidence_quote)
+        .filter((q): q is string => Boolean(q && q.trim()));
+      lines.push(
+        `- ${label}: ${quotes.length > 0 ? quotes.join(" · ") : TBC}`
+      );
+    }
+  }
+
+  const shouldShowNotIncluded =
+    options?.includeExcluded === true ||
+    (options?.includeExcluded !== false && notIncluded.length > 0);
+  if (shouldShowNotIncluded) {
+    lines.push("");
+    lines.push("Not Included:");
+    if (notIncluded.length === 0) {
+      lines.push("- None listed.");
+    } else {
+      for (const item of notIncluded) {
+        const quote = item.evidence_quote?.trim() ? item.evidence_quote : TBC;
+        lines.push(`- ${quote}`);
+      }
+    }
+  }
+
+  if (editedEntries.length > 0) {
+    lines.push("");
+    lines.push("Added for Your Confirmation:");
+    for (const entry of editedEntries) {
+      lines.push(`- ${entry.label}: ${entry.value}`);
+    }
+  }
+
+  const unresolvedDecisions = DECISION_ORDER.filter((decision) => {
+    if (editedDecisions.has(decision)) return false;
+    const status = resolveDecisionStatusForSignOff(active, decision);
+    return status !== "Confirmed" && status !== "Excluded";
+  });
+
+  lines.push("");
+  lines.push("Still to Confirm:");
+  if (unresolvedDecisions.length === 0) {
+    lines.push("- Everything needed is confirmed.");
+  } else {
+    for (const decision of unresolvedDecisions) {
+      const label = DECISION_RUBRIC[decision].label;
+      lines.push(`- ${label}: ${TBC}`);
+    }
+  }
+
+  if (options?.includeRevisions === true) {
+    const count = options.revisionsCount ?? 2;
+    lines.push("");
+    lines.push(`Revisions: ${count} rounds of revisions included.`);
+  }
+
+  return lines.join("\n");
+}
+
+/**
  * Pure deterministic canonical receipt builder (zero-IO, zero crypto imports).
  * Identical ledger + draft + options always yield identical canonicalText for SHA-256 hashing.
  */

@@ -36,7 +36,7 @@ const GROUP_CONFIG: readonly {
   {
     key: "notIncluded",
     title: "Not Included",
-    subtitle: "Explicitly excluded items (zero checkboxes — never tick as deliverables).",
+    subtitle: "Explicitly left out by the client (no checkboxes — never tick as deliverables).",
     allowCheckboxes: false,
     defaultDecision: "exclusions",
     defaultStatus: "Excluded",

@@ -1,6 +1,11 @@
 "use client";
 
 import React, { useRef } from "react";
+import metrics from "@/lib/generated/metrics.json";
+
+function formatWholePct(pct: string): string {
+  return pct.replace(/\.0%$/, "%");
+}
 
 const EIGHT_GUARDS = [
   {
@@ -55,22 +60,22 @@ const EIGHT_GUARDS = [
 
 const METRIC_CARDS = [
   {
-    value: "100%",
+    value: formatWholePct(metrics.dev.fullHybrid.spanPrecision),
     label: "Exact quote span precision",
-    sub: "Verified on 47 synthetic cases (dev + blind)",
+    sub: `Verified on ${metrics.totalCases} synthetic cases (dev + blind)`,
   },
   {
-    value: "1 ms",
+    value: metrics.dev.trackA.medianLatency,
     label: "Median offline rule check",
-    sub: "9 ms P95 dev · 100% outage resilience",
+    sub: `${metrics.dev.trackA.p95Latency} P95 dev · ${formatWholePct(metrics.dev.trackA.faultResilience)} outage resilience`,
   },
   {
-    value: "257/257",
+    value: `${metrics.vitest.passedTests}/${metrics.vitest.totalTests}`,
     label: "Passing Vitest tests",
-    sub: "Across 37 verification suites",
+    sub: `Across ${metrics.vitest.totalSuites} verification suites`,
   },
   {
-    value: "25",
+    value: String(metrics.coreModules),
     label: "Pure zero-IO core modules",
     sub: "0 violations via check:core",
   },
@@ -98,7 +103,7 @@ export function TrustSection({
           <h2 className="font-display mt-3 text-4xl leading-[1.06] tracking-tight text-[var(--ink-navy)] sm:text-5xl">
             Zero false confirmations{" "}
             <span className="italic text-[var(--ink-blue)]">
-              across 47 live evaluation cases.
+              across {metrics.totalCases} live evaluation cases.
             </span>
           </h2>
         </div>
@@ -131,7 +136,8 @@ export function TrustSection({
                       BriefReady Full Hybrid
                     </span>
                     <span className="font-mono text-[var(--status-confirmed-fg)]">
-                      0.0% (0/105 dev · 0/54 blind)
+                      {metrics.dev.fullHybrid.fcr} ({metrics.dev.fullHybrid.falseConfirmed} dev ·{" "}
+                      {metrics.blind.fullHybrid.falseConfirmed} blind)
                     </span>
                   </div>
                   <div className="mt-2 h-4 w-full overflow-hidden rounded-full bg-[var(--status-confirmed-bg)]">
@@ -149,7 +155,8 @@ export function TrustSection({
                       Raw Gemini Baseline
                     </span>
                     <span className="font-mono text-[var(--status-conflict-fg)]">
-                      5.9% (5/85 dev) · 5.7% (2/35 blind)
+                      {metrics.dev.rawGemini.fcr} ({metrics.dev.rawGemini.falseConfirmed} dev) ·{" "}
+                      {metrics.blind.rawGemini.fcr} ({metrics.blind.rawGemini.falseConfirmed} blind)
                     </span>
                   </div>
                   <div className="mt-2 h-4 w-full overflow-hidden rounded-full bg-[var(--status-conflict-bg)]">
@@ -165,7 +172,9 @@ export function TrustSection({
               </div>
 
               <p className="mt-5 font-mono text-xs text-[var(--ink-muted)]">
-                47 synthetic cases (32 dev + 15 SHA-256-locked blind) · 0 labelled misses · 0 live API failures
+                {metrics.totalCases} synthetic cases ({metrics.dev.cases} dev +{" "}
+                {metrics.blind.cases} SHA-256-locked blind) · {metrics.labelledMisses}{" "}
+                labelled misses · {metrics.liveApiFailures} live API failures
               </p>
             </div>
           </div>
@@ -209,7 +218,7 @@ export function TrustSection({
 
           <div className="mt-4 space-y-4">
             <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
-              BriefReady pairs a deterministic rule engine (<strong>Track A</strong>) with Gemini extraction, then passes every AI proposal through a <strong>5-Stage Firewall</strong> before anything can become Confirmed. Only exact quotes passing <strong>UTF-16 Lock</strong>, <strong>Hard Digit Lock</strong>, and <strong>Guard #7</strong> settle — lowering False Confirmation Rate (<strong>FCR</strong>) from 5.9% dev / 5.7% blind on raw Gemini down to 0.0%.
+              BriefReady pairs a deterministic rule engine (<strong>Track A</strong>) with Gemini extraction, then passes every AI proposal through a <strong>5-Stage Firewall</strong> before anything can become Confirmed. Only exact quotes passing <strong>UTF-16 Lock</strong>, <strong>Hard Digit Lock</strong>, and <strong>Guard #7</strong> settle — lowering False Confirmation Rate (<strong>FCR</strong>) from {metrics.dev.rawGemini.fcr} dev / {metrics.blind.rawGemini.fcr} blind on raw Gemini down to {metrics.dev.fullHybrid.fcr}.
             </p>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -248,13 +257,14 @@ export function TrustSection({
                     Honesty Card · Bounded evidence
                   </span>
                   <span className="font-mono text-xs text-[var(--ink-muted)]">
-                    47 synthetic cases (32 dev + 15 SHA-256-locked blind)
+                    {metrics.totalCases} synthetic cases ({metrics.dev.cases} dev +{" "}
+                    {metrics.blind.cases} SHA-256-locked blind)
                   </span>
                 </div>
                 <p className="mt-3 text-sm leading-relaxed text-[var(--ink-navy)]">
-                  Full Hybrid Verified records <strong>0 labelled misses</strong> and{" "}
-                  <strong>0 live API failures</strong> across 47 live synthetic cases
-                  (versus 5/85 dev and 2/35 blind false confirmations on Raw Gemini).
+                  Full Hybrid Verified records <strong>{metrics.labelledMisses} labelled misses</strong> and{" "}
+                  <strong>{metrics.liveApiFailures} live API failures</strong> across {metrics.totalCases} live synthetic cases
+                  (versus {metrics.dev.rawGemini.falseConfirmed} dev and {metrics.blind.rawGemini.falseConfirmed} blind false confirmations on Raw Gemini).
                   Synthetic coverage is bounded evidence, not a guarantee on unseen
                   slang or mixed scripts — when the firewall cannot prove a quote
                   safely, it fails closed and surfaces unmapped client sentences in

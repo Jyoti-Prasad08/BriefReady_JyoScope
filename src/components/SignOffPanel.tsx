@@ -14,6 +14,7 @@ import {
 import { maskWithOffsetMap } from "@/lib/core/privacy";
 import {
   buildCanonicalScopeReceipt,
+  composeClientSafeSignOff,
   composeSignOff,
 } from "@/lib/core/signoff";
 import type { ScopeLedger, UserDraft, WorkflowMode } from "@/lib/schemas";
@@ -44,10 +45,11 @@ export function SignOffPanel({
     workflowMode ?? ledger.workflow_mode ?? "new_project";
   const isInternalTask = effectiveWorkflowMode === "internal_task";
   const [maskPii, setMaskPii] = useState(true);
+  const [clientSafePreview, setClientSafePreview] = useState(false);
 
   const signOffText = useMemo(
     () =>
-      composeSignOff(
+      (clientSafePreview ? composeClientSafeSignOff : composeSignOff)(
         ledger,
         {
           includeExcluded: options.includeExcluded,
@@ -57,7 +59,7 @@ export function SignOffPanel({
         },
         draftFields
       ),
-    [ledger, options, draftFields]
+    [clientSafePreview, ledger, options, draftFields]
   );
 
   const displaySignOffText = useMemo(
@@ -180,12 +182,46 @@ export function SignOffPanel({
   return (
     <div className="space-y-4">
       <div className="print-hide glass-surface-solid p-4">
-        <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
-          Deterministic Default-Free Sign-Off
-        </h3>
-        <p className="mt-1 text-xs text-[var(--ink-muted)]">
-          Zero AI-invented text: every line is a verbatim client quote, explicitly marked &ldquo;Added by builder, please confirm&rdquo;, or &ldquo;To be confirmed&rdquo;. Generated 100% deterministically from verified ledger facts, and revisions appear only if opted in below.
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
+              Safe Scope Sign-Off
+            </h3>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              Every line is the client&apos;s exact quote, marked &ldquo;Added by builder, please confirm&rdquo;, or &ldquo;To be confirmed&rdquo; — revisions appear only if you opt in below.
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label="Sign-off view mode"
+            className="inline-flex rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={!clientSafePreview}
+              onClick={() => setClientSafePreview(false)}
+              className={`min-h-[38px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                !clientSafePreview
+                  ? "bg-[#2B4FE0] text-white"
+                  : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+              }`}
+            >
+              Builder View
+            </button>
+            <button
+              type="button"
+              aria-pressed={clientSafePreview}
+              onClick={() => setClientSafePreview(true)}
+              className={`min-h-[38px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                clientSafePreview
+                  ? "bg-[#2B4FE0] text-white"
+                  : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+              }`}
+            >
+              Client-Safe Preview
+            </button>
+          </div>
+        </div>
 
         <div className="mt-3 space-y-3">
           <div>
@@ -220,7 +256,7 @@ export function SignOffPanel({
                 }
                 className="h-4 w-4 rounded border-slate-300"
               />
-              <span>Include Explicitly Excluded Section</span>
+              <span>Include Not Included Section</span>
             </label>
 
             <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800">
@@ -282,11 +318,13 @@ export function SignOffPanel({
         {displaySignOffText}
       </pre>
 
-      {/* Deterministic SHA-256 Scope Receipt Fingerprint */}
-      <div
-        aria-label="Verifiable Scope Receipt Fingerprint"
-        className="print-receipt-card rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 text-xs"
-      >
+      {!clientSafePreview && (
+        <>
+          {/* Deterministic SHA-256 Scope Receipt Fingerprint */}
+          <div
+            aria-label="Verifiable Scope Receipt Fingerprint"
+            className="print-receipt-card rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 text-xs"
+          >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-[var(--ink-navy)]">
@@ -352,6 +390,8 @@ export function SignOffPanel({
             </button>
           </div>
         </div>
+      )}
+        </>
       )}
 
       <div className="print-hide flex flex-wrap justify-end gap-3">

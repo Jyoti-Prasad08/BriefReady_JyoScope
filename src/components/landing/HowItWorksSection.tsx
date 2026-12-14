@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import metrics from "@/lib/generated/metrics.json";
 
 const PIPELINE_STAGES = [
   {
@@ -13,7 +14,7 @@ const PIPELINE_STAGES = [
     step: "02",
     title: "Track A (<20 ms)",
     module: "trackA.ts",
-    detail: "1 ms median deterministic fallback runs locally — 100% resilient on 429/503 outages.",
+    detail: `${metrics.dev.trackA.medianLatency} median deterministic fallback runs locally — ${metrics.dev.trackA.faultResilience.replace(/\.0%$/, "%")} resilient on 429/503 outages.`,
   },
   {
     step: "03",

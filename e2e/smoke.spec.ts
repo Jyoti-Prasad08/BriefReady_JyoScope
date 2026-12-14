@@ -4,7 +4,12 @@ import { buildBrief } from "../src/lib/core/briefBuilder";
 import { assertSafetyInvariants } from "../src/lib/core/invariants";
 import { reconcileTurn } from "../src/lib/core/ledger";
 import { analyzeDeterministic } from "../src/lib/core/trackA";
-import type { ProjectType, ScopeLedger, UserDraft } from "../src/lib/schemas";
+import type {
+  ProjectType,
+  ScopeLedger,
+  UserDraft,
+  WorkflowMode,
+} from "../src/lib/schemas";
 
 const INITIAL_BRIEF =
   "Need a 5-page bakery website with online ordering by 20 April 2026. Budget is ₹45,000. Exclude blog and newsletter.";
@@ -20,15 +25,20 @@ async function mockGeminiRoutes(page: Page) {
     const body = route.request().postDataJSON() as {
       maskedText?: string;
       projectType?: ProjectType;
+      workflowMode?: WorkflowMode;
       simulateOutage?: boolean;
     };
     const text = body.maskedText ?? "";
+    const workflowMode = body.workflowMode ?? "new_project";
     const trackA = analyzeDeterministic(text, {
       projectType: body.projectType,
+      workflowMode,
       maskedSource: text,
     });
     assertSafetyInvariants(trackA.ledger);
-    const { draft, checklist, topBlockers } = buildBrief(trackA.ledger);
+    const { draft, checklist, topBlockers } = buildBrief(trackA.ledger, {
+      workflowMode,
+    });
     const simulateOutage = body.simulateOutage === true;
 
     await route.fulfill({
@@ -181,6 +191,52 @@ test("workspace smoke: paste -> analyze -> edit -> reply diff -> reload -> outag
     "data-fallback-reason",
     "simulated_outage"
   );
+
+  await expectNoSeriousA11yViolations(page);
+});
+
+test("phase 2 clarity: landing Open Demo Workspace -> 3 briefs -> outcome-first Audit + Client-Safe Preview + Audit details drawer", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: /Client sent something vague\?/i })
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Open Demo Workspace" }).first().click();
+  await page.waitForURL(/\/workspace$/);
+
+  // 3 demo briefs loaded, active is Brief 1 (non-web copywriting)
+  await expect(page.getByRole("button", { name: /^Briefs \(3\)$/ })).toBeVisible();
+  const unclearRegion = page.getByRole("region", { name: "What's unclear" });
+  await expect(unclearRegion).toBeVisible();
+  await expect(unclearRegion).not.toContainText(/hosting account|web address/i);
+
+  const messageRegion = page.getByRole("region", {
+    name: "Message you can send",
+  });
+  await expect(messageRegion).toBeVisible();
+
+  // Audit details drawer starts collapsed, expands on click
+  const detailsBtn = page.getByRole("button", { name: /Audit details/i });
+  await expect(detailsBtn).toHaveAttribute("aria-expanded", "false");
+  await detailsBtn.click();
+  await expect(detailsBtn).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("banner-coverage")).toBeVisible();
+
+  // Switch to Brief 3 (post-sign-off scope-creep)
+  await page
+    .getByRole("button", { name: /3\. Aroma Bakery \(Post-Sign-Off Creep\)/i })
+    .click();
+  await page.getByRole("tab", { name: "Brief" }).click();
+  await page.getByRole("button", { name: "Client-Safe Preview" }).click();
+  await expect(
+    page.getByText(/Clean client-facing summary with internal status tags/i)
+  ).toBeVisible();
+
+  await page.getByRole("tab", { name: "Sign-Off" }).click();
+  await page.getByRole("button", { name: "Client-Safe Preview" }).click();
+  await expect(page.getByText(/Agreed Scope:/i)).toBeVisible();
 
   await expectNoSeriousA11yViolations(page);
 });

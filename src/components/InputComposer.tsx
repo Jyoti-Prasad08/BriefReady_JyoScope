@@ -633,6 +633,7 @@ export function InputComposer({
             onClick={() => {
               onChangeRawText(preset.text);
               onChangeProjectType(preset.projectType);
+              handleSelectWorkflowMode("new_project");
             }}
             className="min-h-[44px] rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-left text-xs font-medium text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)]"
           >
@@ -906,12 +907,12 @@ export function InputComposer({
       {waParsed && waParsed.speakers.length > 0 && (
         <div
           role="region"
-          aria-label="WhatsApp Export Cleaner and Speaker Quarantine"
+          aria-label="WhatsApp Export Cleaner and Speaker Filter"
           className="mt-3 rounded-xl border border-emerald-300 bg-emerald-50/80 p-3 text-xs text-emerald-950"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <strong>WhatsApp Export Detected:</strong> Strip timestamps/system lines and quarantine non-client speakers locally before auditing.
+              <strong>WhatsApp Export Detected:</strong> Strip timestamps/system lines and filter out non-client speakers locally before auditing.
             </div>
             <button
               type="button"
@@ -919,7 +920,7 @@ export function InputComposer({
               disabled={allowedSpeakers.length === 0}
               className="min-h-[36px] rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40"
             >
-              Clean &amp; Quarantine
+              Clean &amp; Filter
             </button>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -938,7 +939,7 @@ export function InputComposer({
                       : "border-amber-400 bg-amber-100 text-amber-900 line-through"
                   }`}
                 >
-                  {speaker} ({included ? "Client" : "Quarantined"})
+                  {speaker} ({included ? "Client" : "Filtered out"})
                 </button>
               );
             })}
@@ -955,10 +956,39 @@ export function InputComposer({
         aria-label="Client message text"
         className="mt-3 w-full rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-3 text-sm text-[var(--ink-navy)] placeholder:text-[var(--ink-muted)]/70 focus:border-[var(--ink-blue)] focus:outline-none"
       />
-      {overLimit && (
-        <p className="mt-1 text-xs font-medium text-[var(--status-conflict-fg)]">
-          Message exceeds the 8,000 character limit. Please shorten it before analyzing.
+      {charCount >= 7000 && !overLimit && (
+        <p
+          role="status"
+          className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[var(--status-unclear-fg)]"
+        >
+          <span>
+            Approaching 8,000-character limit: {charCount.toLocaleString()} / 8,000 chars (
+            {(MAX_INPUT_CHARS - charCount).toLocaleString()} remaining).
+          </span>
         </p>
+      )}
+      {overLimit && (
+        <div
+          role="alert"
+          className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950 dark:border-rose-700/70 dark:bg-rose-950/35 dark:text-rose-100"
+        >
+          <div className="space-y-0.5">
+            <p className="font-semibold">
+              {charCount.toLocaleString()} / 8,000 chars ({(charCount - MAX_INPUT_CHARS).toLocaleString()} over limit — HTTP 413 guard).
+            </p>
+            <p>
+              Trim to the first 8,000 characters, or split the thread: audit Part 1 first, then paste Part 2 into{" "}
+              <strong>Paste Client Reply</strong>.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onChangeRawText(rawText.slice(0, MAX_INPUT_CHARS))}
+            className="min-h-[36px] shrink-0 rounded-lg bg-rose-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-900"
+          >
+            Trim to first 8,000 chars
+          </button>
+        </div>
       )}
 
       {/* Subtle Workflow Mode Auto-Detection Hint (1-click switch, never overrides) */}

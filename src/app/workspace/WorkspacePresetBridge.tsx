@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { SAMPLE_PRESETS } from "@/components/InputComposer";
 import { Workspace } from "@/components/Workspace";
-import { saveDraft } from "@/lib/storage/drafts";
+import { buildDemoBriefIndex } from "@/lib/demoWorkspace";
+import { saveBriefIndex, saveDraft } from "@/lib/storage/drafts";
 
 function E2ECrashTrigger(): React.ReactNode {
   throw new Error("Simulated E2E workspace render crash");
@@ -18,17 +19,24 @@ export function WorkspacePresetBridge({
 }) {
   const searchParams = useSearchParams();
   const presetParam = searchParams.get("preset");
+  const demoParam = searchParams.get("demo");
   const shouldCrash = allowTestCrash && searchParams.get("__e2e_crash") === "1";
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (presetParam) {
+    if (demoParam === "1") {
+      saveBriefIndex(buildDemoBriefIndex());
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", "/workspace");
+      }
+    } else if (presetParam) {
       const matched = SAMPLE_PRESETS.find((p) => p.id === presetParam);
       if (matched) {
         saveDraft({
           rawText: matched.text,
           analyzedRawText: null,
           projectTypeChoice: matched.projectType,
+          workflowMode: "new_project",
           simulateOutage: false,
           analysisMode: "idle",
           fallbackReason: null,
@@ -47,6 +55,8 @@ export function WorkspacePresetBridge({
             projectTitle: "",
           },
           clientRelay: null,
+          scopeLocked: false,
+          demoFollowUpText: null,
         });
       }
       if (typeof window !== "undefined") {
@@ -62,7 +72,7 @@ export function WorkspacePresetBridge({
       setReady(true);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [presetParam]);
+  }, [presetParam, demoParam, searchParams]);
 
   if (!ready) {
     return (

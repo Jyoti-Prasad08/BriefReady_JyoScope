@@ -17,6 +17,7 @@ import { DECISION_RUBRIC } from "@/lib/core/rubric";
 import { analyzeDeterministic } from "@/lib/core/trackA";
 import type { BlockedProposalEntry } from "@/lib/core/verifier";
 import type { WhatsAppCleanResult } from "@/lib/core/whatsapp";
+import { buildDemoBriefIndex } from "@/lib/demoWorkspace";
 import { formatFallbackBadgeText } from "@/lib/displayLabels";
 import type {
   DecisionKey,
@@ -25,6 +26,7 @@ import type {
   ScopeLedger,
   UserDraft,
   VerifiedRequirement,
+  WorkflowMode,
 } from "@/lib/schemas";
 import {
   clearSavedDraft,
@@ -72,6 +74,7 @@ interface WorkspaceSnapshot {
   rawText: string;
   analyzedRawText: string | null;
   projectTypeChoice: ProjectTypeChoice;
+  workflowMode: WorkflowMode;
   simulateOutage: boolean;
   analysisMode: AnalysisMode;
   fallbackReason: string | null;
@@ -171,10 +174,12 @@ export function Workspace() {
   const [analyzedRawText, setAnalyzedRawText] = useState<string | null>(null);
   const [projectTypeChoice, setProjectTypeChoice] =
     useState<ProjectTypeChoice>("auto");
+  const [workflowMode, setWorkflowMode] = useState<WorkflowMode>("new_project");
   const [simulateOutage, setSimulateOutage] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<AnalysisMode>("idle");
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState(0);
   const [promptInjectionDetected, setPromptInjectionDetected] = useState(false);
   const [blockedByCode, setBlockedByCode] = useState<BlockedProposalEntry[]>(
     []
@@ -210,6 +215,7 @@ export function Workspace() {
   );
   const [replyLoadedFromLink, setReplyLoadedFromLink] = useState(false);
   const [scopeLocked, setScopeLocked] = useState(false);
+  const [demoFollowUpText, setDemoFollowUpText] = useState<string | null>(null);
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -233,6 +239,14 @@ export function Workspace() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (retryAfterSeconds <= 0) return;
+    const interval = window.setInterval(() => {
+      setRetryAfterSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [retryAfterSeconds]);
+
+  useEffect(() => {
     if (!demoToolsOpen || tourOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -247,9 +261,11 @@ export function Workspace() {
     setRawText(d.rawText);
     setAnalyzedRawText(d.analyzedRawText);
     setProjectTypeChoice(d.projectTypeChoice);
+    setWorkflowMode(d.workflowMode ?? d.ledger?.workflow_mode ?? "new_project");
     setSimulateOutage(d.simulateOutage);
     setAnalysisMode(d.analysisMode);
     setFallbackReason(d.fallbackReason);
+    setRetryAfterSeconds(0);
     setPromptInjectionDetected(d.promptInjectionDetected);
     setLedger(d.ledger);
     setApiLedger(d.apiLedger ?? d.ledger);
@@ -263,7 +279,8 @@ export function Workspace() {
     setSelectedRequirementId(null);
     setUndoStack([]);
     setBlockedByCode([]);
-    setScopeLocked(false);
+    setScopeLocked(Boolean(d.scopeLocked));
+    setDemoFollowUpText(d.demoFollowUpText ?? null);
   }, []);
 
   const showToast = useCallback((msg: string) => {
@@ -460,6 +477,7 @@ export function Workspace() {
       rawText,
       analyzedRawText,
       projectTypeChoice,
+      workflowMode,
       simulateOutage,
       analysisMode,
       fallbackReason,
@@ -473,6 +491,8 @@ export function Workspace() {
       customChecklistItems,
       signOffOptions,
       clientRelay,
+      scopeLocked,
+      demoFollowUpText,
     });
     briefIndexRef.current = nextIndex;
     saveBriefIndex(nextIndex);
@@ -481,6 +501,7 @@ export function Workspace() {
     rawText,
     analyzedRawText,
     projectTypeChoice,
+    workflowMode,
     simulateOutage,
     analysisMode,
     fallbackReason,
@@ -494,6 +515,8 @@ export function Workspace() {
     customChecklistItems,
     signOffOptions,
     clientRelay,
+    scopeLocked,
+    demoFollowUpText,
   ]);
 
   const currentSnapshot = useCallback(
@@ -501,6 +524,7 @@ export function Workspace() {
       rawText,
       analyzedRawText,
       projectTypeChoice,
+      workflowMode,
       simulateOutage,
       analysisMode,
       fallbackReason,
@@ -518,6 +542,7 @@ export function Workspace() {
       rawText,
       analyzedRawText,
       projectTypeChoice,
+      workflowMode,
       simulateOutage,
       analysisMode,
       fallbackReason,
@@ -545,6 +570,7 @@ export function Workspace() {
     setRawText(prev.rawText);
     setAnalyzedRawText(prev.analyzedRawText);
     setProjectTypeChoice(prev.projectTypeChoice);
+    setWorkflowMode(prev.workflowMode);
     setSimulateOutage(prev.simulateOutage);
     setAnalysisMode(prev.analysisMode);
     setFallbackReason(prev.fallbackReason);
@@ -602,6 +628,18 @@ export function Workspace() {
     commitBriefIndex(nextIndex, true);
     setRenamingBriefId(null);
     showToast(`Created ${created.title}`);
+  };
+
+  const handleOpenDemoWorkspace = () => {
+    const demoIndex = buildDemoBriefIndex();
+    setImportError(null);
+    commitBriefIndex(demoIndex, true);
+    setRenamingBriefId(null);
+    setActiveTab("audit");
+    setMobileComposerExpanded(false);
+    setBriefsDrawerOpen(false);
+    setDemoToolsOpen(false);
+    showToast("Loaded 3 demo briefs");
   };
 
   const handleSwitchBrief = (id: string) => {
@@ -682,6 +720,7 @@ export function Workspace() {
     if (!ledger) return null;
     return buildBrief(ledger, {
       existingDraft: draft ?? undefined,
+      workflowMode,
       signOffOptions: {
         includeExcluded: signOffOptions.includeExcluded,
         includeRevisions: signOffOptions.includeRevisions,
@@ -689,21 +728,51 @@ export function Workspace() {
         projectTitle: signOffOptions.projectTitle,
       },
     });
-  }, [ledger, draft, signOffOptions]);
+  }, [ledger, draft, signOffOptions, workflowMode]);
 
   const checklist: DeliverablesChecklist | null =
     derivedBrief?.checklist ?? null;
   const topBlockers: DecisionKey[] = derivedBrief?.topBlockers ?? [];
 
-  const handleAnalyze = async () => {
-    if (!rawText.trim() || rawText.length > 8000) return;
+  const handleChangeWorkflowMode = useCallback(
+    (nextMode: WorkflowMode) => {
+      setWorkflowMode(nextMode);
+      if (ledger) {
+        const nextLedger: ScopeLedger =
+          nextMode === "new_project"
+            ? { ...ledger, workflow_mode: undefined }
+            : { ...ledger, workflow_mode: nextMode };
+        const rebuilt = buildBrief(nextLedger, {
+          existingDraft: draft ?? undefined,
+          workflowMode: nextMode,
+          signOffOptions: {
+            includeExcluded: signOffOptions.includeExcluded,
+            includeRevisions: signOffOptions.includeRevisions,
+            revisionsCount: signOffOptions.revisionsCount,
+            projectTitle: signOffOptions.projectTitle,
+          },
+        });
+        assertSafetyInvariants(nextLedger, rebuilt.draft);
+        setLedger(nextLedger);
+        setDraft(rebuilt.draft);
+      }
+    },
+    [draft, ledger, signOffOptions]
+  );
+
+  const runAnalyze = async (
+    textOverride?: string,
+    simulateOutageOverride?: boolean
+  ) => {
+    const targetRaw = textOverride ?? rawText;
+    const effectiveOutage = simulateOutageOverride ?? simulateOutage;
+    if (!targetRaw.trim() || targetRaw.length > 8000) return;
 
     if (ledger) {
       pushUndo();
     }
 
     const requestId = ++analyzeSeqRef.current;
-    const targetRaw = rawText;
     const overrideType =
       projectTypeChoice === "auto" ? undefined : projectTypeChoice;
 
@@ -711,13 +780,15 @@ export function Workspace() {
     const maskRes = maskWithOffsetMap(targetRaw);
     const localTrackA = analyzeDeterministic(targetRaw, {
       projectType: overrideType,
+      workflowMode,
       maskedSource: maskRes.maskedText,
     });
     const maskedTrackA = analyzeDeterministic(maskRes.maskedText, {
       projectType: overrideType,
+      workflowMode,
       maskedSource: maskRes.maskedText,
     });
-    const localBuilt = buildBrief(localTrackA.ledger);
+    const localBuilt = buildBrief(localTrackA.ledger, { workflowMode });
     assertSafetyInvariants(localTrackA.ledger, localBuilt.draft);
 
     setLedger(localTrackA.ledger);
@@ -726,6 +797,7 @@ export function Workspace() {
     setAnalyzedRawText(targetRaw);
     setAnalysisMode("trackA_only");
     setFallbackReason(null);
+    setRetryAfterSeconds(0);
     setPromptInjectionDetected(false);
     setBlockedByCode([]);
     setSelectedRequirementId(null);
@@ -733,6 +805,16 @@ export function Workspace() {
     setRemovedChecklistIds([]);
     setClientRelay(null);
     setMobileComposerExpanded(false);
+
+    if (
+      !effectiveOutage &&
+      typeof navigator !== "undefined" &&
+      navigator.onLine === false
+    ) {
+      setAnalysisMode("deterministic_fallback");
+      setFallbackReason("offline");
+      return;
+    }
 
     // 2. Call /api/analyze with PII-masked text and merge verified hybrid result
     setIsAnalyzing(true);
@@ -749,7 +831,8 @@ export function Workspace() {
         body: JSON.stringify({
           maskedText: maskRes.maskedText,
           projectType: overrideType,
-          simulateOutage,
+          workflowMode,
+          simulateOutage: effectiveOutage,
         }),
       });
 
@@ -758,6 +841,13 @@ export function Workspace() {
       if (!response.ok) {
         setAnalysisMode("deterministic_fallback");
         setFallbackReason(`http_${response.status}`);
+        if (response.status === 429) {
+          const rawRetry = response.headers.get("Retry-After");
+          const parsedRetry = rawRetry ? Number.parseInt(rawRetry, 10) : NaN;
+          setRetryAfterSeconds(
+            Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : 15
+          );
+        }
         return;
       }
 
@@ -777,7 +867,10 @@ export function Workspace() {
         maskRes.maskedText,
         maskRes.segments
       );
-      const hybridBuilt = buildBrief(projectedLedger);
+      const effectiveMode = projectedLedger.workflow_mode ?? workflowMode;
+      const hybridBuilt = buildBrief(projectedLedger, {
+        workflowMode: effectiveMode,
+      });
       assertSafetyInvariants(projectedLedger, hybridBuilt.draft);
 
       setApiLedger(json.ledger);
@@ -785,19 +878,48 @@ export function Workspace() {
       setDraft(hybridBuilt.draft);
       setAnalysisMode(json.mode);
       setFallbackReason(json.fallbackReason ?? null);
+      if (
+        json.mode === "deterministic_fallback" &&
+        json.fallbackReason === "rate_limited_429"
+      ) {
+        const rawRetry = response.headers.get("Retry-After");
+        const parsedRetry = rawRetry ? Number.parseInt(rawRetry, 10) : NaN;
+        setRetryAfterSeconds(
+          Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : 15
+        );
+      }
       setPromptInjectionDetected(Boolean(json.promptInjectionDetected));
       setBlockedByCode(json.blocked_by_code ?? []);
     } catch (err) {
       if (requestId !== analyzeSeqRef.current) return;
       setAnalysisMode("deterministic_fallback");
       const isAbort = err instanceof Error && err.name === "AbortError";
-      setFallbackReason(isAbort ? "timeout" : "network_error");
+      const isBrowserOffline =
+        typeof navigator !== "undefined" && navigator.onLine === false;
+      setFallbackReason(
+        isAbort ? "timeout" : isBrowserOffline ? "offline" : "network_error"
+      );
     } finally {
       window.clearTimeout(analyzeTimeoutId);
       if (requestId === analyzeSeqRef.current) {
         setIsAnalyzing(false);
       }
     }
+  };
+
+  const handleAnalyze = () => {
+    void runAnalyze();
+  };
+
+  const handleTrimAndReAudit = () => {
+    const trimmed = rawText.slice(0, 7500);
+    setRawText(trimmed);
+    void runAnalyze(trimmed);
+  };
+
+  const handleDisableOutageAndReAudit = () => {
+    setSimulateOutage(false);
+    void runAnalyze(undefined, false);
   };
 
   const handleEditBriefField = (decision: DecisionKey, value: string) => {
@@ -824,7 +946,10 @@ export function Workspace() {
           },
         },
       };
-      const rebuilt = buildBrief(ledger, { existingDraft: cleanedDraft });
+      const rebuilt = buildBrief(ledger, {
+        existingDraft: cleanedDraft,
+        workflowMode,
+      });
       assertSafetyInvariants(ledger, rebuilt.draft);
       setDraft(rebuilt.draft);
       return;
@@ -869,7 +994,10 @@ export function Workspace() {
         },
       },
     };
-    const rebuilt = buildBrief(ledger, { existingDraft: cleanedDraft });
+    const rebuilt = buildBrief(ledger, {
+      existingDraft: cleanedDraft,
+      workflowMode,
+    });
     assertSafetyInvariants(ledger, rebuilt.draft);
     setDraft(rebuilt.draft);
     showToast(`Reset ${DECISION_RUBRIC[decision].label}`);
@@ -890,6 +1018,7 @@ export function Workspace() {
 
     const rebuilt = buildBrief(resolved.ledger, {
       existingDraft: draft ?? undefined,
+      workflowMode,
     });
     assertSafetyInvariants(resolved.ledger, rebuilt.draft);
 
@@ -990,7 +1119,10 @@ export function Workspace() {
       diff_actions: updatedDiffActions,
     };
 
-    const built = buildBrief(nextRawLedger, { existingDraft: nextDraft });
+    const built = buildBrief(nextRawLedger, {
+      existingDraft: nextDraft,
+      workflowMode,
+    });
     let finalFields = { ...built.draft.fields };
     const acceptedOptionDecisions = new Set<DecisionKey>();
     for (const pick of payload.optionPicks) {
@@ -1021,6 +1153,7 @@ export function Workspace() {
         fields: finalFields,
         questions: updatedQuestions,
       },
+      workflowMode,
     });
     const finalDraft: UserDraft = {
       ...rebuiltWithOptions.draft,
@@ -1080,7 +1213,7 @@ export function Workspace() {
 
   const handleCleanWhatsApp = (cleaned: WhatsAppCleanResult) => {
     showToast(
-      `Cleaned WhatsApp export (${cleaned.keptMessageCount} kept, ${cleaned.quarantinedMessageCount} quarantined)`
+      `Cleaned WhatsApp export (${cleaned.keptMessageCount} kept, ${cleaned.quarantinedMessageCount} filtered out)`
     );
   };
 
@@ -1191,6 +1324,9 @@ export function Workspace() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (demoFollowUpText) {
+                      setPrefilledReplyText(demoFollowUpText);
+                    }
                     setReplyModalMode("creep");
                     setReplyModalOpen(true);
                   }}
@@ -1434,6 +1570,13 @@ export function Workspace() {
                   </div>
 
                   <div className="flex flex-wrap gap-2 border-t border-[var(--glass-border-subtle)] pt-2.5">
+                    <button
+                      type="button"
+                      onClick={handleOpenDemoWorkspace}
+                      className="cta-blue-pill min-h-[40px] w-full rounded-xl px-3 text-xs font-semibold"
+                    >
+                      Open Demo Workspace (3 briefs)
+                    </button>
                     {activeBriefEntry && (
                       <button
                         type="button"
@@ -1580,6 +1723,53 @@ export function Workspace() {
           </button>
         </nav>
 
+        {/* Demo Briefs Switcher Strip (shown when demo workspace briefs are loaded) */}
+        {briefIndex && briefIndex.briefs.some((b) => b.id.startsWith("demo_")) && (
+          <div
+            aria-label="Demo Workspace Briefs"
+            className="print-hide mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#2B4FE0]/30 bg-[var(--bg-surface)]/85 px-3.5 py-2.5 text-xs"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-[var(--ink-blue)]">
+                Demo briefs:
+              </span>
+              {briefIndex.briefs
+                .filter((b) => b.id.startsWith("demo_"))
+                .map((entry) => {
+                  const isActive = entry.id === briefIndex.activeId;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleSwitchBrief(entry.id)}
+                      className={`min-h-[36px] rounded-full border px-3 text-xs font-semibold transition-colors ${
+                        isActive
+                          ? "border-[#2B4FE0] bg-[#2B4FE0] text-white"
+                          : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+                      }`}
+                    >
+                      {entry.title}
+                    </button>
+                  );
+                })}
+            </div>
+            {demoFollowUpText && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPrefilledReplyText(demoFollowUpText);
+                  setReplyModalMode("creep");
+                  setReplyModalOpen(true);
+                }}
+                className="min-h-[36px] rounded-full border border-indigo-400 bg-indigo-50 px-3 text-xs font-semibold text-indigo-950 hover:bg-indigo-100"
+              >
+                Inspect Scope-Creep Follow-Up →
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Client Answers Loaded From #reply= Link Banner */}
         {replyLoadedFromLink && (
           <div
@@ -1635,6 +1825,78 @@ export function Workspace() {
             </button>
           </div>
         )}
+
+        {/* Plain-Language Fallback Status & Recovery Actions (Instant local rule check stays visible) */}
+        {ledger &&
+          analysisMode === "deterministic_fallback" &&
+          fallbackReason !== "tour_preview" &&
+          fallbackReason !== "demo_workspace" && (
+            <div
+              role="status"
+              aria-label="Local rule check status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/35 dark:text-amber-100"
+            >
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  {fallbackReason === "http_429" || fallbackReason === "rate_limited_429"
+                    ? retryAfterSeconds > 0
+                      ? `AI rate limit reached — instant local rule check is active. You can retry AI enrichment in ${retryAfterSeconds}s.`
+                      : "AI rate limit reached — instant local rule check is active. Ready to retry AI enrichment."
+                    : fallbackReason === "http_413"
+                      ? "Message exceeded the 8,000-character AI limit after masking — showing your instant local rule check. Trim to fit or split into two turns via Paste Client Reply."
+                      : fallbackReason === "timeout"
+                        ? "AI verification timed out — showing your instant local rule check so nothing is blocked."
+                        : fallbackReason === "offline" || fallbackReason === "network_error"
+                          ? "Connection unavailable — showing your instant local rule check with zero network calls."
+                          : fallbackReason === "simulated_outage"
+                            ? "Simulated Outage is active — showing your 100% local rule check with zero bytes sent."
+                            : fallbackReason === "missing_api_key"
+                              ? "Server AI key is not configured — running instant local rule check."
+                              : "AI check unavailable — showing your instant local rule check."}
+                </p>
+                <p className="text-[11px] opacity-85">
+                  All verified quotes, checklist items, Priority Qs, and Sign-Off remain ready below.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {fallbackReason === "http_413" ? (
+                  <button
+                    type="button"
+                    onClick={handleTrimAndReAudit}
+                    disabled={isAnalyzing}
+                    className="min-h-[36px] rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-950 disabled:opacity-50"
+                  >
+                    Trim &amp; Re-Audit
+                  </button>
+                ) : fallbackReason === "simulated_outage" ? (
+                  <button
+                    type="button"
+                    onClick={handleDisableOutageAndReAudit}
+                    disabled={isAnalyzing}
+                    className="min-h-[36px] rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-950 disabled:opacity-50"
+                  >
+                    Turn Off Outage &amp; Re-Audit
+                  </button>
+                ) : fallbackReason !== "missing_api_key" ? (
+                  <button
+                    type="button"
+                    onClick={handleAnalyze}
+                    disabled={
+                      isAnalyzing ||
+                      retryAfterSeconds > 0 ||
+                      !rawText.trim() ||
+                      rawText.length > 8000
+                    }
+                    className="min-h-[36px] rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-950 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {retryAfterSeconds > 0
+                      ? `Retry AI check (${retryAfterSeconds}s)`
+                      : "Retry AI check"}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          )}
 
         {/* Prompt Injection Guard Notice */}
         {promptInjectionDetected && (
@@ -1736,6 +1998,8 @@ export function Workspace() {
                 onChangeRawText={setRawText}
                 projectTypeChoice={projectTypeChoice}
                 onChangeProjectType={setProjectTypeChoice}
+                workflowMode={workflowMode}
+                onChangeWorkflowMode={handleChangeWorkflowMode}
                 simulateOutage={simulateOutage}
                 onAnalyze={handleAnalyze}
                 onCleanWhatsApp={handleCleanWhatsApp}
@@ -1791,15 +2055,20 @@ export function Workspace() {
               onCopy={handleCopy}
               blockedByCode={blockedByCode}
               usedAi={analysisMode === "hybrid_verified"}
+              workflowMode={workflowMode}
               scopeLocked={scopeLocked}
               onToggleScopeLock={() => setScopeLocked((v) => !v)}
               onOpenScopeCreepCheck={() => {
                 setScopeLocked(true);
+                if (demoFollowUpText) {
+                  setPrefilledReplyText(demoFollowUpText);
+                }
                 setReplyModalMode("creep");
                 setReplyModalOpen(true);
               }}
               clientRelay={clientRelay}
               onUpdateClientRelay={setClientRelay}
+              onOpenDemoWorkspace={handleOpenDemoWorkspace}
               locale={locale}
             />
           </div>

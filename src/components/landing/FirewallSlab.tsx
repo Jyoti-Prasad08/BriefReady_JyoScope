@@ -53,19 +53,19 @@ export function FirewallSlab() {
           <div className="mx-auto h-full w-2/3 rounded-full bg-[#FDE68A]" />
         </div>
 
-        {/* Pane Content: Untrusted Input -> Deterministic Span Verification */}
+        {/* Pane Content: Client Quote -> Safe Question & Scope Outcome */}
         <div className="relative z-20 space-y-3.5 text-[#F4F7FF]">
           <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#C9D6FF]">
-            <span>5-Stage Firewall Plane</span>
+            <span>No-Guess Scope Check</span>
             <span className="rounded-full border border-white/25 bg-white/10 px-2 py-0.5 text-[10px]">
-              UTF-16 Lock
+              Exact Words Only
             </span>
           </div>
 
           {/* Raw Quote Passing In */}
           <div className="rounded-xl border border-white/20 bg-[#070B1D]/45 p-3">
             <div className="flex items-center justify-between text-[10px] font-mono text-[#C9D6FF]">
-              <span>UNTRUSTED QUOTE</span>
+              <span>CLIENT MESSAGE</span>
               <span>PII MASKED</span>
             </div>
             <p className="mt-1.5 font-mono text-xs leading-relaxed text-white">
@@ -73,18 +73,18 @@ export function FirewallSlab() {
             </p>
           </div>
 
-          {/* Verified Span-Tagged Output Chip */}
+          {/* Plain-Language Outcome Chip */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FDE68A]/45 bg-[#070B1D]/65 px-3 py-2.5">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-semibold text-[#D97706]">
                 Unclear
               </span>
               <span className="font-mono text-[11px] text-[#FDE68A]">
-                span [193, 223)
+                Estimate, not fixed
               </span>
             </div>
             <span className="font-mono text-[10px] text-[#34D399]">
-              FCR 0.0%
+              Question ready
             </span>
           </div>
         </div>

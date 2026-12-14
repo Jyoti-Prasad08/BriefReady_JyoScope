@@ -5,6 +5,7 @@ import {
   RequirementStatusSchema,
   ScopeLedgerSchema,
   UserDraftSchema,
+  WorkflowModeSchema,
 } from "../schemas";
 
 export const DRAFT_STORAGE_KEY = "briefready:v2:draft";
@@ -44,6 +45,7 @@ export const StoredWorkspaceDraftSchema = z.object({
   rawText: z.string(),
   analyzedRawText: z.string().nullable().default(null),
   projectTypeChoice: z.union([z.literal("auto"), ProjectTypeSchema]).default("auto"),
+  workflowMode: WorkflowModeSchema.default("new_project"),
   simulateOutage: z.boolean().default(false),
   analysisMode: z
     .enum(["idle", "trackA_only", "hybrid_verified", "deterministic_fallback"])
@@ -64,6 +66,8 @@ export const StoredWorkspaceDraftSchema = z.object({
     projectTitle: "",
   }),
   clientRelay: ClientRelayCredentialsSchema.nullable().optional().default(null),
+  scopeLocked: z.boolean().optional().default(false),
+  demoFollowUpText: z.string().nullable().optional().default(null),
 });
 
 export const StoredBriefEntrySchema = z.object({
@@ -130,6 +134,7 @@ export function createEmptyWorkspaceDraft(): StoredWorkspaceDraft {
     rawText: "",
     analyzedRawText: null,
     projectTypeChoice: "auto",
+    workflowMode: "new_project",
     simulateOutage: false,
     analysisMode: "idle",
     fallbackReason: null,
@@ -148,6 +153,8 @@ export function createEmptyWorkspaceDraft(): StoredWorkspaceDraft {
       projectTitle: "",
     },
     clientRelay: null,
+    scopeLocked: false,
+    demoFollowUpText: null,
   };
 }
 

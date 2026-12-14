@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import metrics from "@/lib/generated/metrics.json";
 
 interface DemoStep {
   timestamp: string;
@@ -29,7 +30,7 @@ const DEMO_STEPS: readonly DemoStep[] = [
     quote: "Online payment mat lagana aur blog section nahi chahiye.",
     badge: { label: "Excluded", tone: "excluded" },
     detail:
-      "Track A runs in 1 ms median locally. Track B (Gemini) only proposes claims behind a 5-stage deterministic verifier that aligns quotes to rawSource.slice(start, end).",
+      `Track A runs in ${metrics.dev.trackA.medianLatency} median locally. Track B (Gemini) only proposes claims behind a 5-stage deterministic verifier that aligns quotes to rawSource.slice(start, end).`,
   },
   {
     timestamp: "0:20 – 0:30",
@@ -63,7 +64,7 @@ const DEMO_STEPS: readonly DemoStep[] = [
     title: "Deterministic Sign-Off & Reply Loop",
     tag: "Sign-Off",
     quote: "Confirmed verbatim lines + 'Added by you' + 'To be confirmed' — zero unconfirmed defaults.",
-    badge: { label: "0.0% FCR", tone: "confirmed" },
+    badge: { label: `${metrics.dev.fullHybrid.fcr} FCR`, tone: "confirmed" },
     detail:
       "Export a clean, printable Sign-Off summary or paste the client's Turn 1 reply to promote confirmed answers while keeping your manual edits protected.",
   },

@@ -4,22 +4,22 @@ import React from "react";
 
 const COMPARISON_ROWS = [
   {
-    category: "Chatbots",
+    category: "AI Chatbots",
     owns: "Polished summaries from messy WhatsApp threads and email chains.",
     stops:
-      "Summarises vague wishes into confident specs — invents fixed budgets, deadlines, and deliverables without proving the client's exact words.",
+      "Fills in blanks on its own — turns a rough estimate or wish into a confident budget, deadline, or deliverable you never agreed to.",
   },
   {
-    category: "CRM suites",
-    owns: "Lead stages, contact records, deal values, and follow-up reminders.",
+    category: "CRM & Task Tools",
+    owns: "Deal stages, contact records, reminders, and due dates.",
     stops:
-      "Tracks pipeline status, not clause-level exclusions like \"Online payment mat lagana\" or conflicting numbers in the same thread.",
+      "Tracks pipeline status, not exact client wording like \"Online payment mat lagana\" or two conflicting budgets in the same thread.",
   },
   {
-    category: "Contracts",
-    owns: "Final signed legal PDFs once every scope boundary is already agreed.",
+    category: "Formal Contracts",
+    owns: "Final legal agreements once every scope detail is already settled.",
     stops:
-      "Arrives after quoting — leaves freelancers exposed when a rough WhatsApp estimate turns into an unverified expectation.",
+      "Comes too late — before you send a quote or start work, you first need the 3–5 right questions to ask the client.",
   },
 ] as const;
 
@@ -35,26 +35,26 @@ export function GapSection({
           {/* Left Column: Eyebrow, Serif Headline, Pull Quote */}
           <div className="lg:col-span-5">
             <p className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ink-blue)]">
-              The gap
+              Why it matters
             </p>
             <h2 className="font-display mt-3 text-4xl leading-[1.06] tracking-tight text-[var(--ink-navy)] sm:text-5xl">
-              Generic AI summarises vague wishes{" "}
+              Guessing a vague message{" "}
               <span className="italic text-[var(--ink-blue)]">
-                into confident specs.
+                creates scope creep before day one.
               </span>
             </h2>
 
             <blockquote className="mt-8 border-l-2 border-[var(--ink-blue)] pl-5">
               <p className="font-display text-2xl italic leading-snug text-[var(--ink-navy)] sm:text-[1.65rem]">
-                &ldquo;Client Turn 0 said{" "}
+                &ldquo;Client message said{" "}
                 <span className="not-italic font-mono text-base text-[var(--status-excluded-fg)]">
                   &lsquo;Online payment mat lagana&rsquo;
                 </span>
-                . Your outgoing quote still listed{" "}
+                . Your draft quote still listed{" "}
                 <span className="not-italic font-mono text-base text-[var(--status-conflict-fg)]">
                   &lsquo;Razorpay payment&rsquo;
                 </span>{" "}
-                — caught offline before sending.&rdquo;
+                — caught locally before you hit send.&rdquo;
               </p>
             </blockquote>
           </div>

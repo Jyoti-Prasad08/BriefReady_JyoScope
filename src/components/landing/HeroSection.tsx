@@ -82,22 +82,23 @@ export function HeroSection({
       {/* Main Hero Container */}
       <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-8">
-          {/* Left Column: Headline, Subcopy, CTAs, Judges Card */}
+          {/* Left Column: Headline, Subcopy, CTAs, Quick Preset Card */}
           <div className="relative lg:col-span-6">
             <p className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ink-blue)]">
-              BriefReady v3.0 · Scope Clarity Before Quoting
+              BriefReady v3.0 · Clear Scope Before You Commit
             </p>
 
             <h1 className="font-display mt-3 text-[2.4rem] leading-[1.06] tracking-tight text-[var(--ink-navy)] sm:text-[3.25rem] lg:text-[3.7rem]">
               <span className="block italic text-[var(--ink-blue)]">
-                Turn a vague client message into the exact questions to ask
+                Client sent something vague?
               </span>
-              <span className="block">— before you quote or commit.</span>
+              <span className="block">
+                Paste it, get the questions to ask and a safe scope summary.
+              </span>
             </h1>
 
             <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--ink-muted)] sm:text-[17px]">
-              Messy WhatsApp, Hinglish, or email requests become a scope brief
-              where every line is the client&apos;s own words,{" "}
+              Turn messy WhatsApp, Hinglish, or email messages into ready-to-send questions and a brief where every line is the client&apos;s exact words,{" "}
               <span className="font-medium text-[var(--ink-navy)]">
                 &ldquo;Added by you&rdquo;
               </span>
@@ -118,15 +119,22 @@ export function HeroSection({
                 <span aria-hidden="true">→</span>
               </Link>
 
+              <Link
+                href="/workspace?demo=1"
+                className="glass-surface-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)]"
+              >
+                <span>Open Demo Workspace</span>
+              </Link>
+
               <button
                 type="button"
                 onClick={() => setDemoOpen(true)}
-                className="glass-surface-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)]"
+                className="glass-surface-solid inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)]"
               >
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ink-blue)] text-[10px] text-white">
                   ▶
                 </span>
-                <span>Watch the 60-second demo</span>
+                <span>60-sec Demo</span>
               </button>
 
               <Link
@@ -192,10 +200,10 @@ export function HeroSection({
                 <div className="glass-text-guard p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center rounded-full bg-[var(--status-unclear-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-unclear-fg)]">
-                      Unclear
+                      Needs confirmation
                     </span>
                     <span className="rounded-md border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink-navy)]">
-                      span [193, 223)
+                      Question ready
                     </span>
                   </div>
 
@@ -204,9 +212,9 @@ export function HeroSection({
                   </p>
 
                   <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
-                    Verifier reason:{" "}
+                    Flagged:{" "}
                     <span className="font-medium text-[var(--ink-navy)]">
-                      &ldquo;estimate, not a fixed budget&rdquo;
+                      &ldquo;estimate, not a fixed budget — ask client to lock cap or range&rdquo;
                     </span>
                   </p>
 

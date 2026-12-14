@@ -303,12 +303,12 @@ test("3. WhatsApp .txt upload shows speaker quarantine and PII pre-masking", asy
     .setInputFiles(WHATSAPP_FIXTURE);
 
   const cleanerRegion = page.getByRole("region", {
-    name: /WhatsApp Export Cleaner and Speaker Quarantine/i,
+    name: /WhatsApp Export Cleaner and Speaker Filter/i,
   });
   await expect(cleanerRegion).toBeVisible();
 
   const selfBtn = cleanerRegion.getByRole("button", {
-    name: /You \(Quarantined\)/i,
+    name: /You \(Filtered out\)/i,
   });
   const clientBtn = cleanerRegion.getByRole("button", {
     name: /Neha \(Client\)/i,
@@ -317,7 +317,7 @@ test("3. WhatsApp .txt upload shows speaker quarantine and PII pre-masking", asy
   await expect(clientBtn).toHaveAttribute("aria-pressed", "true");
 
   await cleanerRegion
-    .getByRole("button", { name: /Clean & Quarantine/i })
+    .getByRole("button", { name: /Clean & Filter/i })
     .click();
 
   const composerBox = page.getByLabel("Client message text");
@@ -330,6 +330,7 @@ test("3. WhatsApp .txt upload shows speaker quarantine and PII pre-masking", asy
   ).toBeVisible();
 
   await analyzeInWorkspace(page, await composerBox.inputValue());
+  await page.getByRole("button", { name: /Audit details/i }).click();
   await expect(page.getByText(/3 PII item\(s\) masked locally/i).first()).toBeVisible();
 });
 
@@ -630,6 +631,8 @@ test("10. Audit declutter: <=4 expanded panels on clean input, high-risk expands
     page,
     "Need a 5-page bakery website with order inquiry form by 20 August 2026. Budget is ₹45,000. Exclude blog. Include 2 rounds of revisions. Client will send photos by 1 August 2026."
   );
+
+  await page.getByRole("button", { name: /Audit details/i }).click();
 
   const riskBanner = page.getByTestId("banner-risk-radar");
   const tensionBanner = page.getByTestId("banner-tension");

@@ -212,6 +212,65 @@ const STATUS_URGENCY: Record<RequirementStatus, number> = {
 const WEB_SCOPE_SIGNAL_RE =
   /\b(?:website|web\s*site|web\s*app|landing\s+page|pages?|screens?|hosting|domain|dns|ssl|cloudflare|vercel|godaddy|cpanel|wordpress|shopify|webflow|wix|url)\b/i;
 
+const NEGATED_WEB_PHRASE_RE =
+  /\b(?:no|without|not\s+a|skip|exclude)\s+(?:web\s*site|website|web\s*app|landing\s+page|hosting|domain)\b/gi;
+
+const COPYWRITING_SIGNAL_RE =
+  /\b(?:copywriting|copy|blog\s+posts?|articles?|email\s+(?:sequence|sequences|drip|copy)|landing\s+copy|sales\s+copy|script|whitepaper|case\s+study|ebook|product\s+descriptions?|tagline)\b/i;
+
+const MARKETING_SIGNAL_RE =
+  /\b(?:marketing|campaign|ads?|ad\s+copy|seo|social\s+media|instagram|reels?|meta\s+ads|google\s+ads|funnel|lead\s+gen|newsletter)\b/i;
+
+export type NonWebCategory =
+  | "copywriting"
+  | "marketing"
+  | "design_print"
+  | "internal_task"
+  | "non_web"
+  | null;
+
+export function detectNonWebCategory(
+  projectType: ProjectType,
+  rawSource?: string,
+  workflowMode: WorkflowMode = "new_project"
+): NonWebCategory {
+  const source = (rawSource ?? "").trim();
+  const nonNegatedSource = source.replace(NEGATED_WEB_PHRASE_RE, " ");
+  const hasWebSignal = nonNegatedSource
+    ? WEB_SCOPE_SIGNAL_RE.test(nonNegatedSource)
+    : false;
+
+  if (workflowMode === "internal_task" && !hasWebSignal) {
+    return "internal_task";
+  }
+
+  if (projectType === "website" || projectType === "app") {
+    return null;
+  }
+
+  if (!source) {
+    return null;
+  }
+
+  if (projectType === "general" && hasWebSignal) {
+    return null;
+  }
+
+  if (
+    projectType === "design" &&
+    /\b(?:website|web\s*site|web\s*app|landing\s+page|hosting|domain|wordpress|shopify|webflow)\b/i.test(
+      nonNegatedSource
+    )
+  ) {
+    return null;
+  }
+
+  if (COPYWRITING_SIGNAL_RE.test(source)) return "copywriting";
+  if (MARKETING_SIGNAL_RE.test(source)) return "marketing";
+  if (projectType === "design") return "design_print";
+  return "non_web";
+}
+
 export function isNonWebGeneralProject(
   projectType: ProjectType,
   rawSource?: string
@@ -219,7 +278,8 @@ export function isNonWebGeneralProject(
   if (projectType !== "general" || !rawSource || !rawSource.trim()) {
     return false;
   }
-  return !WEB_SCOPE_SIGNAL_RE.test(rawSource);
+  const nonNegated = rawSource.replace(NEGATED_WEB_PHRASE_RE, " ");
+  return !WEB_SCOPE_SIGNAL_RE.test(nonNegated);
 }
 
 export function isDecisionSuppressed(
@@ -230,6 +290,11 @@ export function isDecisionSuppressed(
 ): boolean {
   const mode = options?.workflowMode ?? "new_project";
   const isUnmentioned = !status || status === "Missing";
+  const nonWebCategory = detectNonWebCategory(
+    projectType,
+    options?.rawSource,
+    mode
+  );
 
   if (mode === "revision_feedback") {
     if (
@@ -246,7 +311,27 @@ export function isDecisionSuppressed(
     if (decision === "budget" || decision === "terms_acceptance") {
       return true;
     }
-    if (isUnmentioned && decision === "hosting_deploy") {
+    if (
+      isUnmentioned &&
+      (decision === "hosting_deploy" ||
+        (nonWebCategory === "internal_task" &&
+          (decision === "pages_scope" || decision === "platform_tech")))
+    ) {
+      return true;
+    }
+  }
+
+  if (nonWebCategory && isUnmentioned) {
+    if (decision === "hosting_deploy") {
+      return true;
+    }
+    if (
+      (nonWebCategory === "copywriting" ||
+        nonWebCategory === "marketing" ||
+        nonWebCategory === "non_web" ||
+        nonWebCategory === "design_print") &&
+      (decision === "pages_scope" || decision === "platform_tech")
+    ) {
       return true;
     }
   }
@@ -263,7 +348,8 @@ export function isDecisionSuppressed(
 export function getDecisionPriority(
   decision: DecisionKey,
   projectType: ProjectType,
-  workflowMode: WorkflowMode = "new_project"
+  workflowMode: WorkflowMode = "new_project",
+  rawSource?: string
 ): PriorityTier {
   if (workflowMode === "revision_feedback") {
     if (
@@ -281,19 +367,71 @@ export function getDecisionPriority(
       return "P2";
     }
   }
+
+  if (workflowMode === "internal_task") {
+    if (
+      decision === "deliverable" ||
+      decision === "deadline" ||
+      decision === "responsibilities"
+    ) {
+      return "P0";
+    }
+    if (
+      decision === "content" ||
+      decision === "exclusions" ||
+      decision === "features"
+    ) {
+      return "P1";
+    }
+    if (
+      decision === "budget" ||
+      decision === "terms_acceptance" ||
+      decision === "hosting_deploy" ||
+      decision === "platform_tech" ||
+      decision === "pages_scope"
+    ) {
+      return "P2";
+    }
+  }
+
+  const nonWebCategory = detectNonWebCategory(projectType, rawSource, workflowMode);
+  if (nonWebCategory === "copywriting" || nonWebCategory === "marketing") {
+    if (
+      decision === "deliverable" ||
+      decision === "content" ||
+      decision === "deadline" ||
+      decision === "budget"
+    ) {
+      return "P0";
+    }
+    if (
+      decision === "pages_scope" ||
+      decision === "platform_tech" ||
+      decision === "hosting_deploy"
+    ) {
+      return "P2";
+    }
+    return "P1";
+  }
+
   return DECISION_RUBRIC[decision].priorityByProjectType[projectType];
 }
 
 export function getOrderedDecisions(
   projectType: ProjectType,
-  workflowMode: WorkflowMode = "new_project"
+  workflowMode: WorkflowMode = "new_project",
+  rawSource?: string
 ): DecisionRubricEntry[] {
   return [...DECISION_ORDER]
     .map((key) => DECISION_RUBRIC[key])
     .sort((a, b) => {
       const tierDiff =
-        TIER_WEIGHT[getDecisionPriority(a.key, projectType, workflowMode)] -
-        TIER_WEIGHT[getDecisionPriority(b.key, projectType, workflowMode)];
+        TIER_WEIGHT[
+          getDecisionPriority(a.key, projectType, workflowMode, rawSource)
+        ] -
+        TIER_WEIGHT[
+          getDecisionPriority(b.key, projectType, workflowMode, rawSource)
+        ];
       if (tierDiff !== 0) return tierDiff;
       return DECISION_ORDER.indexOf(a.key) - DECISION_ORDER.indexOf(b.key);
     });
@@ -311,23 +449,72 @@ const REVISION_CANONICAL_QUESTIONS: Partial<Record<DecisionKey, string>> = {
 const INTERNAL_CANONICAL_QUESTIONS: Partial<Record<DecisionKey, string>> = {
   deliverable:
     "What exact final output or format do you need from this task?",
+  pages_scope:
+    "Which specific sections or topics need to be covered?",
+  features:
+    "Which key metrics, points, or decisions must be included?",
+  content:
+    "Who has the source data, notes, or inputs needed for this task, and when will they be shared?",
+  assets_design:
+    "Should this follow an existing template or format, or can you share a reference example?",
   responsibilities:
     "Which parts should I own versus what another team or stakeholder will provide?",
   deadline:
     "What exact target date or milestone do we need this ready by?",
+  hosting_deploy:
+    "Where should I share or upload the finished output?",
+};
+
+const COPY_MARKETING_CANONICAL_QUESTIONS: Partial<Record<DecisionKey, string>> = {
+  deliverable:
+    "What exact piece of copy, content, or campaign asset should we create?",
+  pages_scope:
+    "Which specific deliverables, emails, or sections need to be included?",
+  features:
+    "Which key messages, calls-to-action, or campaign goals must be covered?",
+  content:
+    "Who will provide the product facts, audience details, or brand voice notes, and when will they be ready?",
+  assets_design:
+    "What tone, voice, or reference examples should we match?",
+  platform_tech:
+    "Which channels or publishing formats should the deliverables be prepared for?",
+  hosting_deploy:
+    "How and where should the final copy or campaign files be handed off?",
+};
+
+const DESIGN_PRINT_CANONICAL_QUESTIONS: Partial<Record<DecisionKey, string>> = {
+  deliverable:
+    "What exact design deliverable and final file formats (such as print PDF or editable source files) do you need?",
+  pages_scope:
+    "Which specific layouts, sizes, or panels need to be included?",
+  hosting_deploy:
+    "How should the final print or design files be delivered?",
 };
 
 export function formatCanonicalQuestion(
   decision: DecisionKey,
   vagueQuote?: string | null,
-  workflowMode: WorkflowMode = "new_project"
+  workflowMode: WorkflowMode = "new_project",
+  options?: { projectType?: ProjectType; rawSource?: string }
 ): string {
+  const nonWebCategory = options?.projectType
+    ? detectNonWebCategory(
+        options.projectType,
+        options.rawSource,
+        workflowMode
+      )
+    : null;
+
   const modeOverride =
     workflowMode === "revision_feedback"
       ? REVISION_CANONICAL_QUESTIONS[decision]
       : workflowMode === "internal_task"
         ? INTERNAL_CANONICAL_QUESTIONS[decision]
-        : undefined;
+        : nonWebCategory === "copywriting" || nonWebCategory === "marketing"
+          ? COPY_MARKETING_CANONICAL_QUESTIONS[decision]
+          : nonWebCategory === "design_print"
+            ? DESIGN_PRINT_CANONICAL_QUESTIONS[decision]
+            : undefined;
   const base = modeOverride ?? DECISION_RUBRIC[decision].canonicalQuestion;
   const trimmed = vagueQuote?.trim();
   if (!trimmed) return base;
@@ -353,8 +540,12 @@ export function selectTopBlockers(
 
   openDecisions.sort((a, b) => {
     const tierDiff =
-      TIER_WEIGHT[getDecisionPriority(a, projectType, workflowMode)] -
-      TIER_WEIGHT[getDecisionPriority(b, projectType, workflowMode)];
+      TIER_WEIGHT[
+        getDecisionPriority(a, projectType, workflowMode, options?.rawSource)
+      ] -
+      TIER_WEIGHT[
+        getDecisionPriority(b, projectType, workflowMode, options?.rawSource)
+      ];
     if (tierDiff !== 0) return tierDiff;
 
     const sa = statuses[a] ?? "Missing";
@@ -389,7 +580,10 @@ export function quoteBlockers(
     (r) => r.superseded_by_turn === null
   );
   const p0Decisions = DECISION_ORDER.filter((d) => {
-    if (getDecisionPriority(d, ledger.project_type, workflowMode) !== "P0") {
+    if (
+      getDecisionPriority(d, ledger.project_type, workflowMode, rawSource) !==
+      "P0"
+    ) {
       return false;
     }
     const forKey = activeReqs.filter((r) => r.decision === d);

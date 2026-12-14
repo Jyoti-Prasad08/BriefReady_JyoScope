@@ -296,4 +296,104 @@ test.describe("Server fault injection & Round-3 E2E (unmocked)", () => {
       page.getByRole("button", { name: /Paste Client Reply/i })
     ).toContainText("Turn 2");
   });
+
+  test("(g) workflowMode end-to-end: 'make it pop, you know what I mean' in revision_feedback produces A/B/C/D options and omits budget/hosting", async ({
+    page,
+  }) => {
+    await page.goto("/workspace");
+
+    const input = page.getByLabel("Client message text");
+    await input.fill("make it pop, you know what I mean");
+
+    const switchBtn = page.getByRole("button", {
+      name: /Switch to Revision Feedback/i,
+    });
+    await expect(switchBtn).toBeVisible();
+    await switchBtn.click();
+
+    await expect(
+      page.getByRole("button", { name: "Revision Feedback", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+
+    const reqPromise = page.waitForRequest(
+      (req) =>
+        req.url().includes("/api/analyze") && req.method() === "POST"
+    );
+    await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+    const analyzeReq = await reqPromise;
+    const sentBody = analyzeReq.postDataJSON() as { workflowMode?: string };
+    expect(sentBody.workflowMode).toBe("revision_feedback");
+
+    await expect(page.getByRole("tab", { name: "Priority Qs" })).toBeVisible();
+    await page.getByRole("tab", { name: "Priority Qs" }).click();
+
+    const questionsPanel = page.getByRole("tabpanel", {
+      name: "Priority Questions",
+    });
+    await expect(questionsPanel).toContainText(
+      /Stronger contrast & bolder typography/i
+    );
+    await expect(questionsPanel).toContainText(/2A\.\s+Stronger contrast/i);
+    await expect(questionsPanel).toContainText(/2B\.\s+Clearer headline/i);
+    await expect(questionsPanel).toContainText(/2C\.\s+Subtle hover/i);
+    await expect(questionsPanel).toContainText(/2D\.\s+Share 1-2 reference/i);
+    await expect(questionsPanel).not.toContainText(/\bBudget\b/);
+    await expect(questionsPanel).not.toContainText(/\bHosting\b/i);
+  });
+
+  test("(h) fallback plain-language messages & actions: 429 countdown, >8000 trim, and offline keep Track A visible", async ({
+    page,
+  }) => {
+    await page.goto("/workspace");
+
+    // 1. Over-8000 char guard shows live counter + trim action
+    const overText =
+      "Need a 4-page bakery website. Budget is ₹35,000. " + "x".repeat(8010);
+    const input = page.getByLabel("Client message text");
+    await input.fill(overText);
+    await expect(page.getByText(/over limit/i)).toBeVisible();
+    const trimBtn = page.getByRole("button", {
+      name: "Trim to first 8,000 chars",
+    });
+    await expect(trimBtn).toBeVisible();
+    await trimBtn.click();
+    await expect(page.getByRole("button", { name: /^Audit Scope$/i })).toBeEnabled();
+
+    // 2. HTTP 429 with Retry-After shows countdown & keeps instant Track A visible
+    let analyzeCalls = 0;
+    await page.route("**/api/analyze", async (route) => {
+      analyzeCalls += 1;
+      if (analyzeCalls === 1) {
+        await route.fulfill({
+          status: 429,
+          headers: { "Retry-After": "2" },
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Too many requests." }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await input.fill("Need a 4-page bakery website. Budget is ₹35,000.");
+    await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+
+    await expect(
+      page.getByText(/AI rate limit reached — instant local rule check is active/i)
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Retry AI check \(\d+s\)/i })
+    ).toBeVisible();
+    // Instant Track A result remains visible
+    await expect(page.getByRole("tab", { name: "Audit" })).toBeVisible();
+
+    const retryBtn = page.getByRole("button", {
+      name: "Retry AI check",
+      exact: true,
+    });
+    await expect(retryBtn).toBeEnabled({ timeout: 5000 });
+    await retryBtn.click();
+    await expect(page.getByText(/Offline Rules|Hybrid Verified/)).toBeVisible();
+    await page.unroute("**/api/analyze");
+  });
 });

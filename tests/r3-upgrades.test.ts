@@ -14,6 +14,7 @@ import {
 import { buildCanonicalScopeReceipt } from "@/lib/core/signoff";
 import { analyzeDeterministic } from "@/lib/core/trackA";
 import { formatFallbackBadgeText } from "@/lib/displayLabels";
+import metrics from "@/lib/generated/metrics.json";
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -22,19 +23,24 @@ function readProjectFile(relPath: string): string {
 }
 
 describe("Round 3 Focused Upgrades — Failing-First Test Suite", () => {
-  it("1. TrustSection SSR shows real eval/REPORT.md metrics (never 0.0% baseline on initial render) and removes stale 30-case copy", () => {
+  it("1. TrustSection SSR shows real eval/REPORT.md metrics from generated metrics.json (never 0.0% baseline on initial render) and removes stale 30-case copy", () => {
     const html = renderToStaticMarkup(React.createElement(TrustSection));
 
-    expect(html).toContain("5.9%");
-    expect(html).toContain("5.7%");
-    expect(html).toContain("5/85");
-    expect(html).toContain("2/35");
-    expect(html).toContain("0/105");
-    expect(html).toContain("0/54");
-    expect(html).toContain("47");
+    expect(html).toContain(metrics.dev.rawGemini.fcr);
+    expect(html).toContain(metrics.blind.rawGemini.fcr);
+    expect(html).toContain(metrics.dev.rawGemini.falseConfirmed);
+    expect(html).toContain(metrics.blind.rawGemini.falseConfirmed);
+    expect(html).toContain(metrics.dev.fullHybrid.falseConfirmed);
+    expect(html).toContain(metrics.blind.fullHybrid.falseConfirmed);
+    expect(html).toContain(String(metrics.totalCases));
+    expect(html).toContain(
+      `${metrics.vitest.passedTests}/${metrics.vitest.totalTests}`
+    );
+    expect(html).toContain(`Across ${metrics.vitest.totalSuites} verification suites`);
     expect(html).not.toContain("8 recall misses");
     expect(html).not.toContain("6 of 30");
     expect(html).not.toContain("0.0% (4/74");
+    expect(html).not.toMatch(/judges/i);
 
     // Collapsible technical engine details
     expect(html).toContain("How the verification engine works");
@@ -50,8 +56,9 @@ describe("Round 3 Focused Upgrades — Failing-First Test Suite", () => {
     const heroHtml = renderToStaticMarkup(React.createElement(HeroSection));
     const gapHtml = renderToStaticMarkup(React.createElement(GapSection));
 
+    expect(heroHtml).toContain("Client sent something vague?");
     expect(heroHtml).toContain(
-      "Turn a vague client message into the exact questions to ask"
+      "Paste it, get the questions to ask and a safe scope summary."
     );
     expect(heroHtml).toContain("No login needed");
     expect(heroHtml).not.toContain("Judges:");
@@ -168,5 +175,22 @@ describe("Round 3 Focused Upgrades — Failing-First Test Suite", () => {
     expect(signoff).toContain("computeScopeReceiptSha256");
     expect(signoff).toContain("buildCanonicalScopeReceipt");
     expect(signoff).toContain("Scope Receipt");
+  });
+
+  it("9. package.json is v3.0.0, eval/REPORT.md & eval/run.ts use /r# (never #r=), and HeroSection has zero Judges wording", () => {
+    const pkg = JSON.parse(readProjectFile("package.json")) as {
+      version: string;
+    };
+    expect(pkg.version).toBe("3.0.0");
+
+    const heroSource = readProjectFile("src/components/landing/HeroSection.tsx");
+    expect(heroSource).not.toMatch(/judges/i);
+
+    const report = readProjectFile("eval/REPORT.md");
+    const evalRunner = readProjectFile("eval/run.ts");
+    expect(report).toContain("/r#");
+    expect(report).not.toContain("#r=");
+    expect(evalRunner).toContain("/r#");
+    expect(evalRunner).not.toContain("#r=");
   });
 });

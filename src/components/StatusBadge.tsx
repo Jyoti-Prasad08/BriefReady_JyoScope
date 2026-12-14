@@ -1,8 +1,20 @@
 "use client";
 
 import React from "react";
-import { DIFF_ACTION_DISPLAY_LABELS } from "@/lib/displayLabels";
+import {
+  DIFF_ACTION_DISPLAY_LABELS,
+  formatStatusLabel,
+} from "@/lib/displayLabels";
 import type { DiffActionType, RequirementStatus } from "@/lib/schemas";
+
+const REQUIREMENT_STATUS_SET = new Set<string>([
+  "Confirmed",
+  "Excluded",
+  "Unclear",
+  "Needs Review",
+  "Conflict Locked",
+  "Missing",
+]);
 
 type BadgeVariant =
   | RequirementStatus
@@ -182,19 +194,26 @@ function BadgeIcon({ variant }: { variant: BadgeVariant }) {
 export function StatusBadge({
   variant,
   customLabel,
+  technical = false,
   className = "",
 }: {
   variant: BadgeVariant;
   customLabel?: string;
+  technical?: boolean;
   className?: string;
 }) {
   const style = BADGE_STYLES[variant];
+  const resolvedLabel =
+    customLabel ??
+    (REQUIREMENT_STATUS_SET.has(variant)
+      ? formatStatusLabel(variant as RequirementStatus, technical)
+      : style.label);
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style.bg} ${style.text} ${style.border} ${className}`}
     >
       <BadgeIcon variant={variant} />
-      <span>{customLabel ?? style.label}</span>
+      <span>{resolvedLabel}</span>
     </span>
   );
 }

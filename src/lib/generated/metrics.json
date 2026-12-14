@@ -1,0 +1,113 @@
+{
+  "sourceReportGeneratedAt": "2026-12-14T13:27:39.507Z",
+  "runMode": "LIVE Gemini",
+  "model": "gemini-3.5-flash-lite",
+  "totalCases": 47,
+  "labelledMisses": 0,
+  "liveApiFailures": 0,
+  "coreModules": 25,
+  "vitest": {
+    "passedSuites": 39,
+    "totalSuites": 39,
+    "passedTests": 270,
+    "totalTests": 270
+  },
+  "dev": {
+    "cases": 32,
+    "labelledMisses": 0,
+    "rawGemini": {
+      "mode": "Raw Gemini Baseline (no firewall)",
+      "fcr": "5.9%",
+      "falseConfirmed": "5/85",
+      "spanPrecision": "99.0%",
+      "blockerRecall": "85.7%",
+      "faultResilience": "0.0%",
+      "mustConfirmRecall": "80.0%",
+      "statusMatch": "76.9%",
+      "turnDiffMatch": "100.0%",
+      "medianLatency": "1769.5 ms",
+      "p95Latency": "6673 ms",
+      "liveApiFailures": 0,
+      "invariantErrors": 0
+    },
+    "trackA": {
+      "mode": "Track A Deterministic Only",
+      "fcr": "0.0%",
+      "falseConfirmed": "0/98",
+      "spanPrecision": "100.0%",
+      "blockerRecall": "100.0%",
+      "faultResilience": "100.0%",
+      "mustConfirmRecall": "100.0%",
+      "statusMatch": "100.0%",
+      "turnDiffMatch": "100.0%",
+      "medianLatency": "1 ms",
+      "p95Latency": "9 ms",
+      "liveApiFailures": 0,
+      "invariantErrors": 0
+    },
+    "fullHybrid": {
+      "mode": "Full Hybrid Verified",
+      "fcr": "0.0%",
+      "falseConfirmed": "0/105",
+      "spanPrecision": "100.0%",
+      "blockerRecall": "100.0%",
+      "faultResilience": "100.0%",
+      "mustConfirmRecall": "100.0%",
+      "statusMatch": "100.0%",
+      "turnDiffMatch": "100.0%",
+      "medianLatency": "1775.5 ms",
+      "p95Latency": "6675 ms",
+      "liveApiFailures": 0,
+      "invariantErrors": 0
+    }
+  },
+  "blind": {
+    "cases": 15,
+    "labelledMisses": 0,
+    "rawGemini": {
+      "mode": "Raw Gemini Baseline (no firewall)",
+      "fcr": "5.7%",
+      "falseConfirmed": "2/35",
+      "spanPrecision": "100.0%",
+      "blockerRecall": "85.7%",
+      "faultResilience": "0.0%",
+      "mustConfirmRecall": "63.4%",
+      "statusMatch": "70.0%",
+      "turnDiffMatch": "100.0%",
+      "medianLatency": "2169 ms",
+      "p95Latency": "5403 ms",
+      "liveApiFailures": 0,
+      "invariantErrors": 0
+    },
+    "trackA": {
+      "mode": "Track A Deterministic Only",
+      "fcr": "0.0%",
+      "falseConfirmed": "0/53",
+      "spanPrecision": "100.0%",
+      "blockerRecall": "100.0%",
+      "faultResilience": "100.0%",
+      "mustConfirmRecall": "97.6%",
+      "statusMatch": "90.0%",
+      "turnDiffMatch": "100.0%",
+      "medianLatency": "1 ms",
+      "p95Latency": "1 ms",
+      "liveApiFailures": 0,
+      "invariantErrors": 0
+    },
+    "fullHybrid": {
+      "mode": "Full Hybrid Verified",
+      "fcr": "0.0%",
+      "falseConfirmed": "0/54",
+      "spanPrecision": "100.0%",
+      "blockerRecall": "100.0%",
+      "faultResilience": "100.0%",
+      "mustConfirmRecall": "100.0%",
+      "statusMatch": "100.0%",
+      "turnDiffMatch": "100.0%",
+      "medianLatency": "2169 ms",
+      "p95Latency": "5404 ms",
+      "liveApiFailures": 0,
+      "invariantErrors": 0
+    }
+  }
+}

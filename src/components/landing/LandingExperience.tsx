@@ -171,7 +171,7 @@ export function LandingExperience() {
           }
         />
 
-        {/* 5. Trust + Stickman hoisting 0.0% BriefReady flag & pressing 5.4% Raw Gemini bar */}
+        {/* 5. Trust + Stickman hoisting 0.0% BriefReady flag & pressing Raw Gemini bar */}
         <TrustSection
           scrollProgress={trustP}
           stickmanSlot={

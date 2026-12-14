@@ -98,3 +98,69 @@ export function buildBriefText(
 
   return lines.join("\n");
 }
+
+/**
+ * Builds a clean, client-safe brief summary grouped into Agreed, Not Included,
+ * Added by You, and Still to Confirm — hiding internal status codes and trace data.
+ */
+export function buildClientSafeBriefText(
+  ledger: ScopeLedger,
+  draftFields?: Partial<Record<DecisionKey, DraftField>>
+): string {
+  const active = ledger.requirements.filter(
+    (r) => r.superseded_by_turn === null
+  );
+  const agreed: string[] = [];
+  const notIncluded: string[] = [];
+  const addedByYou: string[] = [];
+  const stillToConfirm: string[] = [];
+
+  for (const decision of DECISION_ORDER) {
+    const label = DECISION_RUBRIC[decision].label;
+    const field = draftFields?.[decision];
+    const trimmedEdit = field?.edited ? field.value.trim() : "";
+
+    if (field?.edited && trimmedEdit && trimmedEdit !== TBC_TEXT) {
+      addedByYou.push(`- ${label}: ${trimmedEdit}`);
+      continue;
+    }
+
+    const forKey = active.filter((r) => r.decision === decision);
+    const hasConflict = forKey.some((r) => r.final_status === "Conflict Locked");
+    if (hasConflict) {
+      stillToConfirm.push(`- ${label}: ${TBC_TEXT}`);
+      continue;
+    }
+
+    const quotes = getVerbatimQuotesForDecision(active, decision);
+    if (quotes.length > 0) {
+      const isExcludedDecision =
+        decision === "exclusions" &&
+        forKey.some((r) => r.final_status === "Excluded") &&
+        !forKey.some((r) => r.final_status === "Confirmed");
+      const formatted = quotes.map((q) => `“${q}”`).join(" · ");
+      if (isExcludedDecision) {
+        notIncluded.push(`- ${formatted}`);
+      } else {
+        agreed.push(`- ${label}: ${formatted}`);
+      }
+    } else {
+      stillToConfirm.push(`- ${label}: ${TBC_TEXT}`);
+    }
+  }
+
+  const sections: string[] = ["Client Scope Summary"];
+  if (agreed.length > 0) {
+    sections.push("", "Confirmed Details:", ...agreed);
+  }
+  if (notIncluded.length > 0) {
+    sections.push("", "Not Included:", ...notIncluded);
+  }
+  if (addedByYou.length > 0) {
+    sections.push("", "Added by You (Please Confirm):", ...addedByYou);
+  }
+  if (stillToConfirm.length > 0) {
+    sections.push("", "Still to Confirm:", ...stillToConfirm);
+  }
+  return sections.join("\n");
+}
