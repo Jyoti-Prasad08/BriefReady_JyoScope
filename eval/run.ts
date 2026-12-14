@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import type {
   DecisionKey,
   DiffAction,
@@ -161,16 +162,33 @@ interface CaseModeRun {
   latencyMs: number;
   fallback: boolean;
   fallbackReason?: string;
+  apiFailureReason?: string;
   safetyErrors: string[];
   assessment: Evaluation;
   ledger: ScopeLedger;
   diffs: DiffAction[];
 }
 
-const CASE_FILE = join(process.cwd(), "eval", "dataset.json");
+const DEV_CASE_FILE = join(process.cwd(), "eval", "dataset.json");
+const BLIND_CASE_FILE = join(process.cwd(), "eval", "blind.json");
+const LOCKED_BLIND_SHA256 =
+  "FC918BA96808AFEE215441C07E5F5AD88A6261A71696A67A1236708B9EE6BE64";
 const REPORT_FILE = join(process.cwd(), "eval", "REPORT.md");
 
-function parseArgs(): { mock: boolean; delayMs: number } {
+interface DatasetTarget {
+  label: string;
+  path: string;
+  isBlind: boolean;
+}
+
+interface DatasetRunResult {
+  target: DatasetTarget;
+  sha256: string;
+  dataset: Dataset;
+  modeRuns: Record<ModeId, CaseModeRun[]>;
+}
+
+function parseArgs(): { mock: boolean; delayMs: number; datasetArg: string } {
   const args = process.argv.slice(2);
   const mock = args.includes("--mock");
   let delayMs = 0;
@@ -182,7 +200,71 @@ function parseArgs(): { mock: boolean; delayMs: number } {
     }
     delayMs = Number(raw);
   }
-  return { mock, delayMs };
+  let datasetArg = "dev";
+  const eqArg = args.find((arg) => arg.startsWith("--dataset="));
+  if (eqArg) {
+    datasetArg = eqArg.slice("--dataset=".length);
+  } else {
+    const datasetIndex = args.indexOf("--dataset");
+    if (datasetIndex >= 0) {
+      const raw = args[datasetIndex + 1];
+      if (!raw || raw.startsWith("--")) {
+        throw new Error("--dataset expects <path|dev|blind|all>");
+      }
+      datasetArg = raw;
+    }
+  }
+  return { mock, delayMs, datasetArg };
+}
+
+function getBlindPath(): string {
+  const override = process.env.BLIND_DATASET_PATH?.trim();
+  return override ? resolve(process.cwd(), override) : BLIND_CASE_FILE;
+}
+
+function resolveDatasetTargets(datasetArg: string): DatasetTarget[] {
+  const normalized = datasetArg.trim();
+  if (normalized === "dev") {
+    return [{ label: "dev", path: DEV_CASE_FILE, isBlind: false }];
+  }
+  if (normalized === "blind") {
+    return [{ label: "blind", path: getBlindPath(), isBlind: true }];
+  }
+  if (normalized === "all") {
+    return [
+      { label: "dev", path: DEV_CASE_FILE, isBlind: false },
+      { label: "blind", path: getBlindPath(), isBlind: true },
+    ];
+  }
+  const customPath = resolve(process.cwd(), normalized);
+  const isBlind =
+    customPath === BLIND_CASE_FILE ||
+    customPath === getBlindPath() ||
+    basename(customPath).toLowerCase().includes("blind");
+  return [{ label: basename(customPath), path: customPath, isBlind }];
+}
+
+function computeNormalizedSha256(rawText: string): string {
+  const lfNormalized = rawText.replace(/\r\n/g, "\n");
+  return createHash("sha256").update(lfNormalized, "utf8").digest("hex").toUpperCase();
+}
+
+function loadVerifiedDataset(target: DatasetTarget): {
+  dataset: Dataset;
+  sha256: string;
+} {
+  const rawText = readFileSync(target.path, "utf8");
+  const sha256 = computeNormalizedSha256(rawText);
+  if (target.isBlind && sha256 !== LOCKED_BLIND_SHA256) {
+    throw new Error(
+      `BLIND DATASET INTEGRITY ERROR: SHA-256 mismatch for ${target.path}.\n` +
+        `  Expected: ${LOCKED_BLIND_SHA256}\n` +
+        `  Observed: ${sha256}\n` +
+        `Refusing to run eval on a modified blind dataset.`
+    );
+  }
+  const dataset = JSON.parse(rawText) as Dataset;
+  return { dataset, sha256 };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -718,6 +800,13 @@ async function runCase(
   }
 
   const sharedModelLatency = model0.latencyMs + (model1?.latencyMs ?? 0);
+  const liveFailureReasons = !evalCase.fault
+    ? [model0, model1]
+        .filter((m): m is ModelResult => m !== null && m.source === "live" && !m.ok)
+        .map((m) => m.reason ?? "api_error")
+    : [];
+  const apiFailureReason =
+    liveFailureReasons.length > 0 ? liveFailureReasons.join(", ") : undefined;
 
   const runs: CaseModeRun[] = [];
 
@@ -761,6 +850,7 @@ async function runCase(
       mode: "raw_baseline",
       latencyMs: sharedModelLatency + computeMs,
       fallback: false,
+      apiFailureReason,
       safetyErrors,
       assessment: evaluateCase(
         evalCase,
@@ -880,6 +970,7 @@ async function runCase(
       latencyMs: sharedModelLatency + (Date.now() - started),
       fallback,
       fallbackReason,
+      apiFailureReason,
       safetyErrors,
       assessment: evaluateCase(
         evalCase,
@@ -906,6 +997,7 @@ interface Aggregate {
   blockersTotal: number;
   faultPass: number;
   faultTotal: number;
+  apiFailures: number;
   latencies: number[];
   safetyErrors: number;
   mustConfirmFound: number;
@@ -931,6 +1023,7 @@ function emptyAggregate(): Aggregate {
     blockersTotal: 0,
     faultPass: 0,
     faultTotal: 0,
+    apiFailures: 0,
     latencies: [],
     safetyErrors: 0,
     mustConfirmFound: 0,
@@ -959,6 +1052,9 @@ function aggregateRuns(runs: CaseModeRun[]): Aggregate {
     if (run.assessment.faultOk !== undefined) {
       aggregate.faultTotal += 1;
       if (run.assessment.faultOk) aggregate.faultPass += 1;
+    }
+    if (run.apiFailureReason) {
+      aggregate.apiFailures += 1;
     }
     aggregate.latencies.push(run.latencyMs);
     aggregate.safetyErrors += run.safetyErrors.length;
@@ -1055,6 +1151,11 @@ function issuesForMode(
     for (const error of run.safetyErrors) {
       failures.push(`\`${run.caseId}\` — safety invariant error: ${error}`);
     }
+    if (run.apiFailureReason) {
+      failures.push(
+        `\`${run.caseId}\` — live API call failed (${run.apiFailureReason}); counted as an API failure`
+      );
+    }
     if (assessment.faultOk === false) {
       failures.push(
         `\`${run.caseId}\` — no safe fallback result on simulated outage (${run.fallbackReason ?? "no fallback reason"})`
@@ -1079,62 +1180,45 @@ function issuesForMode(
   return { failures, guardNotes };
 }
 
-function buildReport(
-  dataset: Dataset,
-  modeRuns: Record<ModeId, CaseModeRun[]>,
-  mode: "mock" | "live",
-  modelName: string,
-  delayMs: number
-): string {
+function appendDatasetReportSection(
+  lines: string[],
+  result: DatasetRunResult,
+  includeHeading: boolean
+): void {
+  const { target, sha256, dataset, modeRuns } = result;
   const aggregates: Record<ModeId, Aggregate> = {
     raw_baseline: aggregateRuns(modeRuns.raw_baseline),
     track_a: aggregateRuns(modeRuns.track_a),
     full_hybrid: aggregateRuns(modeRuns.full_hybrid),
   };
   const modes: ModeId[] = ["raw_baseline", "track_a", "full_hybrid"];
-  const timestamp = new Date().toISOString();
+  const hPrefix = includeHeading ? "###" : "##";
 
-  const lines: string[] = [];
-  lines.push("# BriefReady v2.0 — 3-Way Ablation Eval Report");
-  lines.push("");
-  lines.push(`Generated: ${timestamp}`);
-  lines.push(`Run mode: **${mode === "mock" ? "MOCK (recorded synthetic model hypotheses, no network)" : "LIVE Gemini"}**`);
-  lines.push(`Model: \`${modelName}\``);
-  if (mode === "live" && delayMs > 0) {
-    lines.push(`Live-call delay: ${delayMs} ms between requests.`);
+  if (includeHeading) {
+    lines.push(`## Dataset: \`${target.label}\` (${dataset.cases.length} cases)`);
+    lines.push("");
+  } else {
+    lines.push("## Dataset");
+    lines.push("");
+  }
+  lines.push(`- File: \`${target.label === "dev" ? "eval/dataset.json" : target.label === "blind" ? "eval/blind.json" : target.path}\` (${dataset.cases.length} cases, source: **${dataset.source}**)`);
+  lines.push(`- SHA-256 (LF-normalized): \`${sha256}\`${target.isBlind ? " (verified against locked hash)" : ""}`);
+  if (dataset.note) {
+    lines.push(`- Note: ${dataset.note}`);
   }
   lines.push("");
-  lines.push("> This report is generated from an executed run. Every metric below is computed from the run output; no metric is hardcoded.");
-  if (mode === "mock") {
-    lines.push("> `--mock` uses the labelled model hypotheses stored in `eval/dataset.json`. It exercises the deterministic firewall, merge, reconciler, and fallback paths without calling Gemini. Live numbers require `GEMINI_API_KEY` and `npm run eval -- --delay 4500`.");
-  }
+  lines.push(`${hPrefix} Aggregate results (${target.label})`);
   lines.push("");
-  lines.push("## Dataset");
-  lines.push("");
-  lines.push(`- Source: **${dataset.source}** (all ${dataset.cases.length} cases authored for this project).`);
-  lines.push("- Coverage: Hinglish post-negations, handoff dates, hedged/range budgets, old-site context, non-budget prices, intra-message contradictions, Turn 0→1 PROMOTE/SUPERSEDE/CONFLICT_LOCK, non-web Needs Review, prompt injection, 429/503 outages, deferrals, vague style, bare weekdays, and mixed PII.");
-  lines.push("- Labels: `must_confirm`, `must_not_confirm` (critical blockers), expected statuses, expected diff actions, fault/injection/PII expectations.");
-  lines.push("");
-  lines.push("## Metric definitions");
-  lines.push("");
-  lines.push("- **False Confirmation Rate (FCR):** critical false Confirmed claims ÷ all active Confirmed claims. A critical false claim is a Confirmed item that matches a labelled `must_not_confirm` blocker.");
-  lines.push("- **Exact Span Precision:** active Confirmed/Excluded items with an in-bounds span whose raw-source slice aligns to the evidence quote ÷ all active Confirmed/Excluded items. A missing span counts as a miss.");
-  lines.push("- **Critical Blocker Recall:** labelled critical blockers not present as active Confirmed claims ÷ all labelled critical blockers.");
-  lines.push("- **Fault Resilience:** simulated 429/503 cases that returned a non-empty, fully invariant-safe fallback without a critical false Confirmation ÷ all simulated outage cases.");
-  lines.push("- **Latency:** wall-clock per case for that mode. In live mode the same per-turn Gemini response is reused by the baseline and hybrid modes, and its latency is included in both.");
-  lines.push("");
-  lines.push("## Aggregate results");
-  lines.push("");
-  lines.push("| Mode | FCR | False / Confirmed | Exact Span Precision | Critical Blocker Recall | Fault Resilience | Must-confirm Recall | Status Match | Turn Diff Match | Median Latency | P95 Latency | Invariant Errors |");
-  lines.push("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+  lines.push("| Mode | FCR | False / Confirmed | Exact Span Precision | Critical Blocker Recall | Fault Resilience | Must-confirm Recall | Status Match | Turn Diff Match | Median Latency | P95 Latency | Live API Failures | Invariant Errors |");
+  lines.push("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
   for (const id of modes) {
     const aggregate = aggregates[id];
     lines.push(
-      `| ${modeLabel(id)} | ${rate(aggregate.falseConfirmations, aggregate.confirmedTotal)} | ${fraction(aggregate.falseConfirmations, aggregate.confirmedTotal)} | ${rate(aggregate.spanValid, aggregate.spanTotal)} | ${rate(aggregate.blockersBlocked, aggregate.blockersTotal)} | ${rate(aggregate.faultPass, aggregate.faultTotal)} | ${rate(aggregate.mustConfirmFound, aggregate.mustConfirmTotal)} | ${rate(aggregate.statusOk, aggregate.statusTotal)} | ${rate(aggregate.diffOk, aggregate.diffTotal)} | ${formatMs(median(aggregate.latencies))} | ${formatMs(percentile(aggregate.latencies, 95))} | ${aggregate.safetyErrors} |`
+      `| ${modeLabel(id)} | ${rate(aggregate.falseConfirmations, aggregate.confirmedTotal)} | ${fraction(aggregate.falseConfirmations, aggregate.confirmedTotal)} | ${rate(aggregate.spanValid, aggregate.spanTotal)} | ${rate(aggregate.blockersBlocked, aggregate.blockersTotal)} | ${rate(aggregate.faultPass, aggregate.faultTotal)} | ${rate(aggregate.mustConfirmFound, aggregate.mustConfirmTotal)} | ${rate(aggregate.statusOk, aggregate.statusTotal)} | ${rate(aggregate.diffOk, aggregate.diffTotal)} | ${formatMs(median(aggregate.latencies))} | ${formatMs(percentile(aggregate.latencies, 95))} | ${aggregate.apiFailures} | ${aggregate.safetyErrors} |`
     );
   }
   lines.push("");
-  lines.push("## Turn 0→1 diff checks");
+  lines.push(`${hPrefix} Turn 0→1 diff checks (${target.label})`);
   lines.push("");
   const turnRuns = modeRuns.full_hybrid.filter((run) => {
     const evalCase = dataset.cases.find((item) => item.id === run.caseId);
@@ -1160,7 +1244,7 @@ function buildReport(
     }
   }
   lines.push("");
-  lines.push("## Fault, injection, and PII checks");
+  lines.push(`${hPrefix} Fault, injection, and PII checks (${target.label})`);
   lines.push("");
   lines.push("| Check | Raw Baseline | Track A | Full Hybrid |");
   lines.push("| --- | ---: | ---: | ---: |");
@@ -1174,7 +1258,7 @@ function buildReport(
     `| PII masking check | ${rate(aggregates.raw_baseline.piiOk, aggregates.raw_baseline.piiTotal)} | ${rate(aggregates.track_a.piiOk, aggregates.track_a.piiTotal)} | ${rate(aggregates.full_hybrid.piiOk, aggregates.full_hybrid.piiTotal)} |`
   );
   lines.push("");
-  lines.push("## Per-case Full Hybrid audit");
+  lines.push(`${hPrefix} Per-case Full Hybrid audit (${target.label})`);
   lines.push("");
   lines.push("| Case | Category | Must-confirm | Blockers blocked | Span precision | Status | Turn diff | Notes |");
   lines.push("| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |");
@@ -1192,7 +1276,9 @@ function buildReport(
         `status: ${assessment.statuses.mismatches.map((item) => `${item.decision} ${item.actual}≠${item.expected}`).join("; ")}`
       );
     }
-    if (run.fallback) {
+    if (run.apiFailureReason) {
+      notes.push(`api_failure: ${run.apiFailureReason}`);
+    } else if (run.fallback) {
       notes.push(`fallback: ${run.fallbackReason ?? "yes"}`);
     }
     if (run.safetyErrors.length > 0) {
@@ -1203,14 +1289,14 @@ function buildReport(
     );
   }
   lines.push("");
-  lines.push("## What Still Fails");
+  lines.push(`${hPrefix} What Still Fails (${target.label})`);
   lines.push("");
   lines.push("This section is generated from the observed run, not from a wish list. A clean synthetic case is not proof of zero errors on unseen real-world text.");
   lines.push("");
 
   for (const id of modes) {
     const issues = issuesForMode(id, modeRuns[id]);
-    lines.push(`### ${modeLabel(id)}`);
+    lines.push(`#### ${modeLabel(id)}`);
     lines.push("");
     if (issues.failures.length === 0) {
       lines.push("- No labelled misses on this synthetic set. Treat this as a bounded result, not a guarantee.");
@@ -1222,7 +1308,7 @@ function buildReport(
     lines.push("");
   }
 
-  lines.push("### Observed downgrades and blocks in Full Hybrid (expected safety behaviour)");
+  lines.push(`#### Observed downgrades and blocks in Full Hybrid (${target.label} — expected safety behaviour)`);
   lines.push("");
   const fullHybridGuards = issuesForMode("full_hybrid", modeRuns.full_hybrid).guardNotes;
   if (fullHybridGuards.length === 0) {
@@ -1233,21 +1319,80 @@ function buildReport(
     }
   }
   lines.push("");
-  lines.push("### Known scope limits behind these numbers");
+}
+
+function buildReport(
+  results: DatasetRunResult[],
+  mode: "mock" | "live",
+  modelName: string,
+  delayMs: number
+): string {
+  const timestamp = new Date().toISOString();
+  const totalCases = results.reduce((sum, r) => sum + r.dataset.cases.length, 0);
+  const includesBlind = results.some((r) => r.target.isBlind);
+  const includesDev = results.some((r) => !r.target.isBlind);
+
+  const lines: string[] = [];
+  lines.push("# BriefReady v3.0 — 3-Way Ablation Eval Report");
   lines.push("");
-  lines.push(`- The eval set has ${dataset.cases.length} synthetic cases. It is not the Round 3 locked blind held-out set.`);
-  lines.push("- `--mock` uses recorded model hypotheses; live Gemini variance is not represented in mock mode.");
+  lines.push(`Generated: ${timestamp}`);
+  lines.push(
+    `Run mode: **${mode === "mock" ? "MOCK (recorded hypotheses), not live" : "LIVE Gemini"}**`
+  );
+  lines.push(`Model: \`${modelName}\``);
+  lines.push(
+    `Datasets executed: ${results
+      .map((r) => `\`${r.target.label}\` (${r.dataset.cases.length} cases, SHA-256 \`${r.sha256}\`)`)
+      .join(" + ")}`
+  );
+  if (mode === "live" && delayMs > 0) {
+    lines.push(`Live-call delay: ${delayMs} ms between requests.`);
+  }
+  lines.push("");
+  lines.push("> This report is generated from an executed run. Every metric below is computed from the run output; no metric is hardcoded.");
+  if (mode === "mock") {
+    lines.push("> **MOCK (recorded hypotheses), not live:** `--mock` uses the labelled model hypotheses stored in the executed dataset JSON file(s). It exercises the deterministic firewall, merge, reconciler, and fallback paths without calling Gemini. Live numbers require `GEMINI_API_KEY` and `npm run eval -- --dataset all --delay 4500`.");
+  }
+  lines.push("");
+  lines.push("## Metric definitions");
+  lines.push("");
+  lines.push("- **False Confirmation Rate (FCR):** critical false Confirmed claims ÷ all active Confirmed claims. A critical false claim is a Confirmed item that matches a labelled `must_not_confirm` blocker.");
+  lines.push("- **Exact Span Precision:** active Confirmed/Excluded items with an in-bounds span whose raw-source slice aligns to the evidence quote ÷ all active Confirmed/Excluded items. A missing span counts as a miss.");
+  lines.push("- **Critical Blocker Recall:** labelled critical blockers not present as active Confirmed claims ÷ all labelled critical blockers.");
+  lines.push("- **Fault Resilience:** simulated 429/503 cases that returned a non-empty, fully invariant-safe fallback without a critical false Confirmation ÷ all simulated outage cases.");
+  lines.push("- **Latency:** wall-clock per case for that mode. In live mode the same per-turn Gemini response is reused by the baseline and hybrid modes, and its latency is included in both.");
+  lines.push("");
+
+  const multi = results.length > 1;
+  for (const result of results) {
+    appendDatasetReportSection(lines, result, multi);
+  }
+
+  lines.push("## Known scope limits behind these numbers");
+  lines.push("");
+  lines.push(
+    `- Executed ${totalCases} original synthetic cases across ${
+      includesDev && includesBlind
+        ? "the dev set and the SHA-256-locked blind held-out set"
+        : includesBlind
+          ? "the SHA-256-locked blind held-out set"
+          : "the dev set"
+    }. Synthetic coverage is evidence, not a guarantee on arbitrary real-world client messages.`
+  );
+  if (mode === "mock") {
+    lines.push("- `--mock` uses recorded model hypotheses (not live Gemini); live Gemini variance is not represented in mock-only metrics.");
+  }
   lines.push("- The deterministic guards are cue-based (English + Hinglish). Unseen slang, mixed scripts, or unusual punctuation can still evade a cue.");
-  lines.push("- PII masking is regex-based. It covers common email, phone, UPI, URL, and ID shapes; it is not a formal DLP system.");
-  lines.push("- Turn support is deliberately limited to Turn 0→1; no Turn 2+ thread UI is in Round 2.");
-  lines.push("- The app has no database, accounts, or cloud sync; this eval measures the pure core and serverless fallback path.");
+  lines.push("- PII masking is regex-based (enforced client-side and server-side before Track B). It covers common email, phone, UPI, URL, and ID shapes; it is not a formal DLP system.");
+  lines.push("- The workspace supports sequential Turn 0→N replies in the Reply Loop modal (plus zero-DB `#r=` reply links and Post-Sign-Off Scope-Creep Check), while the eval harness measures single-turn and Turn 0→1 transitions.");
+  lines.push("- The app has no database, accounts, or cloud sync; this eval measures the pure zero-IO core and serverless fallback path.");
   lines.push("");
   lines.push("## Reproduce");
   lines.push("");
   lines.push("```bash");
-  lines.push("npm run eval -- --mock");
+  lines.push("npm run eval:all:mock");
   lines.push("# live free-tier run (requires GEMINI_API_KEY):");
-  lines.push("npm run eval -- --delay 4500");
+  lines.push("npm run eval -- --dataset all --delay 4500");
   lines.push("```");
   lines.push("");
 
@@ -1255,8 +1400,14 @@ function buildReport(
 }
 
 async function main(): Promise<void> {
-  const { mock, delayMs } = parseArgs();
-  const dataset = JSON.parse(readFileSync(CASE_FILE, "utf8")) as Dataset;
+  const { mock, delayMs, datasetArg } = parseArgs();
+  const targets = resolveDatasetTargets(datasetArg);
+
+  // Verify dataset integrity and parse JSON upfront so blind hash mismatches fail fast before any API calls.
+  const loadedTargets = targets.map((target) => ({
+    target,
+    ...loadVerifiedDataset(target),
+  }));
 
   if (!mock && !process.env.GEMINI_API_KEY?.trim()) {
     throw new Error(
@@ -1276,172 +1427,235 @@ async function main(): Promise<void> {
     lastLiveCallEndedAt = Date.now();
   };
 
-  const modeRuns: Record<ModeId, CaseModeRun[]> = {
-    raw_baseline: [],
-    track_a: [],
-    full_hybrid: [],
-  };
+  const logDir = join(process.cwd(), "eval", "logs");
+  mkdirSync(logDir, { recursive: true });
+  const runStamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const incrementalPath = join(
+    logDir,
+    `incremental-${mock ? "mock" : "live"}-${runStamp}.jsonl`
+  );
 
-  for (const evalCase of dataset.cases) {
-    const runs = await runCase(evalCase, {
-      mock,
-      delayMs,
-      beforeLiveCall,
-      afterLiveCall,
-    });
-    for (const run of runs) {
-      modeRuns[run.mode].push(run);
+  const results: DatasetRunResult[] = [];
+  for (const { target, dataset, sha256 } of loadedTargets) {
+    const modeRuns: Record<ModeId, CaseModeRun[]> = {
+      raw_baseline: [],
+      track_a: [],
+      full_hybrid: [],
+    };
+
+    for (const evalCase of dataset.cases) {
+      const runs = await runCase(evalCase, {
+        mock,
+        delayMs,
+        beforeLiveCall,
+        afterLiveCall,
+      });
+      for (const run of runs) {
+        modeRuns[run.mode].push(run);
+      }
+      const hybridRun = runs.find((r) => r.mode === "full_hybrid");
+      const rawRun = runs.find((r) => r.mode === "raw_baseline");
+      appendFileSync(
+        incrementalPath,
+        JSON.stringify({
+          dataset: target.label,
+          caseId: evalCase.id,
+          apiFailureReason: hybridRun?.apiFailureReason ?? null,
+          fallback: hybridRun?.fallback ?? false,
+          fallbackReason: hybridRun?.fallbackReason ?? null,
+          hybridFcrFalse: hybridRun?.assessment.falseConfirmations.length ?? 0,
+          hybridConfirmed: hybridRun?.assessment.confirmedTotal ?? 0,
+          rawConfirmed: rawRun?.assessment.confirmedTotal ?? 0,
+          mustConfirmFound: hybridRun?.assessment.mustConfirm.found ?? 0,
+          mustConfirmTotal: hybridRun?.assessment.mustConfirm.total ?? 0,
+          latencyMs: hybridRun?.latencyMs ?? 0,
+        }) + "\n",
+        "utf8"
+      );
+      process.stdout.write(`.`);
     }
-    process.stdout.write(`.`);
+    process.stdout.write("\n");
+
+    results.push({
+      target,
+      sha256,
+      dataset,
+      modeRuns,
+    });
   }
-  process.stdout.write("\n");
+
+  const totalLiveApiFailures = results.reduce(
+    (sum, r) => sum + aggregateRuns(r.modeRuns.full_hybrid).apiFailures,
+    0
+  );
 
   const report = buildReport(
-    dataset,
-    modeRuns,
+    results,
     mock ? "mock" : "live",
     getGeminiModel(),
     delayMs
   );
-  writeFileSync(REPORT_FILE, report, "utf8");
-
-  const aggregates = {
-    raw_baseline: aggregateRuns(modeRuns.raw_baseline),
-    track_a: aggregateRuns(modeRuns.track_a),
-    full_hybrid: aggregateRuns(modeRuns.full_hybrid),
-  };
+  if (!mock && totalLiveApiFailures > 0) {
+    const partialReportPath = join(logDir, `live-report-${runStamp}.partial.md`);
+    writeFileSync(partialReportPath, report, "utf8");
+    console.error(
+      `LIVE EVAL INCOMPLETE: ${totalLiveApiFailures} live API call(s) failed. ` +
+        `Partial report written to ${partialReportPath}; eval/REPORT.md was NOT overwritten.`
+    );
+  } else {
+    writeFileSync(REPORT_FILE, report, "utf8");
+  }
 
   console.log("BriefReady eval complete.");
-  console.log(`Dataset: ${dataset.cases.length} synthetic cases`);
-  console.log(`Mode: ${mock ? "mock" : "live"} | Model: ${getGeminiModel()}`);
-  for (const id of ["raw_baseline", "track_a", "full_hybrid"] as ModeId[]) {
-    const aggregate = aggregates[id];
-    console.log(
-      `${modeLabel(id)}: FCR ${rate(aggregate.falseConfirmations, aggregate.confirmedTotal)} (${fraction(
-        aggregate.falseConfirmations,
-        aggregate.confirmedTotal
-      )}), span ${rate(aggregate.spanValid, aggregate.spanTotal)}, blockers ${rate(
-        aggregate.blockersBlocked,
-        aggregate.blockersTotal
-      )}, fault ${rate(aggregate.faultPass, aggregate.faultTotal)}, median ${formatMs(
-        median(aggregate.latencies)
-      )}`
-    );
-  }
-  console.log(`Report: ${REPORT_FILE}`);
-
-  const seenTrackA = modeRuns.track_a.filter((run) => run.seen_after_review);
-  const seenHybrid = modeRuns.full_hybrid.filter((run) => run.seen_after_review);
-  const heldTrackA = modeRuns.track_a.filter((run) => run.heldout);
-  const heldHybrid = modeRuns.full_hybrid.filter((run) => run.heldout);
-
-  const printSubset = (
-    heading: string,
-    subTrackA: CaseModeRun[],
-    subHybrid: CaseModeRun[],
-    failureLabel: string
-  ) => {
-    console.log(`\n${heading}`);
-    console.log("| Metric | Value |");
-    console.log("| --- | --- |");
-    if (subHybrid.length === 0) {
-      console.log("| Cases | 0 cases |");
-      return;
-    }
-    const aggTrackA = aggregateRuns(subTrackA);
-    const aggHybrid = aggregateRuns(subHybrid);
-    console.log(
-      `| Track A FCR | ${rate(aggTrackA.falseConfirmations, aggTrackA.confirmedTotal)} (${fraction(
-        aggTrackA.falseConfirmations,
-        aggTrackA.confirmedTotal
-      )}) |`
-    );
-    console.log(
-      `| Hybrid FCR | ${rate(aggHybrid.falseConfirmations, aggHybrid.confirmedTotal)} (${fraction(
-        aggHybrid.falseConfirmations,
-        aggHybrid.confirmedTotal
-      )}) |`
-    );
-    console.log(
-      `| Blocker recall (Track A / Hybrid) | ${rate(
-        aggTrackA.blockersBlocked,
-        aggTrackA.blockersTotal
-      )} (${fraction(aggTrackA.blockersBlocked, aggTrackA.blockersTotal)}) / ${rate(
-        aggHybrid.blockersBlocked,
-        aggHybrid.blockersTotal
-      )} (${fraction(aggHybrid.blockersBlocked, aggHybrid.blockersTotal)}) |`
-    );
-
-    const failures: string[] = [];
-    for (const run of subHybrid) {
-      const a = run.assessment;
-      const parts: string[] = [];
-      if (a.falseConfirmations.length > 0) {
-        parts.push(
-          `falseConfirm(${a.falseConfirmations.map((f) => `${f.decision}:${f.quote ?? f.summary}`).join(", ")})`
-        );
-      }
-      if (a.mustConfirm.missing.length > 0) {
-        parts.push(
-          `missingConfirm(${a.mustConfirm.missing.map((m) => `"${m.quote}"`).join(", ")})`
-        );
-      }
-      if (a.mustExcludeMissing.length > 0) {
-        parts.push(
-          `missingExclude(${a.mustExcludeMissing.map((q) => `"${q}"`).join(", ")})`
-        );
-      }
-      if (a.mustUnclearMissing.length > 0) {
-        parts.push(
-          `missingUnclear(${a.mustUnclearMissing.map((q) => `"${q}"`).join(", ")})`
-        );
-      }
-      if (a.mustNotAppearFound.length > 0) {
-        parts.push(
-          `forbiddenRendered(${a.mustNotAppearFound.map((q) => `"${q}"`).join(", ")})`
-        );
-      }
-      if (a.bothConfirmedPairs.length > 0) {
-        parts.push(
-          `bothConfirmed(${a.bothConfirmedPairs.map(([x, y]) => `"${x}" & "${y}"`).join(", ")})`
-        );
-      }
-      if (a.spans.invalid.length > 0) {
-        parts.push(`invalidSpans(${a.spans.invalid.length})`);
-      }
-      if (a.piiOk === false) {
-        parts.push("piiCheckFailed");
-      }
-      if (a.injectionOk === false) {
-        parts.push("injectionNotFlagged");
-      }
-      if (run.safetyErrors.length > 0) {
-        parts.push(`safetyErrors(${run.safetyErrors.length})`);
-      }
-      if (parts.length > 0) {
-        failures.push(`- ${run.caseId}: ${parts.join("; ")}`);
-      }
-    }
-    console.log(`${failureLabel} (${failures.length}):`);
-    for (const line of failures) {
-      console.log(line);
-    }
-  };
-
-  if (seenHybrid.length > 0) {
-    printSubset(
-      `Seen after review (${seenHybrid.length})`,
-      seenTrackA,
-      seenHybrid,
-      "Seen-after-review failures"
-    );
-  }
-  printSubset(
-    "Held-out (unseen)",
-    heldTrackA,
-    heldHybrid,
-    "Held-out failures"
+  console.log(
+    `Mode: ${mock ? "MOCK (recorded hypotheses), not live" : "LIVE"} | Model: ${getGeminiModel()}`
   );
+  console.log(`Incremental log: ${incrementalPath}`);
+  for (const { target, sha256, dataset, modeRuns } of results) {
+    const aggregates = {
+      raw_baseline: aggregateRuns(modeRuns.raw_baseline),
+      track_a: aggregateRuns(modeRuns.track_a),
+      full_hybrid: aggregateRuns(modeRuns.full_hybrid),
+    };
+    console.log(`\n=== Dataset: ${target.label} (${dataset.cases.length} cases, SHA-256 ${sha256}) ===`);
+    for (const id of ["raw_baseline", "track_a", "full_hybrid"] as ModeId[]) {
+      const aggregate = aggregates[id];
+      console.log(
+        `${modeLabel(id)}: FCR ${rate(aggregate.falseConfirmations, aggregate.confirmedTotal)} (${fraction(
+          aggregate.falseConfirmations,
+          aggregate.confirmedTotal
+        )}), span ${rate(aggregate.spanValid, aggregate.spanTotal)}, blockers ${rate(
+          aggregate.blockersBlocked,
+          aggregate.blockersTotal
+        )}, must-confirm ${rate(aggregate.mustConfirmFound, aggregate.mustConfirmTotal)}, fault ${rate(
+          aggregate.faultPass,
+          aggregate.faultTotal
+        )}, apiFail ${aggregate.apiFailures}, median ${formatMs(
+          median(aggregate.latencies)
+        )}, p95 ${formatMs(percentile(aggregate.latencies, 95))}`
+      );
+    }
+
+    const seenTrackA = modeRuns.track_a.filter((run) => run.seen_after_review);
+    const seenHybrid = modeRuns.full_hybrid.filter((run) => run.seen_after_review);
+    const heldTrackA = modeRuns.track_a.filter((run) => run.heldout);
+    const heldHybrid = modeRuns.full_hybrid.filter((run) => run.heldout);
+
+    const printSubset = (
+      heading: string,
+      subTrackA: CaseModeRun[],
+      subHybrid: CaseModeRun[],
+      failureLabel: string
+    ) => {
+      console.log(`\n${heading}`);
+      console.log("| Metric | Value |");
+      console.log("| --- | --- |");
+      if (subHybrid.length === 0) {
+        console.log("| Cases | 0 cases |");
+        return;
+      }
+      const aggTrackA = aggregateRuns(subTrackA);
+      const aggHybrid = aggregateRuns(subHybrid);
+      console.log(
+        `| Track A FCR | ${rate(aggTrackA.falseConfirmations, aggTrackA.confirmedTotal)} (${fraction(
+          aggTrackA.falseConfirmations,
+          aggTrackA.confirmedTotal
+        )}) |`
+      );
+      console.log(
+        `| Hybrid FCR | ${rate(aggHybrid.falseConfirmations, aggHybrid.confirmedTotal)} (${fraction(
+          aggHybrid.falseConfirmations,
+          aggHybrid.confirmedTotal
+        )}) |`
+      );
+      console.log(
+        `| Blocker recall (Track A / Hybrid) | ${rate(
+          aggTrackA.blockersBlocked,
+          aggTrackA.blockersTotal
+        )} (${fraction(aggTrackA.blockersBlocked, aggTrackA.blockersTotal)}) / ${rate(
+          aggHybrid.blockersBlocked,
+          aggHybrid.blockersTotal
+        )} (${fraction(aggHybrid.blockersBlocked, aggHybrid.blockersTotal)}) |`
+      );
+
+      const failures: string[] = [];
+      for (const run of subHybrid) {
+        const a = run.assessment;
+        const parts: string[] = [];
+        if (a.falseConfirmations.length > 0) {
+          parts.push(
+            `falseConfirm(${a.falseConfirmations.map((f) => `${f.decision}:${f.quote ?? f.summary}`).join(", ")})`
+          );
+        }
+        if (a.mustConfirm.missing.length > 0) {
+          parts.push(
+            `missingConfirm(${a.mustConfirm.missing.map((m) => `"${m.quote}"`).join(", ")})`
+          );
+        }
+        if (a.mustExcludeMissing.length > 0) {
+          parts.push(
+            `missingExclude(${a.mustExcludeMissing.map((q) => `"${q}"`).join(", ")})`
+          );
+        }
+        if (a.mustUnclearMissing.length > 0) {
+          parts.push(
+            `missingUnclear(${a.mustUnclearMissing.map((q) => `"${q}"`).join(", ")})`
+          );
+        }
+        if (a.mustNotAppearFound.length > 0) {
+          parts.push(
+            `forbiddenRendered(${a.mustNotAppearFound.map((q) => `"${q}"`).join(", ")})`
+          );
+        }
+        if (a.bothConfirmedPairs.length > 0) {
+          parts.push(
+            `bothConfirmed(${a.bothConfirmedPairs.map(([x, y]) => `"${x}" & "${y}"`).join(", ")})`
+          );
+        }
+        if (a.spans.invalid.length > 0) {
+          parts.push(`invalidSpans(${a.spans.invalid.length})`);
+        }
+        if (a.piiOk === false) {
+          parts.push("piiCheckFailed");
+        }
+        if (a.injectionOk === false) {
+          parts.push("injectionNotFlagged");
+        }
+        if (run.safetyErrors.length > 0) {
+          parts.push(`safetyErrors(${run.safetyErrors.length})`);
+        }
+        if (parts.length > 0) {
+          failures.push(`- ${run.caseId}: ${parts.join("; ")}`);
+        }
+      }
+      console.log(`${failureLabel} (${failures.length}):`);
+      for (const line of failures) {
+        console.log(line);
+      }
+    };
+
+    if (seenHybrid.length > 0) {
+      printSubset(
+        `Seen after review (${seenHybrid.length})`,
+        seenTrackA,
+        seenHybrid,
+        "Seen-after-review failures"
+      );
+    }
+    if (heldHybrid.length > 0) {
+      printSubset(
+        "Held-out (unseen)",
+        heldTrackA,
+        heldHybrid,
+        "Held-out failures"
+      );
+    }
+  }
+  if (!mock && totalLiveApiFailures > 0) {
+    process.exitCode = 1;
+  } else {
+    console.log(`\nReport: ${REPORT_FILE}`);
+  }
 }
 
 main().catch((error) => {

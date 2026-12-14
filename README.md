@@ -28,8 +28,8 @@ Paste a messy client request. Get a scope brief that separates **confirmed facts
 ## What Changed in Round 3
 
 - **P1 — Docs & onboarding (done):** Added `.env.example`, updated `README.md` with `.env.local` and Vercel setup instructions, corrected the architecture diagram to reflect client-side PII masking in `BriefEditor.tsx` / client components, added `CHANGELOG.md` and a Round 3 section in `docs/CHANGES_FROM_R1.md`, and replaced the hardcoded `20 synthetic cases` count in `eval/run.ts` with `${dataset.cases.length}`.
-- **P2 — Reliability, Privacy & v3.0 Core Modules (done):** Added server-side PII masking in `/api/analyze` and `/api/reconcile-reply`, amortized rate-limiter Map pruning in `src/lib/security/guard.ts`, Track A recall fixes (`src/lib/core/trackA.ts`, `src/lib/core/verifier.ts` — **95.3%** Must-confirm Recall and **0.0%** FCR in `--mock` eval), `src/lib/core/whatsapp.ts` (WhatsApp `.txt` cleaner & speaker quarantine), Commercial Risk Radar (`src/lib/core/riskRadar.ts`), Cross-Clause Schedule/Scope Tension Engine (`src/lib/core/tension.ts`), Post-Sign-Off Scope-Creep Mode (`src/lib/core/scopeCreep.ts`), and created the 15-case `eval/blind.json` dataset (unexecuted pending P5).
-- **P3–P5 — Remaining Guard Hardening, UX, and Blind Held-Out Eval Run (planned):** Additional guard hardening, workspace UX/accessibility polish, and executing/reporting `eval/blind.json` are planned for upcoming phases and are **not yet implemented**.
+- **P2 — Reliability, Privacy & v3.0 Core Modules (done):** Added server-side PII masking in `/api/analyze` and `/api/reconcile-reply`, amortized rate-limiter Map pruning in `src/lib/security/guard.ts`, `src/lib/core/whatsapp.ts` (WhatsApp `.txt` cleaner & speaker quarantine), Commercial Risk Radar (`src/lib/core/riskRadar.ts`), Cross-Clause Schedule/Scope Tension Engine (`src/lib/core/tension.ts`), Post-Sign-Off Scope-Creep Mode (`src/lib/core/scopeCreep.ts`), and the 15-case `eval/blind.json` dataset.
+- **P3–P5 — Guard Recall Fixes, UX/A11y Polish & Blind Eval Wiring (done):** Added general Track A recall rules (`trackA.ts`, `aligner.ts`, `verifier.ts`, `segmenter.ts` — **100.0%** Must-confirm Recall on 32 dev cases and **97.6%** Track A / **100.0%** Full Hybrid on 15 blind cases with **0.0%** FCR in live Gemini eval), dark mode + zero-DB `/r#` client answer links + Playwright/`@axe-core/playwright` suites (`e2e/smoke.spec.ts`, `e2e/real-api.spec.ts`), `AuditTabs` decluttering, and SHA-256-verified `--dataset dev|blind|all` evaluation in `eval/run.ts`.
 
 ## Architecture summary
 
@@ -109,18 +109,39 @@ Optional model override: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). The e
 
 ## Eval and documentation
 
-Latest measured run from [`eval/REPORT.md`](eval/REPORT.md) (**30 synthetic cases**, `--mock` mode using recorded `gemini-3.5-flash-lite` hypotheses, executed `2026-12-14T11:08:05.235Z`; post-fix live Gemini and `eval/blind.json` runs are not yet executed):
+Latest measured runs (model `gemini-3.5-flash-lite`; `0` live API failures across all 47 cases):
+- **LIVE Gemini run** (`2026-12-14T13:27:39.507Z`, `--delay 4500`): [`eval/REPORT.md`](eval/REPORT.md) · [`eval/logs/eval-all-live.log`](eval/logs/eval-all-live.log) · [`eval/logs/incremental-live-2026-12-14T13-22-20-116Z.jsonl`](eval/logs/incremental-live-2026-12-14T13-22-20-116Z.jsonl)
+- **MOCK run (recorded hypotheses, not live)** (`2026-12-14T13:21:19Z`): [`eval/logs/eval-all-mock-post-t2.log`](eval/logs/eval-all-mock-post-t2.log)
 
-| Mode | FCR (False / Confirmed) | Exact Span Precision | Critical Blocker Recall | Fault Resilience | Must-confirm Recall |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Raw Gemini Baseline | 22.1% (15/68) | 98.5% | 53.1% | 0.0% | 60.9% |
-| Track A Deterministic Only | 0.0% (0/90) | 100.0% | 100.0% | 100.0% | 95.3% |
-| Full Hybrid Verified | 0.0% (0/90) | 100.0% | 100.0% | 100.0% | 95.3% |
+#### LIVE Gemini — Dev set (`eval/dataset.json` — 32 cases, SHA-256 `B6C189EA9DEA237559703EB93CE80BB6882328D97054FB9546B6F5C0F9A78870`)
 
-*(3 remaining misses on the 30-case synthetic set: `syn17-hinglish-deferral` `"salon website"`, `held04` `"max 2 rounds"`, `held09` `"1st of March 2027"`. `eval/blind.json` (15 cases, SHA-256 `FC918BA96808AFEE215441C07E5F5AD88A6261A71696A67A1236708B9EE6BE64`) is created and locked, pending execution in P5.)*
+| Mode | FCR (False / Confirmed) | Exact Span Precision | Critical Blocker Recall | Fault Resilience | Must-confirm Recall | Median / P95 Latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Raw Gemini Baseline | 5.9% (5/85) | 99.0% | 85.7% | 0.0% | 80.0% | 1769.5 ms / 6673 ms |
+| Track A Deterministic Only | 0.0% (0/98) | 100.0% | 100.0% | 100.0% | 100.0% | 1 ms / 9 ms |
+| Full Hybrid Verified | 0.0% (0/105) | 100.0% | 100.0% | 100.0% | 100.0% | 1775.5 ms / 6675 ms |
+
+#### LIVE Gemini — Locked blind held-out set (`eval/blind.json` — 15 cases, SHA-256 `FC918BA96808AFEE215441C07E5F5AD88A6261A71696A67A1236708B9EE6BE64`)
+
+| Mode | FCR (False / Confirmed) | Exact Span Precision | Critical Blocker Recall | Fault Resilience | Must-confirm Recall | Median / P95 Latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Raw Gemini Baseline | 5.7% (2/35) | 100.0% | 85.7% | 0.0% | 63.4% | 2169 ms / 5403 ms |
+| Track A Deterministic Only | 0.0% (0/53) | 100.0% | 100.0% | 100.0% | 97.6% | 1 ms / 1 ms |
+| Full Hybrid Verified | 0.0% (0/54) | 100.0% | 100.0% | 100.0% | 100.0% | 2169 ms / 5404 ms |
+
+#### MOCK (recorded hypotheses), not live — Dev (`32` cases) & Blind (`15` cases)
+
+| Dataset & Mode | FCR (False / Confirmed) | Exact Span Precision | Critical Blocker Recall | Fault Resilience | Must-confirm Recall | Median / P95 Latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dev — Raw Gemini Baseline (`--mock`) | 23.7% (18/76) | 98.7% | 48.6% | 0.0% | 62.9% | 0 ms / 17 ms |
+| Dev — Track A Deterministic Only (`--mock`) | 0.0% (0/98) | 100.0% | 100.0% | 100.0% | 100.0% | 2 ms / 24 ms |
+| Dev — Full Hybrid Verified (`--mock`) | 0.0% (0/98) | 100.0% | 100.0% | 100.0% | 100.0% | 1.5 ms / 19 ms |
+| Blind — Raw Gemini Baseline (`--mock`) | 52.2% (12/23) | 100.0% | 14.3% | 0.0% | 22.0% | 0 ms / 3229 ms |
+| Blind — Track A Deterministic Only (`--mock`) | 0.0% (0/53) | 100.0% | 100.0% | 100.0% | 97.6% | 1 ms / 1 ms |
+| Blind — Full Hybrid Verified (`--mock`) | 0.0% (0/53) | 100.0% | 100.0% | 100.0% | 97.6% | 0 ms / 3230 ms |
 
 - [`eval/REPORT.md`](eval/REPORT.md) — generated 3-mode results, exact measured FCR, span precision, blocker recall, fault resilience, latency, and the honest **What Still Fails** autopsy.
-- [`CHANGELOG.md`](CHANGELOG.md) — Round 2 and Round 3 (implemented vs planned) change log.
+- [`CHANGELOG.md`](CHANGELOG.md) — Round 2 and Round 3 change log.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — four architecture trade-offs.
 - [`docs/CHANGES_FROM_R1.md`](docs/CHANGES_FROM_R1.md) — Round 1 → Round 2 → Round 3 mapping and scope status.
 - [`docs/USER_FEEDBACK.md`](docs/USER_FEEDBACK.md) — empty, structured template for 3–5 real peer/freelancer sessions. No fabricated feedback.
@@ -132,13 +153,13 @@ Latest measured run from [`eval/REPORT.md`](eval/REPORT.md) (**30 synthetic case
 | Target Date | Milestone | Measurable Target |
 | --- | --- | --- |
 | Implemented (P2) | Server-side PII masking & API hardening | 100% of `/api/analyze` and `/api/reconcile-reply` requests re-masked server-side before Track B, 0 unmasked PII leaks in route tests |
-| 2027-02-01 (30-case target met; blind pending P5) | Deterministic guard & recall expansion | ≥93% Must-confirm Recall on 30-case synthetic set (95.3% achieved in `--mock`) + blind held-out run pending P5 while maintaining 0.0% FCR and 100.0% Exact Span Precision |
-| 2027-02-15 | Usability & accessibility pass | 0 critical/serious axe accessibility violations across all 5 workspace tabs and Reply Loop modal |
-| 2027-03-01 | Locked blind held-out evaluation | 100% invariant pass rate and 0.0% FCR on `eval/blind.json` with reproducible `eval/REPORT.md` |
+| Implemented (P3) | Deterministic guard & recall expansion | 100.0% Must-confirm Recall on 32-case dev set and 100.0% Full Hybrid / 97.6% Track A on 15-case blind set (live), 0.0% FCR, and 100.0% Exact Span Precision |
+| Implemented (P4) | Usability & accessibility pass | 0 critical/serious axe accessibility violations across workspace light/dark, mobile/desktop, and real-route E2E flows |
+| Implemented (P5) | Locked blind held-out evaluation | 100% invariant pass rate and 0.0% FCR on `eval/blind.json` (SHA-256 verified) with reproducible `eval/REPORT.md` and logs in `eval/logs/` |
 
 ## Honest limitations
 
-- The executed eval set is **30 original synthetic cases (20 core + 10 post-review)** under `--mock`. `eval/blind.json` (15 unseen cases) exists and is SHA-256 locked, but has not yet been executed in `eval/REPORT.md`. A clean synthetic run is evidence, not a guarantee.
+- The executed eval covers **32 dev synthetic cases** (`eval/dataset.json`) and **15 SHA-256-locked blind held-out cases** (`eval/blind.json`). A clean synthetic run is evidence, not a guarantee on unseen real-world text.
 - `--mock` uses recorded model hypotheses stored in `eval/dataset.json`. It tests the firewall, merge, reconciler, and fallback deterministically; it does not represent live Gemini variance.
 - The deterministic guards are cue-based (English + Hinglish). Unseen slang, mixed scripts, unusual punctuation, or comma-formatted numeric ranges can still evade a cue.
 - PII masking is regex-based. It covers common email, phone, UPI, URL, and ID shapes; it is not a formal DLP or compliance system.

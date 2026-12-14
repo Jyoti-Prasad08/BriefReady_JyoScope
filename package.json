@@ -12,6 +12,10 @@
     "test:e2e": "playwright test",
     "check:core": "node scripts/check-core.mjs",
     "eval": "tsx eval/run.ts",
+    "eval:blind": "tsx eval/run.ts --dataset blind",
+    "eval:blind:mock": "tsx eval/run.ts --dataset blind --mock",
+    "eval:all": "tsx eval/run.ts --dataset all",
+    "eval:all:mock": "tsx eval/run.ts --dataset all --mock",
     "verify": "npm run typecheck && npm run check:core && npm test && npm run build"
   },
   "dependencies": {
