@@ -18,8 +18,15 @@ All notable changes to BriefReady ("JyoScope") are documented in this file.
 - General Track A recall & guard hardening (`src/lib/core/trackA.ts`, `src/lib/core/aligner.ts`, `src/lib/core/verifier.ts`, `src/lib/core/segmenter.ts`) for three general rules: generic business-noun deliverables, explicit revision-cap patterns with digit lock & approx guard, and ordinal-date canonicalization & hedged-ordinal guard.
 - Added v3.0 core modules (`src/lib/core/whatsapp.ts`, `src/lib/core/riskRadar.ts`, `src/lib/core/tension.ts`, `src/lib/core/scopeCreep.ts`) and regression suites (`tests/p2-tracka-recall.test.ts`, `tests/p2-v3-modules.test.ts`, `tests/recall-rules.test.ts`).
 
-### P4 — Usability, Client Links & Accessibility Polish (Partial)
-- **Implemented**: dark mode toggle (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, plain-language `src/lib/displayLabels.ts`, zero-DB `/r#` client answer links (`src/lib/core/clientLink.ts`, `src/app/r/page.tsx`, `tests/p4-client-links.test.ts`), `QuestionsPanel.tsx` cleanup, `AuditTabs.tsx` declutter banners (`AuditBannerCard.tsx`, `src/lib/auditPanels.ts`, `tests/p4-audit-panels.test.ts`), Playwright + `@axe-core/playwright` smoke suite (`e2e/smoke.spec.ts`, 4 tests, `.github/workflows/ci.yml`), and unmocked deterministic real-API E2E suite (`e2e/real-api.spec.ts`, 52 tests across 4 projects: server-side PII re-masking, 400/413/429 error paths, WhatsApp `.txt` upload/quarantine, `QuoteAuditModal` focus trap, `ConflictCard` Keep A/B, Scope-Creep Mode, `/r#` round-trip, blocked clipboard `ManualCopyModal`, reload persistence, Audit declutter, and axe across all workspace tabs/modals; Gemini timeout and malformed JSON/Zod retries are covered at unit level in `tests/phase2.test.ts`, `tests/r2p3a-deadline.test.ts`, and `tests/r2p3c1-retry.test.ts`).
+### P4 — Usability, Client Links & Accessibility Polish (Shipped — Sessions 3–5 Pending)
+- **Implemented**:
+  - Dark mode toggle (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, plain-language `src/lib/displayLabels.ts`, `QuestionsPanel.tsx` cleanup, `AuditTabs.tsx` declutter banners (`AuditBannerCard.tsx`, `src/lib/auditPanels.ts`, `tests/p4-audit-panels.test.ts`).
+  - Zero-DB `/r#` client answer links with 1-click **Return Answers to Workspace** (`#reply=`) auto-opening `ReplyLoopModal` (`src/lib/core/clientLink.ts`, `src/app/r/page.tsx`, `src/components/Workspace.tsx`, `tests/p4-client-links.test.ts`).
+  - Multi-Brief localStorage drawer with create/switch/rename/delete and JSON export/import (`src/lib/storage/drafts.ts`, `src/components/Workspace.tsx`).
+  - Deterministic Milestones / Invoice draft split preview in `SignOffPanel`.
+  - Voice dictation in `InputComposer` (Web Speech API) and Screenshot OCR intake (`src/app/api/intake-image/route.ts`, `tests/r3-t2-intake-i18n.test.ts`).
+  - EN / Hinglish (`hi`) locale support (`src/lib/core/i18n.ts`) wired across `Workspace.tsx`, `InputComposer.tsx`, `AuditTabs.tsx`, and `/r#`, defaulting to `"en"`.
+  - E2E suites: Playwright + `@axe-core/playwright` smoke suite (`e2e/smoke.spec.ts`), unmocked real-API suite (`e2e/real-api.spec.ts`), and server-fault (`ALLOW_E2E_FAULT_INJECTION=1` + `x-e2e-gemini-fault`) + `ErrorBoundary` crash-recovery + Round-3 browser flow suite (`e2e/faults-and-r3.spec.ts`).
 - **Pending**: real peer usability sessions 3–5 (`docs/USER_FEEDBACK.md`).
 
 ### P5 — Blind Held-Out Eval & Release Verification (Implemented)

@@ -17,8 +17,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-# BriefReady v3.0 — Agent Rules (Round 3)
-- Current shipped Round 3 scope: pure zero-IO v3.0 modules (`whatsapp.ts`, `riskRadar.ts`, `tension.ts`, `scopeCreep.ts`, `clientLink.ts`), zero-DB `/r#` client answer links, sequential Turn 0→N reply loop, dark mode, and Playwright smoke tests (`e2e/smoke.spec.ts`).
+# BriefReady v3.0 — Agent Rules
+- Current shipped v3.0 scope: pure zero-IO v3.0 modules (`whatsapp.ts`, `riskRadar.ts`, `tension.ts`, `scopeCreep.ts`, `clientLink.ts`, `i18n.ts`), zero-DB `/r#` 1-click client answer links (`#reply=` auto-open), Multi-Brief drawer + JSON export/import, deterministic Milestones/Invoice draft, Voice dictation, `/api/intake-image` OCR, EN/Hinglish locale (default `"en"`), sequential Turn 0→N reply loop, dark mode, and Playwright E2E suites (`e2e/smoke.spec.ts`, `e2e/real-api.spec.ts`, `e2e/faults-and-r3.spec.ts`).
 - Zero over-engineering: no DB, no auth, no extra npm packages, no animation libs, no public `/share#` brief viewer, no Question Critic.
 - Pure zero-IO core: `src/lib/core/` must NEVER import react, next, DOM/window/localStorage, fetch, `node:*`, or `@google/genai`.
 - Untrusted LLM invariant: nothing becomes "Confirmed" without `verifyRequirement()` + `assertSafetyInvariants()`. Target FCR: 0.0%.

@@ -11,6 +11,7 @@ import type { DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { TBC } from "@/lib/core/briefText";
 import { findUncoveredClauses } from "@/lib/core/coverage";
 import { explainTrace } from "@/lib/core/explainTrace";
+import { DEFAULT_LOCALE, t, type I18nKey, type Locale } from "@/lib/core/i18n";
 import { formatRequirementSource } from "@/lib/displayLabels";
 import { detectCommercialRisks } from "@/lib/core/riskRadar";
 import {
@@ -49,12 +50,12 @@ export type AuditTabId =
   | "questions"
   | "signoff";
 
-const TABS: readonly { id: AuditTabId; label: string }[] = [
-  { id: "audit", label: "Audit" },
-  { id: "brief", label: "Brief" },
-  { id: "checklist", label: "Checklist" },
-  { id: "questions", label: "Priority Qs" },
-  { id: "signoff", label: "Sign-Off" },
+const TABS: readonly { id: AuditTabId; labelKey: I18nKey }[] = [
+  { id: "audit", labelKey: "tabAudit" },
+  { id: "brief", labelKey: "tabBrief" },
+  { id: "checklist", labelKey: "tabChecklist" },
+  { id: "questions", labelKey: "tabPriorityQs" },
+  { id: "signoff", labelKey: "tabSignOff" },
 ];
 
 const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
@@ -111,6 +112,7 @@ export function AuditTabs({
   scopeLocked = false,
   onToggleScopeLock,
   onOpenScopeCreepCheck,
+  locale = DEFAULT_LOCALE,
 }: {
   activeTab: AuditTabId;
   onChangeTab: (tab: AuditTabId) => void;
@@ -145,6 +147,7 @@ export function AuditTabs({
   scopeLocked?: boolean;
   onToggleScopeLock?: () => void;
   onOpenScopeCreepCheck?: () => void;
+  locale?: Locale;
 }) {
   const [secondaryDrawerOpen, setSecondaryDrawerOpen] = useState(false);
   const [panelOverrides, setPanelOverrides] = useState<{
@@ -331,10 +334,10 @@ export function AuditTabs({
         className="glass-surface-solid border-dashed p-6 text-left sm:p-8"
       >
         <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-blue)]">
-          Quick Start
+          {t(locale, "auditQuickStartLabel")}
         </p>
         <h2 className="mt-1 text-base font-semibold text-[var(--ink-navy)]">
-          Paste a client message or pick a sample, then Analyze
+          {t(locale, "auditQuickStartHeading")}
         </h2>
         <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
           Select one of the 6 sample presets in the composer (such as Short Vague, Detailed Bakery, or Hinglish WhatsApp) or paste your own request, then click{" "}
@@ -375,7 +378,7 @@ export function AuditTabs({
                   : "border-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/60 hover:text-[var(--ink-navy)]"
               }`}
             >
-              {tab.label}
+              {t(locale, tab.labelKey)}
               {tab.id === "audit" && unresolvedConflicts.length > 0 && (
                 <span className="ml-1.5 inline-flex items-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
                   {unresolvedConflicts.length}
@@ -396,14 +399,14 @@ export function AuditTabs({
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
-                      Scope Readiness: {readinessStats.resolvedCount} / 12 Decisions
+                      {t(locale, "auditScopeReadinessPrefix")} {readinessStats.resolvedCount} {t(locale, "auditDecisionsSuffix")}
                     </h3>
                     <span className="text-xs font-medium text-[var(--ink-muted)]">
-                      ({readinessStats.clientQuotedCount} client-quoted · {readinessStats.addedByYouCount} added by you)
+                      ({readinessStats.clientQuotedCount} {t(locale, "auditClientQuotedLabel")} · {readinessStats.addedByYouCount} {t(locale, "auditAddedByYouLabel")})
                     </span>
                   </div>
                   <p className="text-xs text-[var(--ink-muted)]">
-                    Detected project type:{" "}
+                    {t(locale, "auditDetectedProjectType")}{" "}
                     <span className="font-semibold text-[var(--ink-navy)]">
                       {formatProjectTypeLabel(
                         ledger.project_type,
@@ -452,7 +455,7 @@ export function AuditTabs({
                       : "border-[var(--status-unclear-fg)]/35 bg-[var(--status-unclear-bg)] text-[var(--status-unclear-fg)]"
                   }`}
                 >
-                  Quote blockers open: {p0Blockers.open} of {p0Blockers.total}
+                  {t(locale, "auditQuoteBlockersOpen")} {p0Blockers.open} {t(locale, "auditOfWord")} {p0Blockers.total}
                 </span>
                 {usedAi && blockedByCode.length > 0 && (
                   <button
@@ -480,7 +483,7 @@ export function AuditTabs({
             {panelDefaults.showConflicts && (
               <div className="space-y-3">
                 <h3 className="text-sm font-semibold text-[var(--status-conflict-fg)]">
-                  Conflicts Requiring Resolution ({unresolvedConflicts.length})
+                  {t(locale, "auditConflictsHeading")} ({unresolvedConflicts.length})
                 </h3>
                 {unresolvedConflicts.map((action) => (
                   <ConflictCard
@@ -507,7 +510,7 @@ export function AuditTabs({
             {/* Verified & Flagged Requirement Cards */}
             <div className="space-y-2.5">
               <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
-                Extracted Claims ({activeReqs.length})
+                {t(locale, "auditExtractedClaimsHeading")} ({activeReqs.length})
               </h3>
               {activeReqs.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-[var(--glass-border-subtle)] p-4 text-xs text-[var(--ink-muted)]">
@@ -569,7 +572,7 @@ export function AuditTabs({
             {/* Top 5-7 Missing Blockers */}
             <div className="space-y-2.5">
               <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
-                Top Missing & Open Blockers ({topBlockers.length})
+                {t(locale, "auditTopBlockersHeading")} ({topBlockers.length})
               </h3>
               {topBlockers.length === 0 ? (
                 <p className="rounded-lg border border-[var(--status-confirmed-fg)]/30 bg-[var(--status-confirmed-bg)] p-3 text-xs font-medium text-[var(--status-confirmed-fg)]">

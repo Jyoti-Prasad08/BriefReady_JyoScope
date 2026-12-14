@@ -65,11 +65,11 @@ Still out of scope (not built):
 - No public `/share#` brief viewer route.
 - No Question Critic linter UI.
 - No Notion/Jira/Slack/Gmail OAuth.
-- No AI pricing, voice transcription, or screenshot OCR.
+- No AI pricing.
 - No animation library or extra runtime dependency.
 
 Deferred from Round 2 and shipped in Round 3 (see Section 6):
-- Commercial Risk Radar (`src/lib/core/riskRadar.ts`), Cross-Clause Schedule & Scope Tension Engine (`src/lib/core/tension.ts`), WhatsApp `.txt` export cleaner (`src/lib/core/whatsapp.ts`), Post-Sign-Off Scope-Creep Check (`src/lib/core/scopeCreep.ts`), sequential Turn 0→N reply updates (`ReplyLoopModal`), and zero-DB `/r#` client answer links (`src/app/r/page.tsx`).
+- Commercial Risk Radar (`src/lib/core/riskRadar.ts`), Cross-Clause Schedule & Scope Tension Engine (`src/lib/core/tension.ts`), WhatsApp `.txt` export cleaner (`src/lib/core/whatsapp.ts`), Post-Sign-Off Scope-Creep Check (`src/lib/core/scopeCreep.ts`), sequential Turn 0→N reply updates (`ReplyLoopModal`), Multi-Brief drawer + JSON export/import, deterministic Milestones/Invoice draft, Voice dictation (`InputComposer`), Screenshot OCR intake (`/api/intake-image`), EN/Hinglish locale (`i18n.ts`), and zero-DB `/r#` 1-click client answer links (`src/app/r/page.tsx`).
 
 ## 5. Round 2 proof, not promises
 
@@ -91,5 +91,5 @@ Round 3 focuses on **Usability, Completeness, Reliability, and Documentation** w
 | Dynamic eval dataset count in generated report | `eval/run.ts` | Done (P1) |
 | Server-side PII masking in API routes (`maskWithOffsetMap()` defense-in-depth) & rate-limiter pruning | `src/app/api/analyze/route.ts`, `src/app/api/reconcile-reply/route.ts`, `src/lib/security/guard.ts` | Done (P2) |
 | v3.0 core modules (`whatsapp.ts`, `riskRadar.ts`, `tension.ts`, `scopeCreep.ts`), general Track A recall rules, & regression tests | `src/lib/core/`, `tests/p2-tracka-recall.test.ts`, `tests/p2-v3-modules.test.ts`, `tests/recall-rules.test.ts` | Done (P3) |
-| Workspace UX, dark mode, zero-DB `/r#` client links, Audit declutter, accessibility smoke & real-API E2E suites | `src/components/`, `src/app/r/page.tsx`, `e2e/smoke.spec.ts`, `e2e/real-api.spec.ts` | Partial (P4 — smoke 4/4 & unmocked real-API 52/52 across 4 projects done; Gemini timeout/bad-JSON covered in unit tests; `ErrorBoundary` fallback not artificially triggered; peer sessions 3–5 pending) |
+| Workspace UX, dark mode, Multi-Brief drawer + JSON export/import, EN/Hinglish i18n, Milestones/Invoice draft, Voice dictation, Screenshot OCR, `/r#` 1-click round-trip, Audit declutter, `ErrorBoundary` + server-fault E2E | `src/components/`, `src/app/r/page.tsx`, `src/app/api/intake-image/route.ts`, `e2e/` | Shipped (P4 — code & E2E suites `smoke.spec.ts`, `real-api.spec.ts`, `faults-and-r3.spec.ts` done; real peer sessions 3–5 in `docs/USER_FEEDBACK.md` pending) |
 | Multi-dataset eval (`--dataset dev\|blind\|all\|path`), SHA-256 lock on `eval/blind.json`, incremental logs, live-API-failure tracking, 32-case dev set & live eval | `eval/dataset.json`, `eval/blind.json`, `eval/run.ts`, `eval/logs/`, `eval/REPORT.md` | Done (P5) |

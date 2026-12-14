@@ -1,0 +1,203 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { encodeClientLinkPayload } from "../src/lib/core/clientLink";
+import { assertSafetyInvariants } from "../src/lib/core/invariants";
+import type { DraftQuestion, ScopeLedger, UserDraft } from "../src/lib/schemas";
+
+const SAMPLE_BRIEF =
+  "Need a 5-page pottery studio website with inquiry form. Budget is ₹45,000. Exclude online blog.";
+
+interface AnalyzeResponseBody {
+  mode: "hybrid_verified" | "deterministic_fallback";
+  fallbackReason?: string;
+  ledger: ScopeLedger;
+  draft: UserDraft;
+}
+
+async function expectNoSeriousA11yViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).analyze();
+  const severe = results.violations.filter(
+    (v) => v.impact === "critical" || v.impact === "serious"
+  );
+  expect(
+    severe,
+    severe.map((v) => `${v.id} (${v.impact}): ${v.help}`).join("\n")
+  ).toEqual([]);
+}
+
+function assertValidLedgerZeroUnverified(body: AnalyzeResponseBody) {
+  expect(body.ledger).toBeTruthy();
+  expect(Array.isArray(body.ledger.requirements)).toBe(true);
+  assertSafetyInvariants(body.ledger, body.draft);
+
+  const source = body.ledger.turns[0]?.masked_source ?? "";
+  for (const req of body.ledger.requirements) {
+    if (req.final_status === "Confirmed" || req.final_status === "Excluded") {
+      expect(req.span).not.toBeNull();
+      if (req.span) {
+        expect(source.slice(req.span.startChar, req.span.endChar)).toBe(
+          req.evidence_quote
+        );
+      }
+    }
+  }
+}
+
+test.describe("Server fault injection & Round-3 E2E (unmocked)", () => {
+  test("(a) /api/analyze degrades cleanly on 429, 503, timeout, malformed_twice", async ({
+    request,
+  }, testInfo) => {
+    test.setTimeout(60_000);
+    const faults: Array<{
+      header: "429" | "503" | "timeout" | "malformed_twice";
+      expectedReason: string;
+    }> = [
+      { header: "429", expectedReason: "rate_limited_429" },
+      { header: "503", expectedReason: "unavailable_503" },
+      { header: "timeout", expectedReason: "timeout" },
+      { header: "malformed_twice", expectedReason: "invalid_json_or_zod" },
+    ];
+
+    for (let i = 0; i < faults.length; i++) {
+      const { header, expectedReason } = faults[i];
+      const ipOctet = testInfo.workerIndex * 10 + i + 1;
+      const res = await request.post("/api/analyze", {
+        headers: {
+          "x-e2e-gemini-fault": header,
+          "x-forwarded-for": `10.10.${ipOctet}.1`,
+        },
+        data: { text: SAMPLE_BRIEF },
+      });
+      expect(res.status()).toBe(200);
+      const json = (await res.json()) as AnalyzeResponseBody;
+      expect(json.mode).toBe("deterministic_fallback");
+      expect(json.fallbackReason).toBe(expectedReason);
+      assertValidLedgerZeroUnverified(json);
+    }
+  });
+
+  test("(b) /api/analyze recovers after 1 Zod/JSON retry on malformed_then_ok", async ({
+    request,
+  }, testInfo) => {
+    const res = await request.post("/api/analyze", {
+      headers: {
+        "x-e2e-gemini-fault": "malformed_then_ok",
+        "x-forwarded-for": `10.20.${testInfo.workerIndex + 1}.1`,
+      },
+      data: { text: SAMPLE_BRIEF },
+    });
+    expect(res.status()).toBe(200);
+    const json = (await res.json()) as AnalyzeResponseBody;
+    expect(json.mode).toBe("hybrid_verified");
+    assertValidLedgerZeroUnverified(json);
+  });
+
+  test("(c) optional live Gemini /api/analyze smoke check", async ({
+    request,
+  }, testInfo) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
+    test.skip(!apiKey, "GEMINI_API_KEY is not set; skipping live Gemini smoke check");
+
+    const res = await request.post("/api/analyze", {
+      headers: {
+        "x-forwarded-for": `10.30.${testInfo.workerIndex + 1}.1`,
+      },
+      data: { text: SAMPLE_BRIEF },
+    });
+    expect(res.status()).toBe(200);
+    const json = (await res.json()) as AnalyzeResponseBody;
+    assertValidLedgerZeroUnverified(json);
+  });
+
+  test("(d) ErrorBoundary catches ?__e2e_crash=1, passes axe, and wipes & reloads cleanly", async ({
+    page,
+  }) => {
+    await page.goto("/workspace?__e2e_crash=1");
+    await expect(
+      page.getByRole("heading", { name: "Workspace encountered an error" })
+    ).toBeVisible();
+    await expect(
+      page.getByText("Simulated E2E workspace render crash")
+    ).toBeVisible();
+
+    await expectNoSeriousA11yViolations(page);
+
+    await page
+      .getByRole("button", { name: "Clear Saved Data & Reload" })
+      .click();
+    await expect(page.getByLabel("Client message text")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Workspace encountered an error" })
+    ).toHaveCount(0);
+  });
+
+  test("(e) Multi-Brief drawer, EN->HI AuditTabs, Milestone split, and /r# -> #reply= auto-open", async ({
+    page,
+  }) => {
+    await page.goto("/workspace");
+
+    // Analyze a real brief via the real Next.js API route
+    await page.getByLabel("Client message text").fill(SAMPLE_BRIEF);
+    await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+    await expect(page.getByRole("tab", { name: "Priority Qs" })).toBeVisible();
+    await expect(page.getByText(/Fallback Rules|Hybrid Verified/)).toBeVisible();
+
+    // 1. EN -> HI locale switch in AuditTabs
+    await page.getByRole("button", { name: "हिंदी/Hinglish" }).click();
+    await expect(page.getByRole("tab", { name: "Zaroori Sawal" })).toBeVisible();
+    await expect(page.getByText(/Scope Taiyari:/)).toBeVisible();
+    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "Priority Qs" })).toBeVisible();
+
+    // 2. Milestone split preview in Sign-Off tab
+    await page.getByRole("tab", { name: "Sign-Off" }).click();
+    const signOffPanel = page.getByRole("tabpanel", { name: "Scope Sign-Off" });
+    await expect(signOffPanel).toContainText(/milestone/i);
+
+    // 3. Multi-Brief drawer create & switch
+    await page.getByRole("button", { name: /^Briefs \(1\)$/ }).click();
+    const briefsDialog = page.getByRole("dialog", { name: "Saved briefs" });
+    await expect(briefsDialog).toBeVisible();
+    await briefsDialog.getByRole("button", { name: "New Brief" }).click();
+    await expect(page.getByRole("button", { name: /^Briefs \(2\)$/ })).toBeVisible();
+    await expect(page.getByLabel("Client message text")).toHaveValue("");
+
+    await briefsDialog.getByRole("button", { name: "Switch" }).first().click();
+    await expect(page.getByLabel("Client message text")).toHaveValue(
+      SAMPLE_BRIEF
+    );
+    await briefsDialog.getByRole("button", { name: "Close" }).click();
+
+    // 4. /r# -> Return Answers to Workspace (#reply=) auto-opening ReplyLoopModal
+    const questions: DraftQuestion[] = [
+      {
+        id: "q_deadline",
+        decision: "deadline",
+        question: "What is your target launch date?",
+        vague_quote: null,
+        options: [
+          { letter: "A", text: "Launch within 3 weeks" },
+          { letter: "B", text: "Launch next month" },
+          { letter: "D", text: "Other" },
+        ],
+        answered: false,
+        answered_in_turn: null,
+      },
+    ];
+    const encoded = encodeClientLinkPayload(questions, "website", 1800, "en");
+    await page.goto(`/r#${encoded.fragment}`);
+    await expect(
+      page.getByRole("heading", { name: "Quick Scope Questions" })
+    ).toBeVisible();
+    await page.getByText("Launch within 3 weeks").click();
+    await page
+      .getByRole("link", { name: "Return Answers to Workspace" })
+      .click();
+
+    await page.waitForURL(/\/workspace/);
+    await expect(
+      page.getByRole("button", { name: "Preview Diff" })
+    ).toBeVisible();
+    await expect(page.getByLabel("Client reply text")).not.toHaveValue("");
+  });
+});

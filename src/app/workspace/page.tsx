@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { WorkspacePresetBridge } from "./WorkspacePresetBridge";
 
 function WorkspaceLoadingFallback() {
@@ -14,10 +15,16 @@ function WorkspaceLoadingFallback() {
   );
 }
 
+async function WorkspaceRuntimeBridge() {
+  await connection();
+  const allowTestCrash = process.env.ALLOW_E2E_FAULT_INJECTION === "1";
+  return <WorkspacePresetBridge allowTestCrash={allowTestCrash} />;
+}
+
 export default function WorkspacePage() {
   return (
     <Suspense fallback={<WorkspaceLoadingFallback />}>
-      <WorkspacePresetBridge />
+      <WorkspaceRuntimeBridge />
     </Suspense>
   );
 }

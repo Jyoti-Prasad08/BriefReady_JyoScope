@@ -7,9 +7,18 @@ import { SAMPLE_PRESETS } from "@/components/InputComposer";
 import { Workspace } from "@/components/Workspace";
 import { saveDraft } from "@/lib/storage/drafts";
 
-export function WorkspacePresetBridge() {
+function E2ECrashTrigger(): React.ReactNode {
+  throw new Error("Simulated E2E workspace render crash");
+}
+
+export function WorkspacePresetBridge({
+  allowTestCrash = false,
+}: {
+  allowTestCrash?: boolean;
+}) {
   const searchParams = useSearchParams();
   const presetParam = searchParams.get("preset");
+  const shouldCrash = allowTestCrash && searchParams.get("__e2e_crash") === "1";
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -64,7 +73,7 @@ export function WorkspacePresetBridge() {
 
   return (
     <ErrorBoundary>
-      <Workspace />
+      {shouldCrash ? <E2ECrashTrigger /> : <Workspace />}
     </ErrorBoundary>
   );
 }

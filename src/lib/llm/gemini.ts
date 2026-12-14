@@ -43,6 +43,13 @@ export interface GeminiGenerateParams {
 
 export type GeminiGenerateFn = (params: GeminiGenerateParams) => Promise<string>;
 
+export type E2EGeminiFault =
+  | "429"
+  | "503"
+  | "timeout"
+  | "malformed_then_ok"
+  | "malformed_twice";
+
 export interface GeminiExtractOptions {
   apiKey?: string;
   model?: string;
@@ -53,6 +60,7 @@ export interface GeminiExtractOptions {
   minRetryMs?: number;
   projectTypeHint?: ProjectType;
   generateFn?: GeminiGenerateFn;
+  e2eFault?: E2EGeminiFault;
 }
 
 const SYSTEM_INSTRUCTION = [
@@ -242,6 +250,75 @@ function createSdkGenerateFn(apiKey: string): GeminiGenerateFn {
   };
 }
 
+function extractValidClauseForE2E(contents: string): string | null {
+  const startTag = "<CLIENT_MESSAGE>\n";
+  const endTag = "\n</CLIENT_MESSAGE>";
+  const startIdx = contents.lastIndexOf(startTag);
+  const endIdx = contents.lastIndexOf(endTag);
+  if (startIdx === -1 || endIdx <= startIdx) return null;
+  const body = contents.slice(startIdx + startTag.length, endIdx).trim();
+  if (!body) return null;
+  const firstClause = body.split(/[.!?\n]/)[0]?.trim() ?? "";
+  return firstClause || body;
+}
+
+function createE2EFaultGenerateFn(fault: E2EGeminiFault): GeminiGenerateFn {
+  let calls = 0;
+  return async (params) => {
+    calls += 1;
+    if (fault === "429") {
+      throw Object.assign(new Error("429 Resource exhausted (E2E fault)"), {
+        status: 429,
+      });
+    }
+    if (fault === "503") {
+      throw Object.assign(new Error("503 Service unavailable (E2E fault)"), {
+        status: 503,
+      });
+    }
+    if (fault === "timeout") {
+      return await new Promise<string>((_resolve, reject) => {
+        const onAbort = () => {
+          reject(
+            Object.assign(new Error("Request aborted (E2E timeout)"), {
+              name: "AbortError",
+            })
+          );
+        };
+        if (params.abortSignal.aborted) {
+          onAbort();
+          return;
+        }
+        params.abortSignal.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+    if (fault === "malformed_twice") {
+      return "{not-valid-json";
+    }
+    // malformed_then_ok: fail attempt 1, return schema-valid JSON on attempt 2
+    if (calls === 1) {
+      return "{not-valid-json";
+    }
+    const clause = extractValidClauseForE2E(params.contents);
+    return JSON.stringify({
+      project_type: "website",
+      requirements: clause
+        ? [
+            {
+              decision: "deliverable",
+              slot_key: "primary_deliverable",
+              proposed_status: "Confirmed",
+              facet: "requirement",
+              summary: clause,
+              evidence_quote: clause,
+              contradicts_slot_key: null,
+            },
+          ]
+        : [],
+    });
+  };
+}
+
 /**
  * Calls Gemini with a shared totalMs deadline, per-attempt AbortController timeout
  * (1 retry on timeout only when remaining >= minRetryMs), minimal thinking,
@@ -258,8 +335,17 @@ export async function extractWithGemini(
       ? [primaryModel, fallbackModel]
       : [primaryModel];
   const apiKey = options?.apiKey ?? process.env.GEMINI_API_KEY?.trim();
+  const activeE2EFault =
+    process.env.ALLOW_E2E_FAULT_INJECTION === "1"
+      ? options?.e2eFault
+      : undefined;
   const generateFn =
-    options?.generateFn ?? (apiKey ? createSdkGenerateFn(apiKey) : undefined);
+    options?.generateFn ??
+    (activeE2EFault
+      ? createE2EFaultGenerateFn(activeE2EFault)
+      : apiKey
+        ? createSdkGenerateFn(apiKey)
+        : undefined);
 
   if (!generateFn) {
     logGeminiCall({

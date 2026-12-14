@@ -1040,7 +1040,7 @@ export function Workspace() {
                 <div
                   role="dialog"
                   aria-label="Saved briefs"
-                  className="glass-surface-solid absolute right-0 top-12 z-40 w-[340px] max-w-[92vw] space-y-3 p-3.5 shadow-2xl"
+                  className="glass-surface-solid fixed right-4 top-16 z-40 w-[340px] max-w-[calc(100vw-2rem)] space-y-3 p-3.5 shadow-2xl"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border-subtle)] pb-2">
                     <span className="text-xs font-semibold text-[var(--ink-navy)]">
@@ -1430,6 +1430,7 @@ export function Workspace() {
                 setReplyModalMode("creep");
                 setReplyModalOpen(true);
               }}
+              locale={locale}
             />
           </div>
         </div>

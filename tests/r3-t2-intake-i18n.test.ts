@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { POST as intakeImagePost } from "@/app/api/intake-image/route";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   decodeClientLinkFragment,
   encodeClientLinkPayload,
@@ -7,6 +6,24 @@ import {
 import { DEFAULT_LOCALE, I18N_DICT, t, type I18nKey } from "@/lib/core/i18n";
 import type { DraftQuestion } from "@/lib/schemas";
 import { resetDefaultRateLimiter } from "@/lib/security/guard";
+
+const { mockGenerateContent } = vi.hoisted(() => ({
+  mockGenerateContent: vi.fn(),
+}));
+
+vi.mock("@google/genai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@google/genai")>();
+  return {
+    ...actual,
+    GoogleGenAI: class {
+      models = {
+        generateContent: mockGenerateContent,
+      };
+    },
+  };
+});
+
+import { POST as intakeImagePost } from "@/app/api/intake-image/route";
 
 function makeJsonRequest(body: unknown, ip = "127.0.0.1"): Request {
   return new Request("http://localhost/api/intake-image", {
@@ -27,6 +44,7 @@ describe("POST /api/intake-image", () => {
 
   beforeEach(() => {
     resetDefaultRateLimiter();
+    mockGenerateContent.mockReset();
   });
 
   afterEach(() => {
@@ -101,6 +119,56 @@ describe("POST /api/intake-image", () => {
     };
     expect(json.ok).toBe(false);
     expect(json.fallbackReason).toBe("offline_no_ocr");
+  });
+
+  it("transcribes valid PNG base64 and caps returned text at 8,000 chars", async () => {
+    process.env.GEMINI_API_KEY = "test-dummy-key";
+    const longTranscript = `Need a 5-page clinic site. ${"a".repeat(8500)}`;
+    mockGenerateContent.mockResolvedValueOnce({ text: longTranscript });
+
+    const res = await intakeImagePost(
+      makeJsonRequest({
+        mimeType: "image/png",
+        imageBase64: `data:image/png;base64,${TINY_PNG_BASE64}`,
+      })
+    );
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { ok: boolean; text?: string };
+    expect(json.ok).toBe(true);
+    expect(json.text?.length).toBe(8000);
+    expect(json.text?.startsWith("Need a 5-page clinic site.")).toBe(true);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects invalid base64 with 400 and falls back safely when OCR throws", async () => {
+    process.env.GEMINI_API_KEY = "test-dummy-key";
+
+    const invalidRes = await intakeImagePost(
+      makeJsonRequest({
+        mimeType: "image/png",
+        imageBase64: "not-valid-base64!@#",
+      })
+    );
+    expect(invalidRes.status).toBe(400);
+    const invalidJson = (await invalidRes.json()) as { error?: string };
+    expect(invalidJson.error).toMatch(/valid base64/i);
+
+    mockGenerateContent.mockRejectedValueOnce(new Error("Upstream OCR failure"));
+    const failRes = await intakeImagePost(
+      makeJsonRequest({
+        mimeType: "image/png",
+        imageBase64: TINY_PNG_BASE64,
+      })
+    );
+    expect(failRes.status).toBe(200);
+    const failJson = (await failRes.json()) as {
+      ok: boolean;
+      fallbackReason?: string;
+      error?: string;
+    };
+    expect(failJson.ok).toBe(false);
+    expect(failJson.fallbackReason).toBe("ocr_error");
+    expect(failJson.error).toMatch(/Screenshot OCR failed/i);
   });
 });
 

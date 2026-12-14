@@ -6,7 +6,7 @@ import { maskWithOffsetMap } from "@/lib/core/privacy";
 import { segmentText } from "@/lib/core/segmenter";
 import { analyzeDeterministic } from "@/lib/core/trackA";
 import { extractBlockedProposals } from "@/lib/core/verifier";
-import { extractWithGemini } from "@/lib/llm/gemini";
+import { extractWithGemini, type E2EGeminiFault } from "@/lib/llm/gemini";
 import { ProjectTypeSchema, type ProjectType } from "@/lib/schemas";
 import {
   checkIpRateLimit,
@@ -16,6 +16,14 @@ import {
 } from "@/lib/security/guard";
 
 export const maxDuration = 30;
+
+const VALID_E2E_FAULTS = new Set<E2EGeminiFault>([
+  "429",
+  "503",
+  "timeout",
+  "malformed_then_ok",
+  "malformed_twice",
+]);
 
 export async function POST(request: Request): Promise<NextResponse> {
   const ip = extractClientIp(request);
@@ -90,9 +98,19 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
+  const rawFaultHeader =
+    process.env.ALLOW_E2E_FAULT_INJECTION === "1"
+      ? request.headers.get("x-e2e-gemini-fault")?.trim()
+      : undefined;
+  const e2eFault =
+    rawFaultHeader && VALID_E2E_FAULTS.has(rawFaultHeader as E2EGeminiFault)
+      ? (rawFaultHeader as E2EGeminiFault)
+      : undefined;
+
   try {
     const geminiRes = await extractWithGemini(maskedText, {
       projectTypeHint: projectTypeOverride,
+      e2eFault,
     });
 
     if (!geminiRes.ok) {
