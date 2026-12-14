@@ -32,7 +32,7 @@ Paste a messy client request. Get a scope brief that separates **confirmed facts
 | **P1** | Docs & onboarding | **Implemented** | `.env.example`, updated `README.md`, `CHANGELOG.md`, `docs/CHANGES_FROM_R1.md`, dynamic `${dataset.cases.length}` in `eval/run.ts`. |
 | **P2** | Server-side privacy & API hardening | **Implemented** | Server-side PII masking via `maskWithOffsetMap()` in `/api/analyze` and `/api/reconcile-reply`; amortized rate-limiter pruning in `src/lib/security/guard.ts`. |
 | **P3** | Core reliability, recall & v3.0 modules | **Implemented** | Zero-IO modules (`whatsapp.ts`, `riskRadar.ts`, `tension.ts`, `scopeCreep.ts`), three general Track A recall rules (`trackA.ts`, `aligner.ts`, `verifier.ts`, `segmenter.ts`), and regression suites (`tests/p2-v3-modules.test.ts`, `tests/p2-tracka-recall.test.ts`, `tests/recall-rules.test.ts`). |
-| **P4** | Usability, `/r#` links & accessibility | **Partial** | Dark mode (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, `displayLabels.ts`, zero-DB `/r#` client answer links (`clientLink.ts`, `src/app/r/page.tsx`), and Playwright + `@axe-core/playwright` smoke suite (`e2e/smoke.spec.ts`, `.github/workflows/ci.yml`) shipped. `QuestionsPanel` / `AuditTabs` declutter, real-API E2E suite, and peer sessions 3–5 pending. |
+| **P4** | Usability, `/r#` links & accessibility | **Partial** | Dark mode (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, `displayLabels.ts`, zero-DB `/r#` client answer links (`clientLink.ts`, `src/app/r/page.tsx`), `QuestionsPanel` dedupe & `AuditTabs` declutter (`AuditBannerCard.tsx`, `src/lib/auditPanels.ts`), Playwright smoke suite (`e2e/smoke.spec.ts`, 4 tests), and unmocked real-API Playwright + `@axe-core/playwright` suite (`e2e/real-api.spec.ts`, 52 tests across 4 projects: server-side PII re-masking, 400/413/429 error paths, WhatsApp `.txt` upload/quarantine, `QuoteAuditModal` focus trap, `ConflictCard` Keep A/B, Scope-Creep Mode, `/r#` round-trip, blocked clipboard `ManualCopyModal`, reload persistence, Audit declutter banners, and axe scans on every tab/modal; Gemini timeout & invalid JSON/Zod retries are covered at unit level in `tests/phase2.test.ts`, `tests/r2p3a-deadline.test.ts`, and `tests/r2p3c1-retry.test.ts`; `ErrorBoundary` fallback is not triggered without an artificial render fault) shipped. Peer sessions 3–5 pending. |
 | **P5** | Blind held-out eval & verification | **Implemented** | `--dataset dev\|blind\|all\|path`, LF-normalized SHA-256 lock on `eval/blind.json`, incremental `.jsonl` logs, `Live API Failures` tracking, 32-case dev set, 15-case blind set, and live Gemini `eval/REPORT.md` (0 live API failures across 47 cases). |
 
 ### `/r` Client Answer Links (Zero-DB, Hash-Fragment Only)
@@ -169,9 +169,7 @@ Only items **not yet built** are listed below:
 
 | Target Date | Milestone | Measurable Target |
 | --- | --- | --- |
-| 2026-12-16 (Task 4) | `QuestionsPanel` & `AuditTabs` declutter | Single `handleGenerateClientLink` in `QuestionsPanel.tsx`; empty Risk Radar / Tension / Coverage panels collapsed into accessible banners in `AuditTabs.tsx` |
 | 2026-12-18 (Post-R3) | Real peer/freelancer usability sessions 3–5 | 3 additional real sessions logged in `docs/USER_FEEDBACK.md` (Sessions 3–5) with verbatim consent-checked notes and zero fabricated quotes |
-| 2026-12-20 (Post-R3) | Real-API Playwright E2E suite | Gated `e2e/real-api.spec.ts` passing against live routes with zero console/invariant errors |
 
 ## Honest limitations
 
@@ -199,7 +197,7 @@ No user accounts, databases, or cloud sync. No on-device ONNX/Transformers model
 | **Zod** | 4.6.7 | Runtime contracts and native `z.toJSONSchema()` for Gemini. |
 | **@google/genai** | 3.7.0 | Gemini SDK used by Track B. |
 | **Vitest** | 3.2.7 | Unit, contract, security, and regression tests. |
-| **Playwright** | 1.66.0 + `@axe-core/playwright` 4.14.1 | Accessibility and workspace E2E smoke tests (`e2e/smoke.spec.ts`). |
+| **Playwright** | 1.66.0 + `@axe-core/playwright` 4.14.1 | Accessibility and workspace E2E smoke (`e2e/smoke.spec.ts`, 4 tests) and unmocked real-API (`e2e/real-api.spec.ts`, 52 tests across 4 projects) suites. |
 | **tsx** | 4.23.15 | Runs `eval/run.ts` under TypeScript. |
 | **Vercel** | Deployment target | Hosts the Next.js app (https://brief-ready-jyo-scope-plum.vercel.app/). |
 | **Gemini API** | `gemini-3.5-flash-lite` default; free tier | Track B extraction only. Prompts are PII-masked; the model is treated as untrusted and all output passes the deterministic firewall. No fine-tuning. |
