@@ -177,7 +177,7 @@ export function BriefEditor({
               />
 
               {quotes.length > 0 && (
-                <p className="mt-1.5 text-xs text-slate-500">
+                <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
                   Client quote: {quotes.map((q) => `“${q}”`).join(" · ")}
                 </p>
               )}

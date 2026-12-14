@@ -828,7 +828,7 @@ export function Workspace() {
                   className="cta-blue-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
                 >
                   <span>Paste Client Reply</span>
-                  <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                  <span className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                     Turn {nextTurn}
                   </span>
                 </button>
