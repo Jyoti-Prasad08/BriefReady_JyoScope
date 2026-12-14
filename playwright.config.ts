@@ -57,6 +57,7 @@ export default defineConfig({
         gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
         env: {
           GEMINI_API_KEY: "",
+          GROQ_API_KEY: "",
           ALLOW_E2E_FAULT_INJECTION: "1",
         },
       },

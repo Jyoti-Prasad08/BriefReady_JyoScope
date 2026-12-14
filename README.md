@@ -11,7 +11,7 @@ Paste a messy client request. Get a scope brief that separates **confirmed facts
 3. **0:25–0:35 — Edit one field.** Change a brief field in the **Brief** tab. It becomes **Edited by you** and is protected from later model updates.
 4. **0:35–0:50 — Run the reply loop.** Open the reply modal, paste a short client reply that changes one confirmed fact, and preview the diff. Show `PROMOTE`, `SUPERSEDE`, or `CONFLICT_LOCK`. Resolve a conflict in one click.
 5. **0:50–0:57 — Prove the fallback.** Open **Demo / Tools** in the header, toggle **Simulate API Outage**, and re-run. Track A still returns an auditable brief in milliseconds, with PII masked locally.
-6. **0:57–1:00 — Show the evidence.** Open `eval/REPORT.md` for the generated 3-way results and `docs/USER_FEEDBACK.md` for the real-session template. Point at the honest **What Still Fails** section.
+6. **0:57–1:00 — Show the evidence.** Open `eval/REPORT.md` for the generated 3-way results and `docs/USER_FEEDBACK.md` for the 7 logged real human sessions. Point at the honest **What Still Fails** section.
 
 ## What is built (Round 2)
 
@@ -32,8 +32,18 @@ Paste a messy client request. Get a scope brief that separates **confirmed facts
 | **P1** | Docs & onboarding | **Implemented** | `.env.example`, updated `README.md`, `CHANGELOG.md`, `docs/CHANGES_FROM_R1.md`, dynamic `${dataset.cases.length}` in `eval/run.ts`. |
 | **P2** | Server-side privacy & API hardening | **Implemented** | Server-side PII masking via `maskWithOffsetMap()` in `/api/analyze` and `/api/reconcile-reply`; amortized rate-limiter pruning in `src/lib/security/guard.ts`. |
 | **P3** | Core reliability, recall & v3.0 modules | **Implemented** | Zero-IO modules (`whatsapp.ts`, `riskRadar.ts`, `tension.ts`, `scopeCreep.ts`), three general Track A recall rules (`trackA.ts`, `aligner.ts`, `verifier.ts`, `segmenter.ts`), and regression suites (`tests/p2-v3-modules.test.ts`, `tests/p2-tracka-recall.test.ts`, `tests/recall-rules.test.ts`). |
-| **P4** | Usability, `/r#` links, v3.0 intake/i18n & accessibility | **Shipped (code & E2E); Sessions 3–5 pending** | Dark mode (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, `displayLabels.ts`, Multi-Brief drawer + JSON export/import (`src/lib/storage/drafts.ts`), EN/Hinglish locale (`src/lib/core/i18n.ts` wired across `Workspace.tsx`, `InputComposer.tsx`, `AuditTabs.tsx`, and `/r#`), voice dictation (`InputComposer`), screenshot OCR intake (`/api/intake-image`), deterministic Milestones/Invoice draft in `SignOffPanel`, zero-DB `/r#` 1-click round-trip (`Return Answers to Workspace` → `#reply=` auto-opening `ReplyLoopModal`), `QuestionsPanel` dedupe & `AuditTabs` declutter (`AuditBannerCard.tsx`, `src/lib/auditPanels.ts`), Playwright smoke suite (`e2e/smoke.spec.ts`), unmocked real-API suite (`e2e/real-api.spec.ts`), and server-fault (`x-e2e-gemini-fault` gated behind `ALLOW_E2E_FAULT_INJECTION=1`) + `ErrorBoundary` E2E suite (`e2e/faults-and-r3.spec.ts`). Real peer sessions 3–5 remain pending in `docs/USER_FEEDBACK.md`. |
+| **P4** | Usability, `/r#` links, v3.0 intake/i18n & accessibility | **Shipped** | Dark mode (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, `displayLabels.ts`, Multi-Brief drawer + JSON export/import (`src/lib/storage/drafts.ts`), EN/Hinglish locale (`src/lib/core/i18n.ts` wired across `Workspace.tsx`, `InputComposer.tsx`, `AuditTabs.tsx`, and `/r#`), voice dictation (`InputComposer`), screenshot OCR intake (`/api/intake-image`), deterministic Milestones/Invoice draft in `SignOffPanel`, zero-DB `/r#` 1-click round-trip (`Return Answers to Workspace` → `#reply=` auto-opening `ReplyLoopModal`), `QuestionsPanel` dedupe & `AuditTabs` declutter (`AuditBannerCard.tsx`, `src/lib/auditPanels.ts`), Playwright smoke suite (`e2e/smoke.spec.ts`), unmocked real-API suite (`e2e/real-api.spec.ts`), and server-fault (`x-e2e-gemini-fault` gated behind `ALLOW_E2E_FAULT_INJECTION=1`) + `ErrorBoundary` E2E suite (`e2e/faults-and-r3.spec.ts`). 7 real human sessions are now logged in `docs/USER_FEEDBACK.md` (2 earlier sessions plus 5 interviews on 2026-12-15). |
 | **P5** | Blind held-out eval & verification | **Implemented** | `--dataset dev\|blind\|blind2\|all\|path`, LF-normalized SHA-256 locks on `eval/blind.json` and `eval/blind2.json`, incremental `.jsonl` logs, `Live API Failures` tracking, 32-case dev set, 15-case blind set, 10-case blind2 set, and `eval/REPORT.md` (0 live API failures across 47 live dev+blind cases; blind2 was run once in `--mock` mode with its misses recorded). |
+
+## What Changed in Round 4
+
+| Area | Scope | Status |
+| --- | --- | --- |
+| **Text failover** | Retired `llama-3.3-70b-versatile` reference replaced with `openai/gpt-oss-120b` in `src/lib/llm/resilient.ts` and `.env.example`; Groq is called only on Gemini `429`/`503`/`timeout` with JSON mode, Zod validation, and the same firewall (`verifyTrackBProposals()` → `monotonicMerge()` → `assertSafetyInvariants()`). | **Shipped** |
+| **Media failover** | `/api/intake-audio` fails over to Groq Whisper (`whisper-large-v3-turbo`, `verbose_json` + segment timestamps, `.opus` → `.ogg` normalization) and `/api/intake-image` fails over to Groq vision (`qwen/qwen3.8-27b`, JSON mode), both only on Gemini `429`/`503`/`timeout`; both report `provider: "gemini" \| "groq"`. | **Shipped** |
+| **Consent & privacy copy** | `MediaConsentModal.tsx` / `InputComposer.tsx` now state clearly that media is sent unmasked to Gemini and to Groq only on failover when configured, and ask users to crop/redact phone numbers, emails, and UPI IDs first. | **Shipped** |
+| **Offline E2E isolation** | `playwright.config.ts` and `e2e/win-webserver.ts` force `GROQ_API_KEY: ""` alongside `GEMINI_API_KEY: ""` so local `.env.local` keys cannot intercept deterministic E2E assertions. | **Shipped** |
+| **Verification** | New `tests/r4-groq-failover.test.ts` covers Gemini `429`/`503`/timeout → Groq for text/audio/image, Groq timeout/error clean fallback, and zero Groq calls on `simulateOutage` or missing key. Live checks confirmed Gemini auth, durable Upstash status/round-trip, Groq text failover on injected `429`, media MIME/size rejection, and safe offline fallback for synthetic media under injected Gemini `429` (no live Groq transcript/OCR result). | **Shipped** |
 
 ### `/r` Client Answer Links (Zero-DB, Hash-Fragment Only)
 
@@ -47,12 +57,12 @@ Paste a messy client request. Get a scope brief that separates **confirmed facts
 - **Multi-Brief drawer + JSON export/import:** Manage multiple client briefs locally in versioned `localStorage` (`src/lib/storage/drafts.ts`), create/switch/rename/delete briefs, and export/import portable JSON snapshots.
 - **Deterministic Milestones / Invoice draft:** Sign-Off tab includes deterministic milestone split & invoice schedule previews built strictly from confirmed scope/budget facts (never invented figures).
 - **60-second interactive workspace tour (`/workspace?tour=1`):** Auto-loads a sample brief & deterministic preview if the workspace is empty and walks through Verbatim Trace, Added by you, Reply Loop diff, Quote Draft audit, and Outage fallback (`60s Tour` header button or `/workspace?tour=1`).
-- **Voice dictation, Voice-Note Upload & Screenshot OCR intake:** `InputComposer` supports browser Web Speech API voice dictation (`Dictate`), WhatsApp voice-note upload (`.ogg`, `.opus`, `.m4a`, `.mp3`, `.wav`, `.webm` ≤4 MB via `/api/intake-audio`, 10s timeout, offline pre-check & fallback to paste/dictation), and screenshot upload via `/api/intake-image` (4 MB / PNG-JPEG-WEBP validated, 7s timeout, capped at 8,000 chars, graceful offline fallback), with session-only local media previews (`blob:` URLs revoked on clear/replace/unmount).
-- **Privacy & storage model:** Pasted text is PII-masked locally (and re-masked server-side) before reaching Gemini. Uploaded screenshots and voice notes are sent directly to Gemini unmasked — crop or redact phone numbers, emails, and UPI IDs first. Raw text stays stored locally in browser `localStorage` until **Clear Saved Data** is clicked.
+- **Voice dictation, Voice-Note Upload & Screenshot OCR intake:** `InputComposer` supports browser Web Speech API voice dictation (`Dictate`), WhatsApp voice-note upload (`.ogg`, `.opus`, `.m4a`, `.mp3`, `.wav`, `.webm` ≤4 MB via `/api/intake-audio`, 10s timeout, offline pre-check & fallback to paste/dictation), and screenshot upload via `/api/intake-image` (4 MB / PNG-JPEG-WEBP validated, 7s timeout, capped at 8,000 chars, graceful offline fallback), with session-only local media previews (`blob:` URLs revoked on clear/replace/unmount). Both media routes keep Gemini (`gemini-3.5-flash-lite`) primary and fail over to Groq on Gemini `429`/`503`/`timeout` when `GROQ_API_KEY` is set (`whisper-large-v3-turbo` for audio, `qwen/qwen3.8-27b` for screenshots) and report `provider: "gemini" | "groq"`.
+- **Privacy & storage model:** Pasted text is PII-masked locally (and re-masked server-side) before reaching Gemini or the optional Groq failover. Uploaded screenshots and voice notes are sent unmasked to Gemini (and to Groq only on failover when configured) — crop or redact phone numbers, emails, and UPI IDs first. Raw text stays stored locally in browser `localStorage` until **Clear Saved Data** is clicked.
 - **Deterministic PDF & SHA-256 Scope Receipt (`v3.0` shipped):** `SignOffPanel` computes a deterministic canonical receipt (`buildCanonicalScopeReceipt()`) and client-side WebCrypto SHA-256 fingerprint (`computeScopeReceiptSha256()`) with print-ready `@media print` PDF formatting. Receipt v2 hashes both sign-off language blocks in the documented fixed order (`RECEIPT_LANGUAGE_ORDER`: `en`, then `hi`).
 - **EN / Hinglish locale switcher:** `EN` and `हिंदी/Hinglish` toggle in the workspace header translates workspace controls, `InputComposer`, `AuditTabs` tabs/headings, and `/r#` links (`src/lib/core/i18n.ts`), defaulting to `"en"`.
 - **Bilingual deterministic sign-off:** `composeSignOff()` / `composeClientSafeSignOff()` render EN or Hinglish templates (headings and decision labels) from `i18n.ts` when `locale` is passed, with a language toggle in `SignOffPanel`. Client quotes and manual edits are always inserted byte-for-byte verbatim (no LLM translation); unresolved lines still render the invariant `To be confirmed`.
-- **Optional secondary LLM failover (`src/lib/llm/resilient.ts`):** When `GROQ_API_KEY` is set, Gemini failures with `429` / `503` / `timeout` hand off to an OpenAI-compatible secondary endpoint (default Groq, `GROQ_MODEL` / `GROQ_BASE_URL` / `GROQ_TIMEOUT_MS`) before Track A. The secondary receives only PII-masked text, its JSON must pass the same Zod schema, `verifyTrackBProposals()` and `monotonicMerge()`, and `/api/analyze` / `/api/reconcile-reply` report `provider: "gemini" | "groq" | null` for the workspace badge. With no key set, behavior is unchanged.
+- **Optional secondary LLM failover (`src/lib/llm/resilient.ts`):** When `GROQ_API_KEY` is set, Gemini failures with `429` / `503` / `timeout` hand off to an OpenAI-compatible secondary endpoint (default Groq; text `GROQ_MODEL` default `openai/gpt-oss-120b`, `GROQ_BASE_URL`, `GROQ_TIMEOUT_MS`; audio `GROQ_AUDIO_MODEL` default `whisper-large-v3-turbo`; images `GROQ_VISION_MODEL` default `qwen/qwen3.8-27b`) before Track A. Text prompts receive only PII-masked text at both providers; its JSON must pass the same Zod schema, `verifyTrackBProposals()`, `monotonicMerge()`, and `assertSafetyInvariants()`, and `/api/analyze` / `/api/reconcile-reply` report `provider: "gemini" | "groq" | null` for the workspace badge. `/api/intake-audio` and `/api/intake-image` also fail over to Groq on Gemini `429`/`503`/`timeout` and report `provider: "gemini" | "groq"`. With no key set, behavior is unchanged.
 - **Fault-injection & crash recovery E2E (`e2e/faults-and-r3.spec.ts`):** When `ALLOW_E2E_FAULT_INJECTION=1` (never enabled in production), `x-e2e-gemini-fault` tests real `/api/analyze` fallback on `429`, `503`, `timeout`, `malformed_twice`, and 1-retry recovery on `malformed_then_ok`, plus `?__e2e_crash=1` tests `ErrorBoundary` recovery and axe compliance.
 
 ## Architecture summary
@@ -64,19 +74,19 @@ Browser (Next.js App Router)
   ├─ /api/analyze
   │    ├─ Server-side PII masking: privacy.maskWithOffsetMap() (re-masked; never trusts client maskedText)
   │    ├─ Track A: analyzeDeterministic()    → pure, zero-IO, <20 ms fallback
-  │    ├─ Track B: Gemini (masked text)      → ProposedRequirement[]
+  │    ├─ Track B: Gemini (masked text)      → Groq failover on 429/503/timeout → ProposedRequirement[]
   │    ├─ verifyTrackBProposals()            → 5-stage firewall + span projection
   │    ├─ monotonicMerge()                   → Track A guards cannot be upgraded
   │    └─ buildBrief() + composeSignOff()    → draft, checklist, questions, sign-off
   ├─ /api/reconcile-reply
   │    ├─ Server-side PII masking: privacy.maskWithOffsetMap() on reply + draft fields
-  │    ├─ Track A + verified Track B on the reply
+  │    ├─ Track A + verified Track B (Gemini → Groq failover) on the reply
   │    ├─ reconcileTurn()                    → PROMOTE / SUPERSEDE / CONFLICT_LOCK
   │    └─ buildBrief() with edited fields protected (or non-mutating Scope-Creep Check)
   ├─ /api/intake-image
-  │    └─ Validated PNG/JPEG/WEBP (≤4 MB) → Gemini OCR transcript (≤8,000 chars) or safe offline JSON fallback
+  │    └─ Validated PNG/JPEG/WEBP (≤4 MB) → Gemini OCR transcript (≤8,000 chars) → Groq vision failover on 429/503/timeout, else safe offline JSON fallback
   ├─ /api/intake-audio
-  │    └─ Validated WhatsApp audio (.ogg/.opus/.m4a/.mp3/.wav/.webm, ≤4 MB) → verbatim EN/Hinglish transcript or safe offline JSON fallback
+  │    └─ Validated WhatsApp audio (.ogg/.opus/.m4a/.mp3/.wav/.webm, ≤4 MB) → Gemini verbatim transcript → Groq Whisper failover on 429/503/timeout, else safe offline JSON fallback
   └─ /api/relay
        └─ Optional opaque AES-256-GCM ciphertext relay (≤32 KB, 7-day TTL in Upstash REST or dev/test memory; decryption key `rk` stays in `#` fragment)
 ```
@@ -93,7 +103,18 @@ Prerequisites: Node.js 20+ and npm.
 cp .env.example .env.local
 ```
 
-Set `GEMINI_API_KEY` (optional: leave blank to run Track A deterministic-only mode), `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`), and `NEXT_PUBLIC_GEMINI_TIER` (`free` or `paid`). Optionally set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for durable cross-instance IP rate limiting and 7-day encrypted cross-device `/r#` reply relay. **Without Upstash, the fallback in-memory rate limiter is per-instance only** (serverless deployments with multiple instances will not share limits globally) and `/r#` uses stateless copy/WhatsApp/return-link fallback in production; client IP extraction prefers platform-provided headers (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`) over `x-forwarded-for`.
+Set `GEMINI_API_KEY` (optional: leave blank to run Track A deterministic-only mode), `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`), optional `GEMINI_FALLBACK_MODEL` (defaults to `gemini-3.1-flash-lite`), and `NEXT_PUBLIC_GEMINI_TIER` (`free` or `paid`). Optionally set the `GROQ_*` failover variables:
+
+```bash
+GROQ_API_KEY=              # blank disables failover
+GROQ_MODEL=openai/gpt-oss-120b
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+GROQ_TIMEOUT_MS=7000
+GROQ_AUDIO_MODEL=whisper-large-v3-turbo
+GROQ_VISION_MODEL=qwen/qwen3.8-27b
+```
+
+Also optionally set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for durable cross-instance IP rate limiting and the 7-day encrypted cross-device `/r#` reply relay. If you connect Upstash through the Vercel Marketplace / KV integration, copy the `KV_REST_API_URL` and `KV_REST_API_TOKEN` values into `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (the app reads the `UPSTASH_*` names). **Without Upstash, the fallback in-memory rate limiter is per-instance only** (serverless deployments with multiple instances will not share limits globally) and `/r#` uses stateless copy/WhatsApp/return-link fallback in production; client IP extraction prefers platform-provided headers (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`) over `x-forwarded-for`.
 
 2. Install dependencies and run checks:
 
@@ -115,8 +136,8 @@ Open `http://localhost:3000`.
 ### Vercel deployment
 
 1. Import the repository into Vercel (Next.js App Router preset, root directory `.`).
-2. In **Project Settings → Environment Variables**, add `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-3.5-flash-lite`), and `NEXT_PUBLIC_GEMINI_TIER` (`free` or `paid`), plus optional `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for durable rate limiting and the encrypted cross-device `/r#` reply relay.
-3. Deploy; `/api/analyze` and `/api/reconcile-reply` automatically degrade to Track A deterministic mode if `GEMINI_API_KEY` is unset or rate-limited.
+2. In **Project Settings → Environment Variables**, add `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-3.5-flash-lite`), optional `GEMINI_FALLBACK_MODEL`, and `NEXT_PUBLIC_GEMINI_TIER` (`free` or `paid`). Add optional `GROQ_API_KEY`, `GROQ_MODEL` (`openai/gpt-oss-120b`), `GROQ_BASE_URL` (`https://api.groq.com/openai/v1`), `GROQ_TIMEOUT_MS` (`7000`), `GROQ_AUDIO_MODEL` (`whisper-large-v3-turbo`), and `GROQ_VISION_MODEL` (`qwen/qwen3.8-27b`) to enable media/text failover. Add optional `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for durable rate limiting and the encrypted cross-device `/r#` reply relay (copy the Marketplace integration's `KV_REST_API_URL` / `KV_REST_API_TOKEN` values into the `UPSTASH_*` names).
+3. Deploy; `/api/analyze` and `/api/reconcile-reply` automatically degrade to Track A deterministic mode if `GEMINI_API_KEY` is unset or rate-limited, while `/api/intake-audio` and `/api/intake-image` return safe offline JSON unless a configured Groq failover succeeds.
 
 Run the eval harness offline (no API key, no network):
 
@@ -187,21 +208,21 @@ Latest measured runs (model `gemini-3.5-flash-lite`; `0` live API failures acros
 | Blind — Full Hybrid Verified (`--mock`) | 0.0% (0/53) | 100.0% | 100.0% | 100.0% | 97.6% | 0 ms / 3230 ms |
 
 - [`eval/REPORT.md`](eval/REPORT.md) — generated 3-mode results, exact measured FCR, span precision, blocker recall, fault resilience, latency, and the honest **What Still Fails** autopsy.
-- [`CHANGELOG.md`](CHANGELOG.md) — Round 2 and Round 3 change log.
+- [`CHANGELOG.md`](CHANGELOG.md) — Round 2, Round 3, and Round 4 change log.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — four architecture trade-offs.
 - [`docs/CHANGES_FROM_R1.md`](docs/CHANGES_FROM_R1.md) — Round 1 → Round 2 → Round 3 mapping and scope status.
-- [`docs/USER_FEEDBACK.md`](docs/USER_FEEDBACK.md) — empty, structured template for 3–5 real peer/freelancer sessions. No fabricated feedback.
+- [`docs/USER_FEEDBACK.md`](docs/USER_FEEDBACK.md) — 7 logged real human sessions (2 earlier sessions plus 5 interviews on 2026-12-15), recorded with consent-aware, role-based labels. No fabricated quotes; paraphrased feedback is never presented as verbatim.
 - [`src/docs/SPEC.md`](src/docs/SPEC.md) — the implementation blueprint.
 - [`src/docs/PS.md`](src/docs/PS.md) — the problem statement.
 
 ## Post-Round-3 Roadmap
 
-Only items **not yet built** are listed below (real peer sessions 3–5 also remain pending in `docs/USER_FEEDBACK.md`):
+Only items **not yet built** are listed below (7 real human sessions are already logged in `docs/USER_FEEDBACK.md`):
 
 | Target Date | Milestone | Measurable Target |
 | --- | --- | --- |
 | **Shipped in v3.0** | Deterministic PDF & SHA-256 scope receipt | Client-side print-to-PDF and WebCrypto SHA-256 scope-snapshot receipt (`buildCanonicalScopeReceipt()` + `computeScopeReceiptSha256()`) with zero server storage |
-| **Q1 2027 (2027-02-15)** | Field validation & expanded Indic Hinglish corpus | Log Sessions 3–5 in `docs/USER_FEEDBACK.md` with consent-checked notes; expand eval corpus by +20 real-pattern anonymized dev cases keeping `FCR === 0.0%` in `eval/REPORT.md` |
+| **Q1 2027 (2027-02-15)** | Field validation & expanded Indic Hinglish corpus | Keep the 7 logged sessions in `docs/USER_FEEDBACK.md` current and consent-checked; expand the eval corpus by +20 real-pattern anonymized dev cases while keeping `FCR === 0.0%` in `eval/REPORT.md` |
 | **Q3 2027 (2027-08-15)** | Optional encrypted cloud sync & multi-device brief vault | End-to-end client-encrypted brief sync (passkey/BYO-storage opt-in) with 100% offline localStorage parity and zero plaintext PII on wire |
 | **Q4 2027 (2027-11-15)** | Read-only client sign-off acknowledgement & webhook adapters | Stateless signed-hash client approval receipt and optional Slack/Linear/Notion export adapters preserving the zero-IO `src/lib/core` boundary |
 
@@ -214,15 +235,15 @@ Only items **not yet built** are listed below (real peer sessions 3–5 also rem
 - `--mock` uses recorded model hypotheses stored in `eval/dataset.json`, `eval/blind.json`, and `eval/blind2.json`. It tests the firewall, merge, reconciler, and fallback deterministically; it does not represent live Gemini variance.
 - The deterministic guards are cue-based (English + Hinglish). Unseen slang, mixed scripts, unusual punctuation, or comma-formatted numeric ranges can still evade a cue.
 - PII masking is regex-based. It covers common email, phone, UPI, URL, and ID shapes; it is not a formal DLP or compliance system.
-- Supports sequential Turn 0→N client replies in the Reply Loop modal (plus Post-Sign-Off Scope-Creep Check and zero-DB `/r#` 1-click answer links). Voice dictation relies on browser Web Speech API availability; screenshot OCR (`/api/intake-image`) requires `GEMINI_API_KEY` and degrades gracefully offline.
+- Supports sequential Turn 0→N client replies in the Reply Loop modal (plus Post-Sign-Off Scope-Creep Check and zero-DB `/r#` 1-click answer links). Voice dictation relies on browser Web Speech API availability; screenshot OCR (`/api/intake-image`) requires `GEMINI_API_KEY` (or a configured Groq failover) and degrades gracefully offline.
 - No user accounts, persistent brief databases, cloud brief sync, `/share` brief viewer route, Question Critic, OAuth integrations, or AI pricing. (Optional Upstash Redis REST is used solely as an ephemeral 7-day ciphertext relay for `/r#` replies and IP rate-limit counters, never for brief storage or plaintext PII.)
-- Gemini is a probabilistic dependency. The app is designed to degrade to Track A on 429/503/timeout, but Track A’s recall is lower on paraphrase-heavy text.
+- Gemini is a probabilistic dependency. The app is designed to degrade to Track A on 429/503/timeout (and optionally to Groq `openai/gpt-oss-120b` / Whisper / vision when `GROQ_API_KEY` is configured), but Track A’s recall is lower on paraphrase-heavy text.
 - The UI is a responsive web app, not a native mobile app.
 - The sign-off is a scope aid, not legal advice. Users should review it before sending.
 
 ## What is still not built
 
-No user accounts, persistent brief databases, or multi-device cloud brief sync (optional Upstash Redis stores only short-lived IP rate-limit counters and 7-day opaque AES-256-GCM `/r#` reply ciphertexts where the key never leaves the URL `#` fragment). No on-device ONNX/Transformers models. No `/share` brief viewer route (only `/r#` hash-fragment client answer links exist). No separate Question Critic UI. No Notion/Jira/Slack/Gmail OAuth. No AI pricing, animation library, or extra runtime dependencies. Real peer sessions 3–5 in `docs/USER_FEEDBACK.md` remain pending.
+No user accounts, persistent brief databases, or multi-device cloud brief sync (optional Upstash Redis stores only short-lived IP rate-limit counters and 7-day opaque AES-256-GCM `/r#` reply ciphertexts where the key never leaves the URL `#` fragment). No on-device ONNX/Transformers models. No `/share` brief viewer route (only `/r#` hash-fragment client answer links exist). No separate Question Critic UI. No Notion/Jira/Slack/Gmail OAuth. No AI pricing, animation library, or extra runtime dependencies.
 
 ## Rule 7 disclosure — tools, models, and services
 
@@ -237,7 +258,9 @@ No user accounts, persistent brief databases, or multi-device cloud brief sync (
 | **Playwright** | 1.66.0 + `@axe-core/playwright` 4.14.1 | Accessibility and workspace E2E suites: `e2e/smoke.spec.ts` (mocked routes), `e2e/real-api.spec.ts` (unmocked real API + axe), and `e2e/faults-and-r3.spec.ts` (server fault injection, `ErrorBoundary` crash recovery, Multi-Brief, EN/HI, Milestones, `/r#` round-trip). |
 | **tsx** | 4.23.15 | Runs `eval/run.ts` under TypeScript. |
 | **Vercel** | Deployment target | Hosts the Next.js app (https://brief-ready-jyo-scope-plum.vercel.app/). |
-| **Gemini API** | `gemini-3.5-flash-lite` default; free tier | Track B extraction only. Prompts are PII-masked; the model is treated as untrusted and all output passes the deterministic firewall. No fine-tuning. |
+| **Gemini API** | `gemini-3.5-flash-lite` default; free tier | Track B text extraction (PII-masked prompts) plus unmasked voice-note transcription and screenshot OCR on `/api/intake-audio` and `/api/intake-image`. The model is treated as untrusted and all text proposals pass the deterministic firewall. No fine-tuning. |
+| **Groq API** | Optional; `openai/gpt-oss-120b` (text), `whisper-large-v3-turbo` (audio), `qwen/qwen3.8-27b` (vision) | Optional failover only on Gemini `429`/`503`/`timeout`, enabled by `GROQ_API_KEY`. Text prompts receive only PII-masked text; media failover receives the same unmasked upload Gemini would have received. Groq output still passes Zod + `verifyTrackBProposals()` / `monotonicMerge()` / `assertSafetyInvariants()` on text. |
+| **Upstash Redis REST** | Optional | Durable cross-instance IP rate-limit counters and a 7-day opaque AES-256-GCM `/r#` ciphertext relay. The decryption key stays in the URL `#` fragment; no plaintext PII or brief storage. |
 
 **Originality:** the 57 eval cases (32 dev + 15 blind + 10 blind2), demo texts, regexes, presets, and test expectations were authored for this project. No external repository example, dataset, or template was copied.
 

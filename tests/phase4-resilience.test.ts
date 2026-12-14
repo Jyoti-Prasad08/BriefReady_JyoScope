@@ -224,6 +224,26 @@ describe("Phase 4.14 - secondary LLM failover", () => {
     expect(data.fallbackReason).toBe("rate_limited_429");
   });
 
+  it("simulateOutage skips Gemini and Groq text failover", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const request = new Request("http://localhost/api/analyze", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "203.0.113.8",
+      },
+      body: JSON.stringify({ maskedText: SAMPLE_TEXT, simulateOutage: true }),
+    });
+
+    const res = await analyzePost(request);
+    const data = await res.json();
+
+    expect(data.mode).toBe("deterministic_fallback");
+    expect(data.fallbackReason).toBe("simulated_outage");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("unit: failover only for 429/503/timeout, and provider id reports the answerer", async () => {
     const secondaryExtract = vi.fn(
       async (): Promise<{
@@ -288,6 +308,23 @@ describe("Phase 4.14 - secondary LLM failover", () => {
       expect(skipped.secondaryStatus).toBe("skipped");
     }
     expect(secondaryExtract).not.toHaveBeenCalled();
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const missingApiKey = await extractWithFailover("Need 3 pages.", {
+      geminiExtractFn: async () => ({
+        ok: false,
+        reason: "missing_api_key",
+        error: "GEMINI_API_KEY is not configured.",
+        attempts: 0,
+      }),
+    });
+    expect(missingApiKey.ok).toBe(false);
+    if (!missingApiKey.ok) {
+      expect(missingApiKey.reason).toBe("missing_api_key");
+      expect(missingApiKey.secondaryStatus).toBe("skipped");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
 
     delete process.env.GROQ_API_KEY;
     const notConfigured = await extractWithFailover("Need 3 pages.", {

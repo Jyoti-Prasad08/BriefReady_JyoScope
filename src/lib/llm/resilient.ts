@@ -30,9 +30,36 @@ export type SecondaryFailureReason =
   | "invalid_json_or_zod"
   | "api_error";
 
-export const DEFAULT_SECONDARY_MODEL = "llama-3.3-70b-versatile";
+export const DEFAULT_SECONDARY_MODEL = "openai/gpt-oss-120b";
 export const DEFAULT_SECONDARY_BASE_URL = "https://api.groq.com/openai/v1";
 export const DEFAULT_SECONDARY_TIMEOUT_MS = 7_000;
+export const DEFAULT_GROQ_AUDIO_MODEL = "whisper-large-v3-turbo";
+export const DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
+
+export interface GroqSharedConfig {
+  apiKey: string;
+  baseUrl: string;
+}
+
+/** Shared Groq endpoint/key config for media failover routes. */
+export function getGroqSharedConfigFromEnv(): GroqSharedConfig | null {
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  if (!apiKey) return null;
+  return {
+    apiKey,
+    baseUrl:
+      process.env.GROQ_BASE_URL?.trim().replace(/\/+$/, "") ||
+      DEFAULT_SECONDARY_BASE_URL,
+  };
+}
+
+export function getGroqAudioModelFromEnv(): string {
+  return process.env.GROQ_AUDIO_MODEL?.trim() || DEFAULT_GROQ_AUDIO_MODEL;
+}
+
+export function getGroqVisionModelFromEnv(): string {
+  return process.env.GROQ_VISION_MODEL?.trim() || DEFAULT_GROQ_VISION_MODEL;
+}
 
 /** Gemini failures that may hand off to the secondary provider. */
 export const SECONDARY_TRIGGER_REASONS: ReadonlySet<GeminiFailureReason> =

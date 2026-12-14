@@ -160,7 +160,7 @@ describe("Round 3 Focused Upgrades — Failing-First Test Suite", () => {
     expect(composer).toContain("URL.revokeObjectURL");
     expect(composer).toContain("<audio");
     expect(composer).toContain(
-      "Sent to Gemini unmasked — crop or remove phone/email/UPI first"
+      "Sent unmasked to Gemini — and to Groq only on failover when configured"
     );
     expect(composer).toContain("navigator.onLine");
   });

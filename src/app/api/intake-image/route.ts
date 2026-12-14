@@ -2,6 +2,11 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getGeminiModel } from "@/lib/llm/gemini";
+import {
+  getGroqSharedConfigFromEnv,
+  getGroqVisionModelFromEnv,
+  type GroqSharedConfig,
+} from "@/lib/llm/resilient";
 import type { ImageRegion } from "@/lib/mediaAnchors";
 import {
   checkIpRateLimit,
@@ -41,6 +46,168 @@ const ImageIntakeOutputSchema = z.object({
 
 const IMAGE_RESPONSE_JSON_SCHEMA = z.toJSONSchema(ImageIntakeOutputSchema);
 
+type MediaFailureReason =
+  | "rate_limited_429"
+  | "unavailable_503"
+  | "timeout"
+  | "api_error";
+
+function classifyMediaFailure(error: unknown): MediaFailureReason {
+  const err = error as {
+    name?: string;
+    message?: string;
+    status?: number;
+    code?: number | string;
+  };
+  const name = err?.name ?? "";
+  const message = err?.message ?? String(error ?? "");
+  if (name === "AbortError" || name === "TimeoutError") return "timeout";
+  if (/\b(?:abort|aborted|timeout|timed out)\b/i.test(message)) {
+    return "timeout";
+  }
+  const status = typeof err?.status === "number" ? err.status : undefined;
+  if (
+    status === 429 ||
+    /\b429\b/.test(message) ||
+    /RESOURCE_EXHAUSTED/i.test(message)
+  ) {
+    return "rate_limited_429";
+  }
+  if (
+    status === 503 ||
+    /\b503\b/.test(message) ||
+    /UNAVAILABLE/i.test(message)
+  ) {
+    return "unavailable_503";
+  }
+  return "api_error";
+}
+
+function isGroqFailoverTrigger(reason: MediaFailureReason): boolean {
+  return (
+    reason === "rate_limited_429" ||
+    reason === "unavailable_503" ||
+    reason === "timeout"
+  );
+}
+
+type E2EMediaFault = "429" | "503" | "timeout";
+
+/** E2E-only Gemini fault seam; disabled unless ALLOW_E2E_FAULT_INJECTION=1. */
+function getE2EMediaFault(request: Request): E2EMediaFault | undefined {
+  if (process.env.ALLOW_E2E_FAULT_INJECTION !== "1") return undefined;
+  const raw = request.headers.get("x-e2e-gemini-fault")?.trim();
+  return raw === "429" || raw === "503" || raw === "timeout" ? raw : undefined;
+}
+
+function throwE2EMediaFault(fault: E2EMediaFault): never {
+  if (fault === "429") {
+    throw Object.assign(new Error("429 Resource exhausted (E2E fault)"), {
+      status: 429,
+    });
+  }
+  if (fault === "503") {
+    throw Object.assign(new Error("503 Service unavailable (E2E fault)"), {
+      status: 503,
+    });
+  }
+  throw Object.assign(new Error("Request aborted (E2E timeout)"), {
+    name: "AbortError",
+  });
+}
+
+/** Vision models may omit bounding boxes; drop bad regions instead of all text. */
+function sanitizeImageRegionsPayload(parsedJson: unknown): unknown {
+  if (!parsedJson || typeof parsedJson !== "object") return parsedJson;
+  const obj = parsedJson as Record<string, unknown>;
+  if (!Array.isArray(obj.regions)) return parsedJson;
+  return {
+    ...obj,
+    regions: obj.regions.filter((entry) => {
+      if (!entry || typeof entry !== "object") return false;
+      const region = entry as { text?: unknown; box?: unknown };
+      return (
+        typeof region.text === "string" &&
+        !!region.box &&
+        typeof region.box === "object"
+      );
+    }),
+  };
+}
+
+async function ocrWithGroq(
+  mimeType: string,
+  cleanBase64: string,
+  config: GroqSharedConfig
+): Promise<
+  | { ok: true; text: string; regions: ImageRegion[] }
+  | { ok: false; reason: "timeout" | "api_error" }
+> {
+  const body = {
+    model: getGroqVisionModelFromEnv(),
+    temperature: 0,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: OCR_PROMPT },
+          {
+            type: "image_url",
+            image_url: { url: `data:${mimeType};base64,${cleanBase64}` },
+          },
+        ],
+      },
+    ],
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(`${config.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(OCR_TIMEOUT_MS),
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      reason:
+        classifyMediaFailure(error) === "timeout" ? "timeout" : "api_error",
+    };
+  }
+
+  if (!response.ok) {
+    return { ok: false, reason: "api_error" };
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    return { ok: false, reason: "api_error" };
+  }
+
+  const content = (
+    payload as { choices?: Array<{ message?: { content?: unknown } }> }
+  )?.choices?.[0]?.message?.content;
+  if (typeof content !== "string" || !content.trim()) {
+    return { ok: false, reason: "api_error" };
+  }
+
+  const parsedOut = parseImageModelOutput(content);
+  return { ok: true, text: parsedOut.text, regions: parsedOut.regions };
+}
+
+function stripCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
+}
+
 function parseImageModelOutput(rawOutput: string): {
   text: string;
   regions: ImageRegion[];
@@ -51,8 +218,10 @@ function parseImageModelOutput(rawOutput: string): {
   }
 
   try {
-    const parsedJson: unknown = JSON.parse(trimmed);
-    const parsed = ImageIntakeOutputSchema.safeParse(parsedJson);
+    const parsedJson: unknown = JSON.parse(stripCodeFences(trimmed));
+    const parsed = ImageIntakeOutputSchema.safeParse(
+      sanitizeImageRegionsPayload(parsedJson)
+    );
     if (parsed.success) {
       const validRegions: ImageRegion[] = (parsed.data.regions ?? [])
         .map((r) => ({
@@ -204,8 +373,11 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), OCR_TIMEOUT_MS);
+  const groqConfig = getGroqSharedConfigFromEnv();
+  const e2eFault = getE2EMediaFault(request);
 
   try {
+    if (e2eFault) throwE2EMediaFault(e2eFault);
     const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
     const response = await ai.models.generateContent({
       model: getGeminiModel(),
@@ -241,11 +413,56 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     return NextResponse.json(
-      { ok: true, text, regions: parsedOut.regions },
+      {
+        ok: true,
+        provider: "gemini",
+        text,
+        regions: parsedOut.regions,
+      },
       { status: 200 }
     );
   } catch (err) {
-    const isAbort = err instanceof Error && err.name === "AbortError";
+    const geminiFailure = classifyMediaFailure(err);
+
+    // Groq vision failover only for Gemini 429/503/timeout.
+    if (groqConfig && isGroqFailoverTrigger(geminiFailure)) {
+      const groq = await ocrWithGroq(mimeType, cleanBase64, groqConfig);
+      if (groq.ok) {
+        if (!groq.text) {
+          return NextResponse.json(
+            {
+              ok: false,
+              fallbackReason: "empty_ocr",
+              error:
+                "No visible text could be transcribed from this screenshot. Please paste the text manually.",
+            },
+            { status: 200 }
+          );
+        }
+        return NextResponse.json(
+          {
+            ok: true,
+            provider: "groq",
+            text: groq.text,
+            regions: groq.regions,
+          },
+          { status: 200 }
+        );
+      }
+      const groqTimedOut = groq.reason === "timeout";
+      return NextResponse.json(
+        {
+          ok: false,
+          fallbackReason: groqTimedOut ? "timeout" : "ocr_error",
+          error: groqTimedOut
+            ? "Screenshot OCR timed out. Please paste text or try a smaller screenshot."
+            : "Screenshot OCR failed. Please paste text or WhatsApp .txt instead.",
+        },
+        { status: 200 }
+      );
+    }
+
+    const isAbort = geminiFailure === "timeout";
     return NextResponse.json(
       {
         ok: false,

@@ -7,10 +7,10 @@
   "liveApiFailures": 0,
   "coreModules": 25,
   "vitest": {
-    "passedSuites": 42,
-    "totalSuites": 42,
-    "passedTests": 289,
-    "totalTests": 289
+    "passedSuites": 43,
+    "totalSuites": 43,
+    "passedTests": 300,
+    "totalTests": 300
   },
   "dev": {
     "cases": 32,

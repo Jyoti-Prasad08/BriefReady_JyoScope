@@ -2,6 +2,11 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getGeminiModel } from "@/lib/llm/gemini";
+import {
+  getGroqAudioModelFromEnv,
+  getGroqSharedConfigFromEnv,
+  type GroqSharedConfig,
+} from "@/lib/llm/resilient";
 import type { AudioTranscriptSegment } from "@/lib/mediaAnchors";
 import {
   checkIpRateLimit,
@@ -29,6 +34,12 @@ const AudioIntakeOutputSchema = z.object({
 
 const AUDIO_RESPONSE_JSON_SCHEMA = z.toJSONSchema(AudioIntakeOutputSchema);
 
+function stripCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
+}
+
 function parseAudioModelOutput(rawOutput: string): {
   text: string;
   segments: AudioTranscriptSegment[];
@@ -39,7 +50,7 @@ function parseAudioModelOutput(rawOutput: string): {
   }
 
   try {
-    const parsedJson: unknown = JSON.parse(trimmed);
+    const parsedJson: unknown = JSON.parse(stripCodeFences(trimmed));
     const parsed = AudioIntakeOutputSchema.safeParse(parsedJson);
     if (parsed.success) {
       const validSegments: AudioTranscriptSegment[] = (
@@ -171,7 +182,158 @@ interface ParsedAudioPayload {
   base64Data: string;
   byteLength: number;
   mimeType: string;
+  fileName: string;
   simulateOutage: boolean;
+}
+
+type MediaFailureReason =
+  | "rate_limited_429"
+  | "unavailable_503"
+  | "timeout"
+  | "api_error";
+
+function classifyMediaFailure(error: unknown): MediaFailureReason {
+  const err = error as {
+    name?: string;
+    message?: string;
+    status?: number;
+    code?: number | string;
+  };
+  const name = err?.name ?? "";
+  const message = err?.message ?? String(error ?? "");
+  if (name === "AbortError" || name === "TimeoutError") return "timeout";
+  if (/\b(?:abort|aborted|timeout|timed out)\b/i.test(message)) {
+    return "timeout";
+  }
+  const status = typeof err?.status === "number" ? err.status : undefined;
+  if (status === 429 || /\b429\b/.test(message) || /RESOURCE_EXHAUSTED/i.test(message)) {
+    return "rate_limited_429";
+  }
+  if (status === 503 || /\b503\b/.test(message) || /UNAVAILABLE/i.test(message)) {
+    return "unavailable_503";
+  }
+  return "api_error";
+}
+
+function isGroqFailoverTrigger(reason: MediaFailureReason): boolean {
+  return (
+    reason === "rate_limited_429" ||
+    reason === "unavailable_503" ||
+    reason === "timeout"
+  );
+}
+
+type E2EMediaFault = "429" | "503" | "timeout";
+
+/** E2E-only Gemini fault seam; disabled unless ALLOW_E2E_FAULT_INJECTION=1. */
+function getE2EMediaFault(request: Request): E2EMediaFault | undefined {
+  if (process.env.ALLOW_E2E_FAULT_INJECTION !== "1") return undefined;
+  const raw = request.headers.get("x-e2e-gemini-fault")?.trim();
+  return raw === "429" || raw === "503" || raw === "timeout" ? raw : undefined;
+}
+
+function throwE2EMediaFault(fault: E2EMediaFault): never {
+  if (fault === "429") {
+    throw Object.assign(new Error("429 Resource exhausted (E2E fault)"), {
+      status: 429,
+    });
+  }
+  if (fault === "503") {
+    throw Object.assign(new Error("503 Service unavailable (E2E fault)"), {
+      status: 503,
+    });
+  }
+  throw Object.assign(new Error("Request aborted (E2E timeout)"), {
+    name: "AbortError",
+  });
+}
+
+/** Whisper rejects `.opus` filenames; send Ogg/Opus audio as `.ogg`. */
+function normalizeGroqAudioFileName(fileName: string, mimeType: string): string {
+  const trimmed = fileName.trim();
+  const base = trimmed || "voice-note";
+  if (/\.opus$/i.test(base)) return base.replace(/\.opus$/i, ".ogg");
+  if (!/\.[a-z0-9]+$/i.test(base)) {
+    return mimeType === "audio/ogg" ? `${base}.ogg` : base;
+  }
+  return base;
+}
+
+async function transcribeWithGroq(
+  payload: ParsedAudioPayload,
+  config: GroqSharedConfig
+): Promise<
+  | { ok: true; text: string; segments: AudioTranscriptSegment[] }
+  | { ok: false; reason: "timeout" | "api_error" }
+> {
+  const fileName = normalizeGroqAudioFileName(
+    payload.fileName,
+    payload.mimeType
+  );
+  const uploadMime = fileName.toLowerCase().endsWith(".ogg")
+    ? "audio/ogg"
+    : payload.mimeType;
+
+  const form = new FormData();
+  const bytes = new Uint8Array(Buffer.from(payload.base64Data, "base64"));
+  form.append("file", new Blob([bytes], { type: uploadMime }), fileName);
+  form.append("model", getGroqAudioModelFromEnv());
+  form.append("response_format", "verbose_json");
+  form.append("timestamp_granularities[]", "segment");
+
+  let response: Response;
+  try {
+    response = await fetch(`${config.baseUrl}/audio/transcriptions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${config.apiKey}` },
+      body: form,
+      signal: AbortSignal.timeout(AUDIO_TIMEOUT_MS),
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      reason: classifyMediaFailure(error) === "timeout" ? "timeout" : "api_error",
+    };
+  }
+
+  if (!response.ok) {
+    return { ok: false, reason: "api_error" };
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return { ok: false, reason: "api_error" };
+  }
+
+  const obj = data as { text?: unknown; segments?: unknown };
+  const rawSegments = Array.isArray(obj?.segments) ? obj.segments : [];
+  const segments: AudioTranscriptSegment[] = [];
+  for (const raw of rawSegments) {
+    if (!raw || typeof raw !== "object") continue;
+    const entry = raw as { text?: unknown; start?: unknown; end?: unknown };
+    const segText = typeof entry.text === "string" ? entry.text.trim() : "";
+    const startSec = Number(entry.start);
+    const endSec = Number(entry.end);
+    if (
+      segText.length > 0 &&
+      Number.isFinite(startSec) &&
+      Number.isFinite(endSec) &&
+      startSec >= 0 &&
+      endSec >= startSec
+    ) {
+      segments.push({ text: segText, startSec, endSec });
+    }
+  }
+  const joined =
+    (typeof obj?.text === "string" ? obj.text.trim() : "") ||
+    segments.map((s) => s.text).join(" ");
+  return {
+    ok: true,
+    text: joined.slice(0, MAX_INPUT_CHARS),
+    segments,
+  };
 }
 
 async function parseAudioRequest(
@@ -237,6 +399,7 @@ async function parseAudioRequest(
         base64Data: buffer.toString("base64"),
         byteLength: buffer.length,
         mimeType: mimeCheck.mimeType,
+        fileName: entry.name,
         simulateOutage,
       },
     };
@@ -304,6 +467,7 @@ async function parseAudioRequest(
       base64Data: cleanBase64,
       byteLength: decoded.length,
       mimeType: mimeCheck.mimeType,
+      fileName,
       simulateOutage: body?.simulateOutage === true,
     },
   };
@@ -342,8 +506,11 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), AUDIO_TIMEOUT_MS);
+  const groqConfig = getGroqSharedConfigFromEnv();
+  const e2eFault = getE2EMediaFault(request);
 
   try {
+    if (e2eFault) throwE2EMediaFault(e2eFault);
     const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
     const response = await ai.models.generateContent({
       model: getGeminiModel(),
@@ -379,11 +546,51 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     return NextResponse.json(
-      { ok: true, text, segments: parsedOut.segments },
+      { ok: true, provider: "gemini", text, segments: parsedOut.segments },
       { status: 200 }
     );
   } catch (err) {
-    const isAbort = err instanceof Error && err.name === "AbortError";
+    const geminiFailure = classifyMediaFailure(err);
+
+    // Groq/Whisper failover only for Gemini 429/503/timeout.
+    if (groqConfig && isGroqFailoverTrigger(geminiFailure)) {
+      const groq = await transcribeWithGroq(parsed.payload, groqConfig);
+      if (groq.ok) {
+        if (!groq.text) {
+          return NextResponse.json(
+            {
+              ok: false,
+              fallbackReason: "empty_audio",
+              error:
+                "No spoken words could be transcribed from this voice note. Please paste text or use live mic dictation.",
+            },
+            { status: 200 }
+          );
+        }
+        return NextResponse.json(
+          {
+            ok: true,
+            provider: "groq",
+            text: groq.text,
+            segments: groq.segments,
+          },
+          { status: 200 }
+        );
+      }
+      const groqTimedOut = groq.reason === "timeout";
+      return NextResponse.json(
+        {
+          ok: false,
+          fallbackReason: groqTimedOut ? "timeout" : "audio_error",
+          error: groqTimedOut
+            ? "Voice note transcription timed out. Please paste text or use live mic dictation."
+            : "Voice note transcription failed. Please paste text or use live mic dictation instead.",
+        },
+        { status: 200 }
+      );
+    }
+
+    const isAbort = geminiFailure === "timeout";
     return NextResponse.json(
       {
         ok: false,

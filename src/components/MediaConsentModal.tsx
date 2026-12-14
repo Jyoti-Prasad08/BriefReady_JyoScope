@@ -197,7 +197,7 @@ export function MediaConsentModal({
                 : "Confirm Voice Note Upload"}
             </h2>
             <p className="mt-1 text-xs text-[var(--ink-muted)]">
-              This file will be sent <strong>unmasked</strong> to Gemini for transcription. Client names, phone numbers, emails, and UPI IDs inside media are NOT masked automatically.
+              This file will be sent <strong>unmasked</strong> to Gemini for transcription (and to Groq only on failover when a Groq key is configured on this server). Client names, phone numbers, emails, and UPI IDs inside media are NOT masked automatically — crop or redact them first.
             </p>
           </div>
           <button
@@ -275,7 +275,7 @@ export function MediaConsentModal({
             className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300"
           />
           <span>
-            I understand this {pendingMedia.kind === "image" ? "screenshot" : "voice note"} goes to Gemini unmasked, I have hidden sensitive details, and I consent to uploading it.
+            I understand this {pendingMedia.kind === "image" ? "screenshot" : "voice note"} goes to Gemini unmasked (and to Groq only on failover when configured), I have cropped or redacted sensitive details, and I consent to uploading it.
           </span>
         </label>
 

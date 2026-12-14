@@ -841,7 +841,7 @@ export function InputComposer({
       </div>
 
       <p className="mt-2 text-[11px] font-medium text-[var(--ink-muted)]">
-        Voice notes &amp; screenshots: Sent to Gemini unmasked — crop or remove phone/email/UPI first.
+        Voice notes &amp; screenshots: Sent unmasked to Gemini — and to Groq only on failover when configured. Crop or redact phone numbers, emails, and UPI IDs first.
       </p>
 
       {(simulateOutage || isOffline) && (
@@ -1282,7 +1282,7 @@ export function InputComposer({
               {piiSummary.total > 0
                 ? `Pasted text: ${piiSummary.total} PII item(s) masked locally (${piiSummary.breakdown}) & re-masked server-side before Gemini.`
                 : "Pasted text is PII-masked locally & re-masked server-side before Gemini."}{" "}
-              Client names and street addresses are NOT automatically masked — use &ldquo;Names to hide&rdquo; above if needed. Uploaded screenshots &amp; voice notes go directly to Gemini unmasked (redact first).{" "}
+              Client names and street addresses are NOT automatically masked — use &ldquo;Names to hide&rdquo; above if needed. Uploaded screenshots &amp; voice notes go unmasked to Gemini, and to Groq only on failover when configured (crop or redact phone numbers, emails, and UPI IDs first).{" "}
               {dontSaveOnDevice
                 ? "Session-only mode ON: raw messages are NOT stored in browser localStorage."
                 : "Raw text stays in browser localStorage until Clear Saved Data."}

@@ -2,7 +2,16 @@
 
 All notable changes to BriefReady ("JyoScope") are documented in this file.
 
-## [3.0.0] — Round 3
+## [Unreleased] — Round 4
+
+- **Groq text failover model update**: replaced retired `llama-3.3-70b-versatile` default with `openai/gpt-oss-120b` in `src/lib/llm/resilient.ts` and `.env.example`; documented `GROQ_AUDIO_MODEL` / `GROQ_VISION_MODEL`.
+- **Media intake failover**: `/api/intake-audio` (Groq Whisper `whisper-large-v3-turbo`, `verbose_json` segments, `.opus` → `.ogg` filename normalization) and `/api/intake-image` (Groq vision `qwen/qwen3.8-27b`, JSON mode) fail over only on Gemini `429`/`503`/`timeout` when `GROQ_API_KEY` is set and `simulateOutage` is false; both return `provider: "gemini" | "groq"`.
+- **Consent copy**: `MediaConsentModal.tsx` / `InputComposer.tsx` now disclose unmasked Gemini transfer and Groq failover (when configured), asking users to crop/redact phone numbers, emails, and UPI IDs first.
+- **E2E isolation**: `playwright.config.ts` and `e2e/win-webserver.ts` force `GROQ_API_KEY: ""` alongside `GEMINI_API_KEY: ""`.
+- **Tests**: added `tests/r4-groq-failover.test.ts` (mocked fetch, zero live calls in Vitest) for text/audio/image failover and clean fallback.
+- **Docs**: `README.md` synced with 7 logged sessions in `docs/USER_FEEDBACK.md`, environment variables, architecture, and Rule 7 disclosures (Groq API, Upstash Redis REST).
+
+## [3.0.0] - Round 3
 
 ### P1 — Docs & Onboarding (Implemented)
 - **Root environment template**: `.env.example` (`GEMINI_API_KEY`, `GEMINI_MODEL`, `NEXT_PUBLIC_GEMINI_TIER`).
@@ -27,7 +36,7 @@ All notable changes to BriefReady ("JyoScope") are documented in this file.
   - Voice dictation in `InputComposer` (Web Speech API) and Screenshot OCR intake (`src/app/api/intake-image/route.ts`, `tests/r3-t2-intake-i18n.test.ts`).
   - EN / Hinglish (`hi`) locale support (`src/lib/core/i18n.ts`) wired across `Workspace.tsx`, `InputComposer.tsx`, `AuditTabs.tsx`, and `/r#`, defaulting to `"en"`.
   - E2E suites: Playwright + `@axe-core/playwright` smoke suite (`e2e/smoke.spec.ts`), unmocked real-API suite (`e2e/real-api.spec.ts`), and server-fault (`ALLOW_E2E_FAULT_INJECTION=1` + `x-e2e-gemini-fault`) + `ErrorBoundary` crash-recovery + Round-3 browser flow suite (`e2e/faults-and-r3.spec.ts`).
-- **Pending**: real peer usability sessions 3–5 (`docs/USER_FEEDBACK.md`).
+- **Pending**: none for Round 3 scope; 7 real human sessions are now logged in `docs/USER_FEEDBACK.md` (replacing the earlier "Sessions 3–5 pending" status).
 
 ### P5 — Blind Held-Out Eval & Release Verification (Implemented)
 - Multi-dataset eval runner (`--dataset dev|blind|all|<path>`) with LF-normalized SHA-256 lock verification on `eval/blind.json`, incremental `.jsonl` progress logs (`eval/logs/`), and `Live API Failures` tracking (`eval/run.ts`).
