@@ -56,6 +56,7 @@ export function ReplyLoopModal({
   prefilledReplyText,
   loadedFromLink = false,
   clientRelay = null,
+  namesToHide = [],
   onClearPrefill,
   onClose,
   onApply,
@@ -71,6 +72,7 @@ export function ReplyLoopModal({
   prefilledReplyText?: string | null;
   loadedFromLink?: boolean;
   clientRelay?: ClientRelayCredentials | null;
+  namesToHide?: readonly string[];
   onClearPrefill?: () => void;
   onClose: () => void;
   onApply: (payload: ReconcilePreviewPayload) => void | Promise<void>;
@@ -217,15 +219,16 @@ export function ReplyLoopModal({
 
   const replyPiiCount = useMemo(() => {
     if (!replyText) return 0;
-    const masked = maskWithOffsetMap(replyText);
+    const masked = maskWithOffsetMap(replyText, { namesToHide });
     return (
       masked.counts.PHONE +
       masked.counts.EMAIL +
       masked.counts.UPI +
       masked.counts.URL +
-      masked.counts.ID
+      masked.counts.ID +
+      masked.counts.NAME
     );
-  }, [replyText]);
+  }, [replyText, namesToHide]);
 
   if (!isOpen || !apiLedger) return null;
 
@@ -240,13 +243,14 @@ export function ReplyLoopModal({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const maskRes = maskWithOffsetMap(replyText);
+      const maskRes = maskWithOffsetMap(replyText, { namesToHide });
       const requestBody = buildReconcileRequestBody({
         apiLedger,
         replyText,
         existingDraft,
         simulateOutage,
         maskRes,
+        namesToHide,
       });
       const res = await fetch("/api/reconcile-reply", {
         method: "POST",

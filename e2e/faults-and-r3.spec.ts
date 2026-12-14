@@ -139,6 +139,7 @@ test.describe("Server fault injection & Round-3 E2E (unmocked)", () => {
     // Analyze a real brief via the real Next.js API route
     await page.getByLabel("Client message text").fill(SAMPLE_BRIEF);
     await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+    await page.getByRole("button", { name: "Send Masked Text to AI" }).click();
     await expect(page.getByRole("tab", { name: "Priority Qs" })).toBeVisible();
     await expect(page.getByText(/Offline Rules|Hybrid Verified/)).toBeVisible();
 
@@ -222,6 +223,7 @@ test.describe("Server fault injection & Round-3 E2E (unmocked)", () => {
       .getByLabel("Client message text")
       .fill("Need a modern website for our studio. Budget around ₹25,000.");
     await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+    await page.getByRole("button", { name: "Send Masked Text to AI" }).click();
     await expect(page.getByRole("tab", { name: "Priority Qs" })).toBeVisible();
 
     await page.getByRole("tab", { name: "Priority Qs" }).click();
@@ -320,6 +322,7 @@ test.describe("Server fault injection & Round-3 E2E (unmocked)", () => {
         req.url().includes("/api/analyze") && req.method() === "POST"
     );
     await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+    await page.getByRole("button", { name: "Send Masked Text to AI" }).click();
     const analyzeReq = await reqPromise;
     const sentBody = analyzeReq.postDataJSON() as { workflowMode?: string };
     expect(sentBody.workflowMode).toBe("revision_feedback");
@@ -377,6 +380,7 @@ test.describe("Server fault injection & Round-3 E2E (unmocked)", () => {
 
     await input.fill("Need a 4-page bakery website. Budget is ₹35,000.");
     await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+    await page.getByRole("button", { name: "Send Masked Text to AI" }).click();
 
     await expect(
       page.getByText(/AI rate limit reached — instant local rule check is active/i)

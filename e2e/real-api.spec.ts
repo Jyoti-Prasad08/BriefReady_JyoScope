@@ -58,6 +58,12 @@ async function analyzeInWorkspace(page: Page, text: string) {
       res.url().includes("/api/analyze") && res.request().method() === "POST"
   );
   await page.getByRole("button", { name: /^(?:Re-)?Audit Scope$/i }).click();
+  const sendPreviewBtn = page.getByRole("button", {
+    name: "Send Masked Text to AI",
+  });
+  if (await sendPreviewBtn.isVisible().catch(() => false)) {
+    await sendPreviewBtn.click();
+  }
   const res = await resPromise;
   expect(res.status()).toBe(200);
   const json = (await res.json()) as {

@@ -10,6 +10,7 @@ import { assertSafetyInvariants } from "@/lib/core/invariants";
 import { resolveConflictAction } from "@/lib/core/ledger";
 import {
   maskWithOffsetMap,
+  parseNamesToHide,
   projectMaskedSpanToRaw,
   type OffsetSegment,
 } from "@/lib/core/privacy";
@@ -19,6 +20,10 @@ import type { BlockedProposalEntry } from "@/lib/core/verifier";
 import type { WhatsAppCleanResult } from "@/lib/core/whatsapp";
 import { buildDemoBriefIndex } from "@/lib/demoWorkspace";
 import { formatFallbackBadgeText } from "@/lib/displayLabels";
+import type {
+  AudioTranscriptSegment,
+  ImageRegion,
+} from "@/lib/mediaAnchors";
 import type {
   DecisionKey,
   DraftQuestion,
@@ -30,13 +35,17 @@ import type {
 } from "@/lib/schemas";
 import {
   clearSavedDraft,
+  createBriefEntry,
+  createEmptyWorkspaceDraft,
   createNewBrief,
   deleteBrief,
   getActiveBrief,
   importBriefIntoIndex,
   loadBriefIndex,
+  loadPrivacyPrefs,
   renameBrief,
   saveBriefIndex,
+  savePrivacyPrefs,
   serializeBriefExport,
   switchActiveBrief,
   updateActiveBriefSnapshot,
@@ -99,6 +108,8 @@ const DEFAULT_SIGNOFF_OPTIONS: SignOffPreferences = {
 const MAX_UNDO_STEPS = 10;
 const LOCALE_STORAGE_KEY = "briefready:v3:locale";
 const TOUR_DISMISSED_KEY = "briefready:v3:tour_dismissed";
+const NO_SAVE_SESSION_KEY = "briefready:v3:no_save_session";
+const AI_PREVIEW_SESSION_KEY = "briefready:v3:ai_send_preview_confirmed";
 
 function restoreRawPlaceholdersInSummary(
   summary: string,
@@ -234,6 +245,25 @@ export function Workspace() {
   const [demoToolsOpen, setDemoToolsOpen] = useState(false);
   const [mobileComposerExpanded, setMobileComposerExpanded] = useState(true);
   const [clearMediaToken, setClearMediaToken] = useState(0);
+
+  const [dontSaveOnDevice, setDontSaveOnDevice] = useState(false);
+  const [autoClearDays, setAutoClearDays] = useState<number | null>(null);
+  const [expiredPurgedNotice, setExpiredPurgedNotice] = useState(false);
+  const [namesToHideText, setNamesToHideText] = useState("");
+  const [aiPreviewConfirmed, setAiPreviewConfirmed] = useState(false);
+  const [pendingAiAnalyze, setPendingAiAnalyze] = useState<{
+    targetRaw: string;
+    effectiveOutage: boolean;
+  } | null>(null);
+
+  const [audioSegments, setAudioSegments] = useState<AudioTranscriptSegment[]>([]);
+  const [imageRegions, setImageRegions] = useState<ImageRegion[]>([]);
+  const [highlightedImageRegion, setHighlightedImageRegion] =
+    useState<ImageRegion | null>(null);
+  const [audioJumpRequest, setAudioJumpRequest] = useState<{
+    startSec: number;
+    nonce: number;
+  } | null>(null);
 
   const analyzeSeqRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -405,13 +435,41 @@ export function Workspace() {
   // Rehydrate versioned multi-brief localStorage safely on mount + handle #reply= hash + ?tour=1
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const loaded = loadBriefIndex();
-      if (loaded.corruptRecovered) {
-        setCorruptRecovered(true);
+      let noSaveSession = false;
+      let previewDone = false;
+      try {
+        noSaveSession =
+          window.sessionStorage.getItem(NO_SAVE_SESSION_KEY) === "1";
+        previewDone =
+          window.sessionStorage.getItem(AI_PREVIEW_SESSION_KEY) === "1";
+      } catch {
+        // Ignore storage errors
       }
-      briefIndexRef.current = loaded.index;
-      setBriefIndex(loaded.index);
-      const active = getActiveBrief(loaded.index);
+      setDontSaveOnDevice(noSaveSession);
+      setAiPreviewConfirmed(previewDone);
+
+      const privacyPrefs = loadPrivacyPrefs();
+      setAutoClearDays(privacyPrefs.autoClearDays);
+
+      let activeIndex: BriefIndex;
+      if (noSaveSession) {
+        clearSavedDraft();
+        const entry = createBriefEntry(createEmptyWorkspaceDraft(), "Brief 1");
+        activeIndex = { version: 3, activeId: entry.id, briefs: [entry] };
+      } else {
+        const loaded = loadBriefIndex();
+        if (loaded.corruptRecovered) {
+          setCorruptRecovered(true);
+        }
+        if (loaded.expiredPurged) {
+          setExpiredPurgedNotice(true);
+        }
+        activeIndex = loaded.index;
+      }
+
+      briefIndexRef.current = activeIndex;
+      setBriefIndex(activeIndex);
+      const active = getActiveBrief(activeIndex);
       applyDraftSnapshot(active.snapshot);
       try {
         const storedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -495,9 +553,12 @@ export function Workspace() {
       demoFollowUpText,
     });
     briefIndexRef.current = nextIndex;
-    saveBriefIndex(nextIndex);
+    if (!dontSaveOnDevice) {
+      saveBriefIndex(nextIndex);
+    }
   }, [
     hydrated,
+    dontSaveOnDevice,
     rawText,
     analyzedRawText,
     projectTypeChoice,
@@ -598,14 +659,27 @@ export function Workspace() {
 
   const handleClearSavedData = () => {
     clearSavedDraft();
-    const fresh = loadBriefIndex();
+    const fresh = dontSaveOnDevice
+      ? {
+          index: {
+            version: 3 as const,
+            activeId: "fresh_1",
+            briefs: [createBriefEntry(createEmptyWorkspaceDraft(), "Brief 1", "fresh_1")],
+          },
+        }
+      : loadBriefIndex();
     briefIndexRef.current = fresh.index;
     setBriefIndex(fresh.index);
     applyDraftSnapshot(getActiveBrief(fresh.index).snapshot);
     setCorruptRecovered(false);
+    setExpiredPurgedNotice(false);
     setImportError(null);
     setMobileComposerExpanded(true);
     setClearMediaToken((n) => n + 1);
+    setAudioSegments([]);
+    setImageRegions([]);
+    setHighlightedImageRegion(null);
+    setAudioJumpRequest(null);
     showToast("Saved data cleared");
   };
 
@@ -613,13 +687,45 @@ export function Workspace() {
     (nextIndex: BriefIndex, applyActiveSnapshot: boolean) => {
       briefIndexRef.current = nextIndex;
       setBriefIndex(nextIndex);
-      saveBriefIndex(nextIndex);
+      if (!dontSaveOnDevice) {
+        saveBriefIndex(nextIndex);
+      }
       if (applyActiveSnapshot) {
         applyDraftSnapshot(getActiveBrief(nextIndex).snapshot);
       }
     },
-    [applyDraftSnapshot]
+    [applyDraftSnapshot, dontSaveOnDevice]
   );
+
+  const handleToggleDontSaveOnDevice = (next: boolean) => {
+    setDontSaveOnDevice(next);
+    try {
+      if (next) {
+        window.sessionStorage.setItem(NO_SAVE_SESSION_KEY, "1");
+      } else {
+        window.sessionStorage.removeItem(NO_SAVE_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    if (next) {
+      clearSavedDraft();
+      showToast("Session-only privacy ON — saved data cleared from device");
+    } else if (briefIndexRef.current) {
+      saveBriefIndex(briefIndexRef.current);
+      showToast("Local browser saving re-enabled");
+    }
+  };
+
+  const handleChangeAutoClearDays = (days: number | null) => {
+    setAutoClearDays(days);
+    savePrivacyPrefs({ autoClearDays: days });
+    showToast(
+      days
+        ? `Auto-clear set to ${days} day${days === 1 ? "" : "s"}`
+        : "Auto-clear turned off"
+    );
+  };
 
   const handleCreateBrief = () => {
     if (!briefIndexRef.current) return;
@@ -762,7 +868,8 @@ export function Workspace() {
 
   const runAnalyze = async (
     textOverride?: string,
-    simulateOutageOverride?: boolean
+    simulateOutageOverride?: boolean,
+    skipAiPreview = false
   ) => {
     const targetRaw = textOverride ?? rawText;
     const effectiveOutage = simulateOutageOverride ?? simulateOutage;
@@ -777,7 +884,8 @@ export function Workspace() {
       projectTypeChoice === "auto" ? undefined : projectTypeChoice;
 
     // 1. Instant <20ms browser Track A execution
-    const maskRes = maskWithOffsetMap(targetRaw);
+    const namesToHide = parseNamesToHide(namesToHideText);
+    const maskRes = maskWithOffsetMap(targetRaw, { namesToHide });
     const localTrackA = analyzeDeterministic(targetRaw, {
       projectType: overrideType,
       workflowMode,
@@ -813,6 +921,11 @@ export function Workspace() {
     ) {
       setAnalysisMode("deterministic_fallback");
       setFallbackReason("offline");
+      return;
+    }
+
+    if (!effectiveOutage && !aiPreviewConfirmed && !skipAiPreview) {
+      setPendingAiAnalyze({ targetRaw, effectiveOutage });
       return;
     }
 
@@ -1826,11 +1939,31 @@ export function Workspace() {
           </div>
         )}
 
+        {/* Auto-Clear Expired Storage Notice */}
+        {expiredPurgedNotice && (
+          <div
+            role="status"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-xs text-sky-950"
+          >
+            <span>
+              Saved briefs older than your auto-clear window were automatically cleared from this device.
+            </span>
+            <button
+              type="button"
+              onClick={() => setExpiredPurgedNotice(false)}
+              className="min-h-[36px] rounded-lg border border-sky-300 bg-white px-3 font-medium text-sky-900"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* Plain-Language Fallback Status & Recovery Actions (Instant local rule check stays visible) */}
         {ledger &&
           analysisMode === "deterministic_fallback" &&
           fallbackReason !== "tour_preview" &&
-          fallbackReason !== "demo_workspace" && (
+          fallbackReason !== "demo_workspace" &&
+          fallbackReason !== "local_only" && (
             <div
               role="status"
               aria-label="Local rule check status"
@@ -2006,6 +2139,16 @@ export function Workspace() {
                 isAnalyzing={isAnalyzing}
                 hasResult={ledger !== null}
                 clearMediaToken={clearMediaToken}
+                namesToHideText={namesToHideText}
+                onChangeNamesToHideText={setNamesToHideText}
+                dontSaveOnDevice={dontSaveOnDevice}
+                onToggleDontSaveOnDevice={handleToggleDontSaveOnDevice}
+                autoClearDays={autoClearDays}
+                onChangeAutoClearDays={handleChangeAutoClearDays}
+                onAudioSegmentsReceived={setAudioSegments}
+                onImageRegionsReceived={setImageRegions}
+                highlightedImageRegion={highlightedImageRegion}
+                audioJumpRequest={audioJumpRequest}
                 locale={locale}
               />
             </div>
@@ -2017,6 +2160,15 @@ export function Workspace() {
                 onSelectRequirement={(id) => {
                   setSelectedRequirementId(id);
                 }}
+                audioSegments={audioSegments}
+                imageRegions={imageRegions}
+                onJumpToAudio={(startSec) =>
+                  setAudioJumpRequest((prev) => ({
+                    startSec,
+                    nonce: (prev?.nonce ?? 0) + 1,
+                  }))
+                }
+                onHighlightImageRegion={setHighlightedImageRegion}
               />
             </div>
           </div>
@@ -2087,6 +2239,7 @@ export function Workspace() {
         prefilledReplyText={prefilledReplyText}
         loadedFromLink={replyLoadedFromLink}
         clientRelay={clientRelay}
+        namesToHide={parseNamesToHide(namesToHideText)}
         onClearPrefill={() => {
           setPrefilledReplyText(null);
           setReplyLoadedFromLink(false);
@@ -2113,6 +2266,102 @@ export function Workspace() {
         onStepChange={handleTourStepChange}
         onDismiss={handleDismissTour}
       />
+
+      {/* Once-per-session "What will be sent to the AI" Masking Transparency Preview */}
+      {pendingAiAnalyze && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="What will be sent to the AI"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
+          <div className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--glass-border-subtle)] pb-3">
+              <div>
+                <h2 className="text-base font-bold text-[var(--ink-navy)]">
+                  What will be sent to the AI
+                </h2>
+                <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                  This preview appears once per session before sending masked text to Gemini. Phone numbers, emails, UPI IDs, URLs, and IDs are masked automatically.{" "}
+                  <strong>Client names and street addresses are NOT masked automatically</strong> — add any names to hide below.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingAiAnalyze(null);
+                  setAnalysisMode("deterministic_fallback");
+                  setFallbackReason("local_only");
+                }}
+                className="min-h-[36px] rounded-full border border-[var(--glass-border-subtle)] px-3 text-xs font-semibold text-[var(--ink-navy)]"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              <label
+                htmlFor="ai-preview-names-to-hide"
+                className="block font-semibold text-[var(--ink-navy)]"
+              >
+                Names to hide (optional, comma-separated):
+              </label>
+              <input
+                id="ai-preview-names-to-hide"
+                type="text"
+                value={namesToHideText}
+                onChange={(e) => setNamesToHideText(e.target.value)}
+                placeholder="e.g. Rohan, Sharma Clinic"
+                className="min-h-[40px] w-full rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--ink-navy)]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-[var(--ink-navy)]">
+                Exact masked payload sent to Gemini:
+              </p>
+              <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-canvas)] p-3 font-mono text-xs leading-relaxed text-[var(--ink-navy)]">
+                {
+                  maskWithOffsetMap(pendingAiAnalyze.targetRaw, {
+                    namesToHide: parseNamesToHide(namesToHideText),
+                  }).maskedText
+                }
+              </pre>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingAiAnalyze(null);
+                  setAnalysisMode("deterministic_fallback");
+                  setFallbackReason("local_only");
+                }}
+                className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] px-4 text-xs font-semibold text-[var(--ink-navy)]"
+              >
+                Keep Local Only (Don&apos;t Send)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const payload = pendingAiAnalyze;
+                  setPendingAiAnalyze(null);
+                  setAiPreviewConfirmed(true);
+                  try {
+                    window.sessionStorage.setItem(AI_PREVIEW_SESSION_KEY, "1");
+                  } catch {
+                    // Ignore storage errors
+                  }
+                  void runAnalyze(payload.targetRaw, payload.effectiveOutage, true);
+                }}
+                className="cta-blue-pill min-h-[44px] rounded-full px-5 text-xs font-semibold"
+              >
+                Send Masked Text to AI
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toastMessage && (
         <div

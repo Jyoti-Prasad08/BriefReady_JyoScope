@@ -94,12 +94,21 @@ test.describe("60s Interactive Workspace Tour & Voice-Note Intake", () => {
     ).toBeVisible();
     expect(uploadRequests).toBe(0);
 
-    // 2. Graceful fallback when no API key / server offline
+    // 2. Mandatory pre-upload consent gate + graceful fallback when no API key / server offline
     await audioInput.setInputFiles({
       name: "client-note.ogg",
       mimeType: "audio/ogg",
       buffer: Buffer.from("OggS-mock-audio-bytes"),
     });
+    const consentDialog = page.getByRole("dialog", {
+      name: "Media upload consent",
+    });
+    await expect(consentDialog).toBeVisible();
+    expect(uploadRequests).toBe(0);
+    await consentDialog.getByRole("checkbox").check();
+    await consentDialog
+      .getByRole("button", { name: "Confirm & Upload" })
+      .click();
     await expect(
       page.getByText(/paste text or use live mic dictation/i)
     ).toBeVisible();
@@ -113,7 +122,7 @@ test.describe("60s Interactive Workspace Tour & Voice-Note Intake", () => {
     await page.getByRole("switch", { name: /Simulate API Outage/i }).click();
     await page.keyboard.press("Escape");
 
-    // 4. Successful transcription inserts text and shows review banner
+    // 4. Successful consented transcription inserts text, preserves segment timestamps, and shows review banner
     await page.unroute("**/api/intake-audio");
     await page.route("**/api/intake-audio", async (route) => {
       await route.fulfill({
@@ -122,6 +131,18 @@ test.describe("60s Interactive Workspace Tour & Voice-Note Intake", () => {
         body: JSON.stringify({
           ok: true,
           text: "Need a 4-page dental clinic website by 15 May, budget ₹30,000.",
+          segments: [
+            {
+              text: "Need a 4-page dental clinic website by 15 May",
+              startSec: 0.5,
+              endSec: 3.0,
+            },
+            {
+              text: "budget ₹30,000.",
+              startSec: 3.1,
+              endSec: 4.8,
+            },
+          ],
         }),
       });
     });
@@ -131,6 +152,11 @@ test.describe("60s Interactive Workspace Tour & Voice-Note Intake", () => {
       mimeType: "audio/ogg",
       buffer: Buffer.from("OggS-valid-ptt"),
     });
+    await expect(consentDialog).toBeVisible();
+    await consentDialog.getByRole("checkbox").check();
+    await consentDialog
+      .getByRole("button", { name: "Confirm & Upload" })
+      .click();
     await expect(
       page.getByText(/Transcribed from voice note — review before auditing/i)
     ).toBeVisible();

@@ -91,7 +91,7 @@ Prerequisites: Node.js 20+ and npm.
 cp .env.example .env.local
 ```
 
-Set `GEMINI_API_KEY` (optional: leave blank to run Track A deterministic-only mode), `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`), and `NEXT_PUBLIC_GEMINI_TIER` (`free` or `paid`). Optionally set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for durable cross-instance IP rate limiting and 7-day encrypted cross-device `/r#` reply relay (if unset, rate limiting falls back to an in-memory map and `/r#` uses stateless copy/WhatsApp/return-link fallback in production).
+Set `GEMINI_API_KEY` (optional: leave blank to run Track A deterministic-only mode), `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`), and `NEXT_PUBLIC_GEMINI_TIER` (`free` or `paid`). Optionally set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for durable cross-instance IP rate limiting and 7-day encrypted cross-device `/r#` reply relay. **Without Upstash, the fallback in-memory rate limiter is per-instance only** (serverless deployments with multiple instances will not share limits globally) and `/r#` uses stateless copy/WhatsApp/return-link fallback in production; client IP extraction prefers platform-provided headers (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`) over `x-forwarded-for`.
 
 2. Install dependencies and run checks:
 

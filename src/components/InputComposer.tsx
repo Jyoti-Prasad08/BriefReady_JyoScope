@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_LOCALE, t, type Locale } from "@/lib/core/i18n";
-import { maskWithOffsetMap } from "@/lib/core/privacy";
+import { maskWithOffsetMap, parseNamesToHide } from "@/lib/core/privacy";
 import { detectWorkflowModeHint } from "@/lib/core/trackA";
 import {
   cleanWhatsAppExport,
@@ -10,7 +10,13 @@ import {
   parseWhatsAppExport,
   type WhatsAppCleanResult,
 } from "@/lib/core/whatsapp";
+import {
+  formatTimestampSeconds,
+  type AudioTranscriptSegment,
+  type ImageRegion,
+} from "@/lib/mediaAnchors";
 import type { ProjectType, WorkflowMode } from "@/lib/schemas";
+import { MediaConsentModal, type PendingMediaUpload } from "./MediaConsentModal";
 
 export type ProjectTypeChoice = "auto" | ProjectType;
 
@@ -135,16 +141,6 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
 }
 
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
 export function InputComposer({
   rawText,
   onChangeRawText,
@@ -158,6 +154,16 @@ export function InputComposer({
   isAnalyzing,
   hasResult,
   clearMediaToken = 0,
+  namesToHideText = "",
+  onChangeNamesToHideText,
+  dontSaveOnDevice = false,
+  onToggleDontSaveOnDevice,
+  autoClearDays = null,
+  onChangeAutoClearDays,
+  onAudioSegmentsReceived,
+  onImageRegionsReceived,
+  highlightedImageRegion = null,
+  audioJumpRequest = null,
   locale = DEFAULT_LOCALE,
 }: {
   rawText: string;
@@ -172,11 +178,22 @@ export function InputComposer({
   isAnalyzing: boolean;
   hasResult: boolean;
   clearMediaToken?: number;
+  namesToHideText?: string;
+  onChangeNamesToHideText?: (val: string) => void;
+  dontSaveOnDevice?: boolean;
+  onToggleDontSaveOnDevice?: (val: boolean) => void;
+  autoClearDays?: number | null;
+  onChangeAutoClearDays?: (days: number | null) => void;
+  onAudioSegmentsReceived?: (segments: AudioTranscriptSegment[]) => void;
+  onImageRegionsReceived?: (regions: ImageRegion[]) => void;
+  highlightedImageRegion?: ImageRegion | null;
+  audioJumpRequest?: { startSec: number; nonce: number } | null;
   locale?: Locale;
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const screenshotInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const rawTextRef = useRef(rawText);
   rawTextRef.current = rawText;
@@ -202,6 +219,9 @@ export function InputComposer({
   const [isOffline, setIsOffline] = useState(false);
   const [isTranscribingImage, setIsTranscribingImage] = useState(false);
   const [isTranscribingAudio, setIsTranscribingAudio] = useState(false);
+  const [pendingMedia, setPendingMedia] = useState<PendingMediaUpload | null>(
+    null
+  );
   const [screenshotPreview, setScreenshotPreview] = useState<{
     url: string;
     name: string;
@@ -221,7 +241,12 @@ export function InputComposer({
   } | null>(null);
 
   const revokeUrlSafe = (url: string | null) => {
-    if (url && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    if (
+      url &&
+      url.startsWith("blob:") &&
+      typeof URL !== "undefined" &&
+      typeof URL.revokeObjectURL === "function"
+    ) {
       URL.revokeObjectURL(url);
     }
   };
@@ -231,13 +256,31 @@ export function InputComposer({
     screenshotUrlRef.current = null;
     setScreenshotPreview(null);
     setScreenshotLightboxOpen(false);
+    onImageRegionsReceived?.([]);
   };
 
   const clearAudioPreview = () => {
     revokeUrlSafe(audioUrlRef.current);
     audioUrlRef.current = null;
     setAudioPreview(null);
+    onAudioSegmentsReceived?.([]);
   };
+
+  useEffect(() => {
+    if (!audioJumpRequest || !audioPlayerRef.current) return;
+    try {
+      audioPlayerRef.current.currentTime = audioJumpRequest.startSec;
+      void audioPlayerRef.current.play().catch(() => {});
+    } catch {
+      // Ignore playback errors in restricted environments
+    }
+  }, [audioJumpRequest]);
+
+  useEffect(() => {
+    if (highlightedImageRegion && screenshotPreview) {
+      setScreenshotLightboxOpen(true);
+    }
+  }, [highlightedImageRegion, screenshotPreview]);
 
   useEffect(() => {
     setSpeechSupported(getSpeechRecognitionCtor() !== null);
@@ -406,13 +449,6 @@ export function InputComposer({
       return;
     }
 
-    clearScreenshotPreview();
-    if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-      const url = URL.createObjectURL(file);
-      screenshotUrlRef.current = url;
-      setScreenshotPreview({ url, name: file.name, sizeBytes: file.size });
-    }
-
     if (simulateOutage || isOffline) {
       setOcrNotice({
         kind: "warning",
@@ -422,11 +458,29 @@ export function InputComposer({
       return;
     }
 
+    clearScreenshotPreview();
+    if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      const url = URL.createObjectURL(file);
+      screenshotUrlRef.current = url;
+      setScreenshotPreview({ url, name: file.name, sizeBytes: file.size });
+      setPendingMedia({ kind: "image", file, url, mimeType });
+    }
+  };
+
+  const submitConsentedImage = async (
+    imageBase64: string,
+    mimeType: string,
+    previewUrl: string
+  ) => {
+    const fileName =
+      pendingMedia?.kind === "image" ? pendingMedia.file.name : "screenshot.png";
+    const fileSize =
+      pendingMedia?.kind === "image" ? pendingMedia.file.size : 1024;
+    setPendingMedia(null);
+    setScreenshotPreview({ url: previewUrl, name: fileName, sizeBytes: fileSize });
     setIsTranscribingImage(true);
     setOcrNotice(null);
     try {
-      const buffer = await file.arrayBuffer();
-      const imageBase64 = arrayBufferToBase64(buffer);
       const response = await fetch("/api/intake-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -439,11 +493,13 @@ export function InputComposer({
       const json = (await response.json()) as {
         ok?: boolean;
         text?: string;
+        regions?: ImageRegion[];
         error?: string;
       };
       if (response.ok && json.ok && typeof json.text === "string") {
         onChangeRawText(json.text.slice(0, MAX_INPUT_CHARS));
         setSpeakerOverrides({});
+        onImageRegionsReceived?.(Array.isArray(json.regions) ? json.regions : []);
         setOcrNotice({
           kind: "success",
           message:
@@ -507,13 +563,6 @@ export function InputComposer({
       return;
     }
 
-    clearAudioPreview();
-    if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-      const url = URL.createObjectURL(file);
-      audioUrlRef.current = url;
-      setAudioPreview({ url, name: file.name, sizeBytes: file.size });
-    }
-
     if (simulateOutage || isOffline) {
       setOcrNotice({
         kind: "warning",
@@ -523,6 +572,17 @@ export function InputComposer({
       return;
     }
 
+    clearAudioPreview();
+    if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      const url = URL.createObjectURL(file);
+      audioUrlRef.current = url;
+      setAudioPreview({ url, name: file.name, sizeBytes: file.size });
+      setPendingMedia({ kind: "audio", file, url });
+    }
+  };
+
+  const submitConsentedAudio = async (file: File) => {
+    setPendingMedia(null);
     setIsTranscribingAudio(true);
     setOcrNotice(null);
     try {
@@ -535,6 +595,7 @@ export function InputComposer({
       const json = (await response.json()) as {
         ok?: boolean;
         text?: string;
+        segments?: AudioTranscriptSegment[];
         error?: string;
       };
       if (response.ok && json.ok && typeof json.text === "string") {
@@ -545,6 +606,9 @@ export function InputComposer({
           : transcript;
         onChangeRawText(next.slice(0, MAX_INPUT_CHARS));
         setSpeakerOverrides({});
+        onAudioSegmentsReceived?.(
+          Array.isArray(json.segments) ? json.segments : []
+        );
         setOcrNotice({
           kind: "success",
           message:
@@ -569,23 +633,30 @@ export function InputComposer({
     }
   };
 
+  const parsedNames = useMemo(
+    () => parseNamesToHide(namesToHideText),
+    [namesToHideText]
+  );
+
   const piiSummary = useMemo(() => {
     if (!rawText) return { total: 0, breakdown: "" };
-    const masked = maskWithOffsetMap(rawText);
+    const masked = maskWithOffsetMap(rawText, { namesToHide: parsedNames });
     const total =
       masked.counts.PHONE +
       masked.counts.EMAIL +
       masked.counts.UPI +
       masked.counts.URL +
-      masked.counts.ID;
+      masked.counts.ID +
+      masked.counts.NAME;
     const parts: string[] = [];
     if (masked.counts.PHONE) parts.push(`${masked.counts.PHONE} phone`);
     if (masked.counts.EMAIL) parts.push(`${masked.counts.EMAIL} email`);
     if (masked.counts.UPI) parts.push(`${masked.counts.UPI} UPI`);
     if (masked.counts.URL) parts.push(`${masked.counts.URL} URL`);
     if (masked.counts.ID) parts.push(`${masked.counts.ID} ID`);
+    if (masked.counts.NAME) parts.push(`${masked.counts.NAME} name`);
     return { total, breakdown: parts.join(", ") };
-  }, [rawText]);
+  }, [rawText, parsedNames]);
 
   const geminiTier = (process.env.NEXT_PUBLIC_GEMINI_TIER || "free").toLowerCase();
   const isPaidTier = geminiTier === "paid" || geminiTier === "credit";
@@ -834,6 +905,9 @@ export function InputComposer({
                 <span className="font-semibold text-[var(--ink-navy)]">
                   Voice note receipt: {audioPreview.name} (
                   {Math.max(1, Math.round(audioPreview.sizeBytes / 1024))} KB)
+                  {audioJumpRequest
+                    ? ` · Jumped to ${formatTimestampSeconds(audioJumpRequest.startSec)}`
+                    : ""}
                 </span>
                 <button
                   type="button"
@@ -844,6 +918,7 @@ export function InputComposer({
                 </button>
               </div>
               <audio
+                ref={audioPlayerRef}
                 controls
                 src={audioPreview.url}
                 className="h-9 w-full"
@@ -865,6 +940,9 @@ export function InputComposer({
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs font-semibold text-[var(--ink-navy)]">
                 {screenshotPreview.name}
+                {highlightedImageRegion
+                  ? ` — Highlighted: "${highlightedImageRegion.text}"`
+                  : ""}
               </span>
               <button
                 type="button"
@@ -874,12 +952,26 @@ export function InputComposer({
                 Close
               </button>
             </div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={screenshotPreview.url}
-              alt={`Full screenshot preview ${screenshotPreview.name}`}
-              className="max-h-[75vh] w-auto rounded-xl object-contain"
-            />
+            <div className="relative inline-block max-h-[75vh] overflow-hidden rounded-xl">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={screenshotPreview.url}
+                alt={`Full screenshot preview ${screenshotPreview.name}`}
+                className="block max-h-[75vh] w-auto rounded-xl object-contain"
+              />
+              {highlightedImageRegion && (
+                <div
+                  aria-label="Highlighted quote region"
+                  className="pointer-events-none absolute rounded border-2 border-amber-400 bg-amber-400/20 shadow-[0_0_0_2px_rgba(0,0,0,0.45)]"
+                  style={{
+                    top: `${highlightedImageRegion.box.ymin / 10}%`,
+                    left: `${highlightedImageRegion.box.xmin / 10}%`,
+                    height: `${(highlightedImageRegion.box.ymax - highlightedImageRegion.box.ymin) / 10}%`,
+                    width: `${(highlightedImageRegion.box.xmax - highlightedImageRegion.box.xmin) / 10}%`,
+                  }}
+                />
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1109,46 +1201,125 @@ export function InputComposer({
         </div>
       </div>
 
-      {/* Honest Privacy Badge */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2 text-xs text-[var(--ink-muted)]">
-        <div className="flex items-start gap-2">
-          <svg
-            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M8 1.5L13.5 3.8v3.7c0 3.4-2.3 6.2-5.5 7-3.2-.8-5.5-3.6-5.5-7V3.8L8 1.5z"
-              stroke="currentColor"
-              strokeWidth="1.4"
+      {/* Optional Name Masking + Device Storage Privacy Controls */}
+      <div className="mt-3 space-y-2.5 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2.5 text-xs text-[var(--ink-muted)]">
+        {onChangeNamesToHideText && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="names-to-hide-input"
+              className="shrink-0 font-semibold text-[var(--ink-navy)]"
+            >
+              Names to hide (optional):
+            </label>
+            <input
+              id="names-to-hide-input"
+              type="text"
+              value={namesToHideText}
+              onChange={(e) => onChangeNamesToHideText(e.target.value)}
+              placeholder="e.g. Rohan, Sharma Clinic"
+              aria-label="Names to hide"
+              className="min-h-[36px] flex-1 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink-navy)] placeholder:text-[var(--ink-muted)]/60 focus:border-[var(--ink-blue)] focus:outline-none"
             />
-          </svg>
-          <span>
-            <strong>Privacy:</strong>{" "}
-            {piiSummary.total > 0
-              ? `Pasted text: ${piiSummary.total} PII item(s) masked locally (${piiSummary.breakdown}) & re-masked server-side before Gemini.`
-              : "Pasted text is PII-masked locally & re-masked server-side before Gemini."}{" "}
-            Uploaded screenshots &amp; voice notes go directly to Gemini unmasked (redact first). Raw text stays in browser localStorage until Clear Saved Data.
+          </div>
+        )}
+
+        {(onToggleDontSaveOnDevice || onChangeAutoClearDays) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--glass-border-subtle)] pt-2">
+            {onToggleDontSaveOnDevice && (
+              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 font-medium text-[var(--ink-navy)]">
+                <input
+                  type="checkbox"
+                  checked={dontSaveOnDevice}
+                  onChange={(e) => onToggleDontSaveOnDevice(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                <span>Don&apos;t save my messages on this device (session only)</span>
+              </label>
+            )}
+            {onChangeAutoClearDays && !dontSaveOnDevice && (
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="auto-clear-days"
+                  className="text-[11px] font-medium text-[var(--ink-muted)]"
+                >
+                  Auto-clear saved:
+                </label>
+                <select
+                  id="auto-clear-days"
+                  value={autoClearDays === null ? "" : String(autoClearDays)}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    onChangeAutoClearDays(v ? Number(v) : null);
+                  }}
+                  className="min-h-[34px] rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2 text-[11px] font-semibold text-[var(--ink-navy)]"
+                >
+                  <option value="">Off</option>
+                  <option value="1">After 1 day</option>
+                  <option value="7">After 7 days</option>
+                  <option value="30">After 30 days</option>
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--glass-border-subtle)] pt-2">
+          <div className="flex items-start gap-2">
+            <svg
+              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M8 1.5L13.5 3.8v3.7c0 3.4-2.3 6.2-5.5 7-3.2-.8-5.5-3.6-5.5-7V3.8L8 1.5z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              />
+            </svg>
+            <span>
+              <strong>Privacy:</strong>{" "}
+              {piiSummary.total > 0
+                ? `Pasted text: ${piiSummary.total} PII item(s) masked locally (${piiSummary.breakdown}) & re-masked server-side before Gemini.`
+                : "Pasted text is PII-masked locally & re-masked server-side before Gemini."}{" "}
+              Client names and street addresses are NOT automatically masked — use &ldquo;Names to hide&rdquo; above if needed. Uploaded screenshots &amp; voice notes go directly to Gemini unmasked (redact first).{" "}
+              {dontSaveOnDevice
+                ? "Session-only mode ON: raw messages are NOT stored in browser localStorage."
+                : "Raw text stays in browser localStorage until Clear Saved Data."}
+            </span>
+          </div>
+          <span
+            className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+              simulateOutage
+                ? "border-amber-300 bg-amber-100 text-amber-900"
+                : isPaidTier
+                  ? "border-emerald-300 bg-emerald-100 text-emerald-900"
+                  : "border-slate-300 bg-white text-slate-700"
+            }`}
+            title="Reads NEXT_PUBLIC_GEMINI_TIER"
+          >
+            {simulateOutage
+              ? "Offline Rules Mode (0 bytes sent)"
+              : isPaidTier
+                ? "Gemini Paid Tier (prompts not used to train)"
+                : "Gemini Free Tier (masked text only; toggle Outage in Demo / Tools)"}
           </span>
         </div>
-        <span
-          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-            simulateOutage
-              ? "border-amber-300 bg-amber-100 text-amber-900"
-              : isPaidTier
-                ? "border-emerald-300 bg-emerald-100 text-emerald-900"
-                : "border-slate-300 bg-white text-slate-700"
-          }`}
-          title="Reads NEXT_PUBLIC_GEMINI_TIER"
-        >
-          {simulateOutage
-            ? "Offline Rules Mode (0 bytes sent)"
-            : isPaidTier
-              ? "Gemini Paid Tier (prompts not used to train)"
-              : "Gemini Free Tier (masked text only; toggle Outage in Demo / Tools)"}
-        </span>
       </div>
+
+      <MediaConsentModal
+        pendingMedia={pendingMedia}
+        onCancel={() => {
+          if (pendingMedia?.kind === "image") {
+            clearScreenshotPreview();
+          } else if (pendingMedia?.kind === "audio") {
+            clearAudioPreview();
+          }
+          setPendingMedia(null);
+        }}
+        onConfirmImage={(b64, mime, url) => void submitConsentedImage(b64, mime, url)}
+        onConfirmAudio={(file) => void submitConsentedAudio(file)}
+      />
     </section>
   );
 }

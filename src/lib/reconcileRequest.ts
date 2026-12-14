@@ -7,6 +7,7 @@ export interface ReconcileRequestParams {
   existingDraft?: UserDraft | null;
   simulateOutage?: boolean;
   maskRes?: MaskResult;
+  namesToHide?: readonly string[];
 }
 
 export interface ReconcileRequestBody {
@@ -55,7 +56,9 @@ export function sanitizeDraftForUpload(
 export function buildReconcileRequestBody(
   params: ReconcileRequestParams
 ): ReconcileRequestBody {
-  const maskRes = params.maskRes ?? maskWithOffsetMap(params.replyText);
+  const maskRes =
+    params.maskRes ??
+    maskWithOffsetMap(params.replyText, { namesToHide: params.namesToHide });
   return {
     ledger: params.apiLedger,
     maskedReplyText: maskRes.maskedText,

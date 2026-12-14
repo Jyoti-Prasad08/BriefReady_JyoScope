@@ -138,9 +138,13 @@ test("workspace smoke: paste -> analyze -> edit -> reply diff -> reload -> outag
 
   await expectNoSeriousA11yViolations(page);
 
-  // 1. Paste & Analyze
+  // 1. Paste & Analyze (confirms once-per-session AI masked preview)
   await page.getByLabel("Client message text").fill(INITIAL_BRIEF);
   await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+  await expect(
+    page.getByRole("dialog", { name: "What will be sent to the AI" })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Send Masked Text to AI" }).click();
   await expect(page.getByText("Hybrid Verified")).toBeVisible();
 
   // 2. Edit field in Brief tab
@@ -237,6 +241,48 @@ test("phase 2 clarity: landing Open Demo Workspace -> 3 briefs -> outcome-first 
   await page.getByRole("tab", { name: "Sign-Off" }).click();
   await page.getByRole("button", { name: "Client-Safe Preview" }).click();
   await expect(page.getByText(/Agreed Scope:/i)).toBeVisible();
+
+  await expectNoSeriousA11yViolations(page);
+});
+
+test("phase 3 privacy: Don't save on device + Names to hide + once-per-session AI masked preview", async ({
+  page,
+}) => {
+  await mockGeminiRoutes(page);
+  await page.goto("/workspace");
+
+  await page.getByLabel("Names to hide").fill("Rohan Mehta");
+  await page
+    .getByLabel("Don't save my messages on this device (session only)")
+    .check();
+
+  await page
+    .getByLabel("Client message text")
+    .fill(
+      "Hi, I am Rohan Mehta. Need a 4-page clinic website, email rohan@clinic.in, budget ₹30,000."
+    );
+  await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+
+  const previewDialog = page.getByRole("dialog", {
+    name: "What will be sent to the AI",
+  });
+  await expect(previewDialog).toBeVisible();
+  await expect(previewDialog).toContainText("[NAME_1]");
+  await expect(previewDialog).toContainText("[EMAIL_1]");
+  await expect(previewDialog).not.toContainText("Rohan Mehta");
+  await previewDialog.getByRole("button", { name: "Send Masked Text to AI" }).click();
+
+  await expect(page.getByText("Hybrid Verified")).toBeVisible();
+
+  // Verify raw text was never written to localStorage when session-only toggle is ON
+  const storedIndex = await page.evaluate(() =>
+    window.localStorage.getItem("briefready:v3:index")
+  );
+  expect(storedIndex).toBeNull();
+
+  // Reload in same session -> session-only mode persists and composer is empty
+  await page.reload();
+  await expect(page.getByLabel("Client message text")).toHaveValue("");
 
   await expectNoSeriousA11yViolations(page);
 });

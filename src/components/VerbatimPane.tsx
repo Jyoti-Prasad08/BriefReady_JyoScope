@@ -7,6 +7,13 @@ import {
   formatRequirementSource,
   formatVerificationStatus,
 } from "@/lib/displayLabels";
+import {
+  formatTimestampSeconds,
+  matchAudioAnchor,
+  matchImageAnchor,
+  type AudioTranscriptSegment,
+  type ImageRegion,
+} from "@/lib/mediaAnchors";
 import type {
   RequirementStatus,
   ScopeLedger,
@@ -125,10 +132,18 @@ export function VerbatimPane({
   ledger,
   selectedRequirementId,
   onSelectRequirement,
+  audioSegments = [],
+  imageRegions = [],
+  onJumpToAudio,
+  onHighlightImageRegion,
 }: {
   ledger: ScopeLedger | null;
   selectedRequirementId: string | null;
   onSelectRequirement: (id: string | null) => void;
+  audioSegments?: AudioTranscriptSegment[];
+  imageRegions?: ImageRegion[];
+  onJumpToAudio?: (startSec: number) => void;
+  onHighlightImageRegion?: (region: ImageRegion | null) => void;
 }) {
   const turns = useMemo(() => {
     if (!ledger) return [];
@@ -149,6 +164,44 @@ export function VerbatimPane({
         ?.raw_source ?? ""
     );
   }, [ledger, selectedReq]);
+
+  const matchedAudio = useMemo(
+    () =>
+      selectedReq
+        ? matchAudioAnchor(
+            selectedReq.evidence_quote ?? selectedReq.summary,
+            audioSegments
+          )
+        : null,
+    [selectedReq, audioSegments]
+  );
+
+  const matchedRegion = useMemo(
+    () =>
+      selectedReq
+        ? matchImageAnchor(
+            selectedReq.evidence_quote ?? selectedReq.summary,
+            imageRegions
+          )
+        : null,
+    [selectedReq, imageRegions]
+  );
+
+  const handleSelectReq = (req: VerifiedRequirement | null) => {
+    const nextId = req ? req.id : null;
+    onSelectRequirement(nextId);
+    if (!req) {
+      onHighlightImageRegion?.(null);
+      return;
+    }
+    const quoteText = req.evidence_quote ?? req.summary;
+    const audioMatch = matchAudioAnchor(quoteText, audioSegments);
+    if (audioMatch) {
+      onJumpToAudio?.(audioMatch.startSec);
+    }
+    const regionMatch = matchImageAnchor(quoteText, imageRegions);
+    onHighlightImageRegion?.(regionMatch);
+  };
 
   if (!ledger) {
     return (
@@ -235,7 +288,7 @@ export function VerbatimPane({
                       key={`${req.id}_${idx}`}
                       type="button"
                       onClick={() =>
-                        onSelectRequirement(isSelected ? null : req.id)
+                        handleSelectReq(isSelected ? null : req)
                       }
                       title={`${DECISION_RUBRIC[req.decision].label} (${req.final_status}) — click to inspect firewall details`}
                       className={`inline min-h-[28px] cursor-pointer rounded-sm px-0.5 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-slate-900 ${getHighlightClasses(
@@ -311,6 +364,29 @@ export function VerbatimPane({
                 )}
                 &rdquo;
               </span>
+            </div>
+          )}
+
+          {(matchedAudio || matchedRegion) && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {matchedAudio && (
+                <button
+                  type="button"
+                  onClick={() => onJumpToAudio?.(matchedAudio.startSec)}
+                  className="min-h-[36px] rounded-full border border-sky-400/50 bg-sky-950/60 px-3 text-xs font-semibold text-sky-200 hover:bg-sky-900/70"
+                >
+                  Jump to audio ({formatTimestampSeconds(matchedAudio.startSec)})
+                </button>
+              )}
+              {matchedRegion && (
+                <button
+                  type="button"
+                  onClick={() => onHighlightImageRegion?.(matchedRegion)}
+                  className="min-h-[36px] rounded-full border border-amber-400/50 bg-amber-950/60 px-3 text-xs font-semibold text-amber-200 hover:bg-amber-900/70"
+                >
+                  Highlight on screenshot
+                </button>
+              )}
             </div>
           )}
 

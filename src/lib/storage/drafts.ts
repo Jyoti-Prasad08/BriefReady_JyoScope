@@ -10,6 +10,13 @@ import {
 
 export const DRAFT_STORAGE_KEY = "briefready:v2:draft";
 export const BRIEF_INDEX_STORAGE_KEY = "briefready:v3:index";
+export const PRIVACY_PREFS_STORAGE_KEY = "briefready:v3:privacy_prefs";
+
+export const PrivacyPreferencesSchema = z.object({
+  autoClearDays: z.number().int().min(1).max(365).nullable().default(null),
+});
+
+export type PrivacyPreferences = z.infer<typeof PrivacyPreferencesSchema>;
 
 export const CustomChecklistItemSchema = z.object({
   id: z.string(),
@@ -112,6 +119,7 @@ export interface LoadBriefIndexResult {
   index: BriefIndex;
   corruptRecovered: boolean;
   migratedFromV2: boolean;
+  expiredPurged: boolean;
 }
 
 function getDefaultStorage(): StorageLike | null {
@@ -274,11 +282,53 @@ export function saveBriefIndex(
   }
 }
 
+export function loadPrivacyPrefs(
+  storage: StorageLike | null = getDefaultStorage()
+): PrivacyPreferences {
+  if (!storage) return { autoClearDays: null };
+  try {
+    const raw = storage.getItem(PRIVACY_PREFS_STORAGE_KEY);
+    if (!raw) return { autoClearDays: null };
+    const parsed = PrivacyPreferencesSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : { autoClearDays: null };
+  } catch {
+    return { autoClearDays: null };
+  }
+}
+
+export function savePrivacyPrefs(
+  prefs: PrivacyPreferences,
+  storage: StorageLike | null = getDefaultStorage()
+): boolean {
+  if (!storage) return false;
+  try {
+    const validated = PrivacyPreferencesSchema.safeParse(prefs);
+    if (!validated.success) return false;
+    storage.setItem(PRIVACY_PREFS_STORAGE_KEY, JSON.stringify(validated.data));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isTimestampExpired(
+  isoString: string | undefined,
+  autoClearDays: number | null,
+  nowMs: number
+): boolean {
+  if (!autoClearDays || autoClearDays <= 0 || !isoString) return false;
+  const parsed = Date.parse(isoString);
+  if (!Number.isFinite(parsed)) return false;
+  return nowMs - parsed > autoClearDays * 86_400_000;
+}
+
 /**
- * Loads the v3 multi-brief index, migrating any existing v2 single draft seamlessly.
+ * Loads the v3 multi-brief index, migrating any existing v2 single draft seamlessly
+ * and enforcing optional N-day auto-clear expiration.
  */
 export function loadBriefIndex(
-  storage: StorageLike | null = getDefaultStorage()
+  storage: StorageLike | null = getDefaultStorage(),
+  nowMs = Date.now()
 ): LoadBriefIndexResult {
   const makeFreshIndex = (): BriefIndex => {
     const entry = createBriefEntry(createEmptyWorkspaceDraft(), "Brief 1");
@@ -286,24 +336,52 @@ export function loadBriefIndex(
   };
 
   if (!storage) {
-    return { index: makeFreshIndex(), corruptRecovered: false, migratedFromV2: false };
+    return {
+      index: makeFreshIndex(),
+      corruptRecovered: false,
+      migratedFromV2: false,
+      expiredPurged: false,
+    };
   }
 
+  const privacyPrefs = loadPrivacyPrefs(storage);
   let corruptRecovered = false;
+  let expiredPurged = false;
   try {
     const rawIndex = storage.getItem(BRIEF_INDEX_STORAGE_KEY);
     if (rawIndex) {
       const parsedJson: unknown = JSON.parse(rawIndex);
       const parsed = BriefIndexSchema.safeParse(parsedJson);
       if (parsed.success) {
-        const hasActive = parsed.data.briefs.some((b) => b.id === parsed.data.activeId);
-        const normalized: BriefIndex = hasActive
-          ? parsed.data
-          : { ...parsed.data, activeId: parsed.data.briefs[0].id };
-        return { index: normalized, corruptRecovered: false, migratedFromV2: false };
+        const latestIso = parsed.data.briefs.reduce<string>(
+          (latest, b) =>
+            Date.parse(b.snapshot.savedAt || b.updatedAt) > Date.parse(latest)
+              ? b.snapshot.savedAt || b.updatedAt
+              : latest,
+          parsed.data.briefs[0].snapshot.savedAt ||
+            parsed.data.briefs[0].updatedAt
+        );
+        if (isTimestampExpired(latestIso, privacyPrefs.autoClearDays, nowMs)) {
+          clearSavedDraft(storage);
+          expiredPurged = true;
+        } else {
+          const hasActive = parsed.data.briefs.some(
+            (b) => b.id === parsed.data.activeId
+          );
+          const normalized: BriefIndex = hasActive
+            ? parsed.data
+            : { ...parsed.data, activeId: parsed.data.briefs[0].id };
+          return {
+            index: normalized,
+            corruptRecovered: false,
+            migratedFromV2: false,
+            expiredPurged: false,
+          };
+        }
+      } else {
+        storage.removeItem(BRIEF_INDEX_STORAGE_KEY);
+        corruptRecovered = true;
       }
-      storage.removeItem(BRIEF_INDEX_STORAGE_KEY);
-      corruptRecovered = true;
     }
   } catch {
     try {
@@ -320,23 +398,42 @@ export function loadBriefIndex(
     corruptRecovered = true;
   }
   if (legacy.draft) {
-    const migratedEntry = createBriefEntry(legacy.draft);
-    const migratedIndex: BriefIndex = {
-      version: 3,
-      activeId: migratedEntry.id,
-      briefs: [migratedEntry],
-    };
-    saveBriefIndex(migratedIndex, storage);
-    return {
-      index: migratedIndex,
-      corruptRecovered,
-      migratedFromV2: true,
-    };
+    if (
+      isTimestampExpired(
+        legacy.draft.savedAt,
+        privacyPrefs.autoClearDays,
+        nowMs
+      )
+    ) {
+      clearSavedDraft(storage);
+      expiredPurged = true;
+    } else {
+      const migratedEntry = createBriefEntry(legacy.draft);
+      const migratedIndex: BriefIndex = {
+        version: 3,
+        activeId: migratedEntry.id,
+        briefs: [migratedEntry],
+      };
+      saveBriefIndex(migratedIndex, storage);
+      return {
+        index: migratedIndex,
+        corruptRecovered,
+        migratedFromV2: true,
+        expiredPurged: false,
+      };
+    }
   }
 
   const fresh = makeFreshIndex();
-  saveBriefIndex(fresh, storage);
-  return { index: fresh, corruptRecovered, migratedFromV2: false };
+  if (!expiredPurged) {
+    saveBriefIndex(fresh, storage);
+  }
+  return {
+    index: fresh,
+    corruptRecovered,
+    migratedFromV2: false,
+    expiredPurged,
+  };
 }
 
 export function getActiveBrief(index: BriefIndex): StoredBriefEntry {

@@ -87,6 +87,7 @@ const FALLBACK_REASON_LABELS: Record<string, string> = {
   invalid_json_or_zod: "AI format rejected, running local check",
   tour_preview: "interactive tour preview",
   demo_workspace: "demo workspace",
+  local_only: "kept local by your choice",
 };
 
 export function formatFallbackBadgeText(

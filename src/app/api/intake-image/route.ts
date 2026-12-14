@@ -1,6 +1,8 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getGeminiModel } from "@/lib/llm/gemini";
+import type { ImageRegion } from "@/lib/mediaAnchors";
 import {
   checkIpRateLimit,
   extractClientIp,
@@ -18,7 +20,71 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const OCR_TIMEOUT_MS = 7_000;
 const OCR_PROMPT =
-  "Transcribe ONLY the exact visible client message text from this screenshot verbatim. Do not summarize, translate, or add commentary.";
+  "Transcribe ONLY the exact visible client message text from this screenshot verbatim. Do not summarize, translate, or add commentary. Return JSON with `text` and optional `regions` (each with `text` and normalized `box`: `{ ymin, xmin, ymax, xmax }` on a 0-1000 scale). If bounding boxes are uncertain, omit `regions`.";
+
+const ImageBoundingBoxSchema = z.object({
+  ymin: z.number().min(0).max(1000),
+  xmin: z.number().min(0).max(1000),
+  ymax: z.number().min(0).max(1000),
+  xmax: z.number().min(0).max(1000),
+});
+
+const ImageRegionSchema = z.object({
+  text: z.string(),
+  box: ImageBoundingBoxSchema,
+});
+
+const ImageIntakeOutputSchema = z.object({
+  text: z.string(),
+  regions: z.array(ImageRegionSchema).optional(),
+});
+
+const IMAGE_RESPONSE_JSON_SCHEMA = z.toJSONSchema(ImageIntakeOutputSchema);
+
+function parseImageModelOutput(rawOutput: string): {
+  text: string;
+  regions: ImageRegion[];
+} {
+  const trimmed = rawOutput.trim();
+  if (!trimmed) {
+    return { text: "", regions: [] };
+  }
+
+  try {
+    const parsedJson: unknown = JSON.parse(trimmed);
+    const parsed = ImageIntakeOutputSchema.safeParse(parsedJson);
+    if (parsed.success) {
+      const validRegions: ImageRegion[] = (parsed.data.regions ?? [])
+        .map((r) => ({
+          text: r.text.trim(),
+          box: r.box,
+        }))
+        .filter(
+          (r) =>
+            r.text.length > 0 &&
+            Number.isFinite(r.box.ymin) &&
+            Number.isFinite(r.box.xmin) &&
+            Number.isFinite(r.box.ymax) &&
+            Number.isFinite(r.box.xmax) &&
+            r.box.ymax > r.box.ymin &&
+            r.box.xmax > r.box.xmin
+        );
+      const joinedText =
+        parsed.data.text.trim() || validRegions.map((r) => r.text).join("\n");
+      return {
+        text: joinedText.slice(0, MAX_INPUT_CHARS),
+        regions: validRegions,
+      };
+    }
+  } catch {
+    // Plain-text fallback when model output is not JSON
+  }
+
+  return {
+    text: trimmed.slice(0, MAX_INPUT_CHARS),
+    regions: [],
+  };
+}
 
 function stripBase64DataUrlPrefix(input: string): string {
   const trimmed = input.trim();
@@ -154,11 +220,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       ],
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+        responseMimeType: "application/json",
+        responseJsonSchema: IMAGE_RESPONSE_JSON_SCHEMA,
         abortSignal: controller.signal,
       },
     });
 
-    const text = (response.text ?? "").trim().slice(0, MAX_INPUT_CHARS);
+    const parsedOut = parseImageModelOutput(response.text ?? "");
+    const text = parsedOut.text;
     if (!text) {
       return NextResponse.json(
         {
@@ -171,7 +240,10 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
-    return NextResponse.json({ ok: true, text }, { status: 200 });
+    return NextResponse.json(
+      { ok: true, text, regions: parsedOut.regions },
+      { status: 200 }
+    );
   } catch (err) {
     const isAbort = err instanceof Error && err.name === "AbortError";
     return NextResponse.json(

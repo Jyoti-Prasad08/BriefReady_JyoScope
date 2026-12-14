@@ -154,6 +154,12 @@ async function checkUpstashIpRateLimit(
   }
 }
 
+/**
+ * Checks per-IP sliding-window rate limits.
+ * Uses Upstash Redis REST when UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN
+ * are configured; without Upstash, falls back to an in-memory per-instance limiter
+ * (rate limits apply per serverless/node instance rather than globally across instances).
+ */
 export async function checkIpRateLimit(
   ip: string,
   now = Date.now()
@@ -180,14 +186,38 @@ export function resetDefaultRateLimiter(): void {
   defaultRateLimiter.reset();
 }
 
+/**
+ * Extracts the client IP for rate limiting without blindly trusting the
+ * client-spoofable leftmost x-forwarded-for entry on Vercel/proxies.
+ * Prefers platform-provided IP headers (x-vercel-forwarded-for, cf-connecting-ip,
+ * x-real-ip), and falls back to the rightmost x-forwarded-for hop.
+ */
 export function extractClientIp(request: Request): string {
-  const xff = request.headers.get("x-forwarded-for");
-  if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return first;
+  const vercelIp = request.headers.get("x-vercel-forwarded-for");
+  if (vercelIp) {
+    const entries = vercelIp
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const chosen = entries[entries.length - 1];
+    if (chosen) return chosen;
   }
+
+  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
+
+  const xff = request.headers.get("x-forwarded-for");
+  if (xff) {
+    const entries = xff
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rightmost = entries[entries.length - 1];
+    if (rightmost) return rightmost;
+  }
   return "unknown";
 }
 

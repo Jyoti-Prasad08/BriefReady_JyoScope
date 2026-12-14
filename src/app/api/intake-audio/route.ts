@@ -1,6 +1,8 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getGeminiModel } from "@/lib/llm/gemini";
+import type { AudioTranscriptSegment } from "@/lib/mediaAnchors";
 import {
   checkIpRateLimit,
   extractClientIp,
@@ -12,7 +14,66 @@ export const maxDuration = 15;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const AUDIO_TIMEOUT_MS = 10_000;
 const AUDIO_PROMPT =
-  "Transcribe ONLY the exact spoken words in this voice note verbatim, preserving English and Hindi/Hinglish accurately without translating, summarizing, or inventing scope items. Return plain transcript text only.";
+  "Transcribe ONLY the exact spoken words in this voice note verbatim, preserving English and Hindi/Hinglish accurately without translating, summarizing, or inventing scope items. Return JSON with `text` and optional timestamped `segments` (each with `text`, `startSec`, `endSec` in seconds). If timestamps are uncertain, omit `segments`.";
+
+const AudioSegmentSchema = z.object({
+  text: z.string(),
+  startSec: z.number().min(0),
+  endSec: z.number().min(0),
+});
+
+const AudioIntakeOutputSchema = z.object({
+  text: z.string(),
+  segments: z.array(AudioSegmentSchema).optional(),
+});
+
+const AUDIO_RESPONSE_JSON_SCHEMA = z.toJSONSchema(AudioIntakeOutputSchema);
+
+function parseAudioModelOutput(rawOutput: string): {
+  text: string;
+  segments: AudioTranscriptSegment[];
+} {
+  const trimmed = rawOutput.trim();
+  if (!trimmed) {
+    return { text: "", segments: [] };
+  }
+
+  try {
+    const parsedJson: unknown = JSON.parse(trimmed);
+    const parsed = AudioIntakeOutputSchema.safeParse(parsedJson);
+    if (parsed.success) {
+      const validSegments: AudioTranscriptSegment[] = (
+        parsed.data.segments ?? []
+      )
+        .map((s) => ({
+          text: s.text.trim(),
+          startSec: s.startSec,
+          endSec: s.endSec,
+        }))
+        .filter(
+          (s) =>
+            s.text.length > 0 &&
+            Number.isFinite(s.startSec) &&
+            Number.isFinite(s.endSec) &&
+            s.startSec >= 0 &&
+            s.endSec >= s.startSec
+        );
+      const joinedText =
+        parsed.data.text.trim() || validSegments.map((s) => s.text).join(" ");
+      return {
+        text: joinedText.slice(0, MAX_INPUT_CHARS),
+        segments: validSegments,
+      };
+    }
+  } catch {
+    // Plain-text fallback when model output is not JSON
+  }
+
+  return {
+    text: trimmed.slice(0, MAX_INPUT_CHARS),
+    segments: [],
+  };
+}
 
 const ALLOWED_EXTENSIONS = new Set([
   ".ogg",
@@ -297,11 +358,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       ],
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+        responseMimeType: "application/json",
+        responseJsonSchema: AUDIO_RESPONSE_JSON_SCHEMA,
         abortSignal: controller.signal,
       },
     });
 
-    const text = (response.text ?? "").trim().slice(0, MAX_INPUT_CHARS);
+    const parsedOut = parseAudioModelOutput(response.text ?? "");
+    const text = parsedOut.text;
     if (!text) {
       return NextResponse.json(
         {
@@ -314,7 +378,10 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
-    return NextResponse.json({ ok: true, text }, { status: 200 });
+    return NextResponse.json(
+      { ok: true, text, segments: parsedOut.segments },
+      { status: 200 }
+    );
   } catch (err) {
     const isAbort = err instanceof Error && err.name === "AbortError";
     return NextResponse.json(

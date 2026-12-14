@@ -1,4 +1,26 @@
-export type PiiKind = "EMAIL" | "PHONE" | "UPI" | "URL" | "ID";
+export type PiiKind = "EMAIL" | "PHONE" | "UPI" | "URL" | "ID" | "NAME";
+
+export interface MaskOptions {
+  namesToHide?: readonly string[];
+}
+
+export function parseNamesToHide(input: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of input.split(/[,;\n\r]+/)) {
+    const clean = part.trim().replace(/\s+/g, " ");
+    if (clean.length < 2) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 export interface OffsetSegment {
   rawStart: number;
@@ -43,8 +65,35 @@ function trimUrlEnd(raw: string, start: number, end: number): number {
   return start + slice.length;
 }
 
-function collectMatches(rawText: string): RawMatch[] {
+function collectMatches(
+  rawText: string,
+  namesToHide?: readonly string[]
+): RawMatch[] {
   const candidates: RawMatch[] = [];
+
+  // 0. Optional user-specified names to hide (applied on word boundaries, outside emails/URLs)
+  if (namesToHide && namesToHide.length > 0) {
+    const sortedNames = [...namesToHide]
+      .map((n) => n.trim())
+      .filter((n) => n.length >= 2)
+      .sort((a, b) => b.length - a.length);
+    if (sortedNames.length > 0) {
+      const pattern = sortedNames.map(escapeRegExp).join("|");
+      const nameRe = new RegExp(
+        `(?<![A-Za-z0-9_@])(?:${pattern})(?![A-Za-z0-9_@]|\\.[A-Za-z0-9])`,
+        "gi"
+      );
+      for (const m of rawText.matchAll(nameRe)) {
+        if (m.index === undefined) continue;
+        candidates.push({
+          start: m.index,
+          end: m.index + m[0].length,
+          kind: "NAME",
+          priority: 0.5,
+        });
+      }
+    }
+  }
 
   // 1. URLs (explicit http/https or www.)
   const urlRe = /(?:https?:\/\/[^\s<>"']+|www\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:\/[^\s<>"']*)?)/gi;
@@ -144,20 +193,24 @@ function collectMatches(rawText: string): RawMatch[] {
  * Masks PII in rawText using sequential placeholders ([EMAIL_1], [PHONE_1], etc.)
  * and emits a contiguous UTF-16 offset map for lossless projection back to rawText.
  */
-export function maskWithOffsetMap(rawText: string): MaskResult {
+export function maskWithOffsetMap(
+  rawText: string,
+  options?: MaskOptions
+): MaskResult {
   const counts: Record<PiiKind, number> = {
     EMAIL: 0,
     PHONE: 0,
     UPI: 0,
     URL: 0,
     ID: 0,
+    NAME: 0,
   };
 
   if (rawText.length === 0) {
     return { maskedText: "", segments: [], counts };
   }
 
-  const matches = collectMatches(rawText);
+  const matches = collectMatches(rawText, options?.namesToHide);
   const segments: OffsetSegment[] = [];
   let maskedText = "";
   let rawCursor = 0;
