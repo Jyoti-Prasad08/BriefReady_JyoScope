@@ -26,6 +26,12 @@ export const RequirementStatusSchema = z.enum([
 
 export const ProjectTypeSchema = z.enum(["website", "app", "design", "general"]);
 
+export const WorkflowModeSchema = z.enum([
+  "new_project",
+  "revision_feedback",
+  "internal_task",
+]);
+
 export const ProposedRequirementSchema = z.object({
   decision: DecisionKeySchema,
   slot_key: z.string(),
@@ -97,6 +103,7 @@ export const ScopeLedgerSchema = z.object({
   id: z.string(),
   project_type: ProjectTypeSchema,
   secondary_types: z.array(ProjectTypeSchema).optional(),
+  workflow_mode: WorkflowModeSchema.optional(),
   turns: z.array(LedgerTurnSchema),
   requirements: z.array(VerifiedRequirementSchema),
   diff_actions: z.array(DiffActionSchema).default([]),
@@ -114,6 +121,7 @@ export const DraftFieldSchema = z.object({
 export const OptionLetterSchema = z.enum(["A", "B", "C", "D"]);
 export const OptionFamilySchema = z.enum([
   "style",
+  "tone",
   "speed",
   "budget_approx",
   "pages_approx",
@@ -139,6 +147,7 @@ export const UserDraftSchema = z.object({
   ledger_id: z.string(),
   project_type: ProjectTypeSchema,
   secondary_types: z.array(ProjectTypeSchema).optional(),
+  workflow_mode: WorkflowModeSchema.optional(),
   fields: z.partialRecord(DecisionKeySchema, DraftFieldSchema),
   questions: z.array(DraftQuestionSchema).max(12),
   sign_off_text: z.string(),
@@ -148,6 +157,7 @@ export const UserDraftSchema = z.object({
 export type DecisionKey = z.infer<typeof DecisionKeySchema>;
 export type RequirementStatus = z.infer<typeof RequirementStatusSchema>;
 export type ProjectType = z.infer<typeof ProjectTypeSchema>;
+export type WorkflowMode = z.infer<typeof WorkflowModeSchema>;
 export type ProposedRequirement = z.infer<typeof ProposedRequirementSchema>;
 export type GeminiExtraction = z.infer<typeof GeminiExtractionSchema>;
 export type VerificationSpan = z.infer<typeof VerificationSpanSchema>;

@@ -7,6 +7,7 @@ import type {
   ScopeLedger,
   UserDraft,
   VerifiedRequirement,
+  WorkflowMode,
 } from "../schemas";
 import { buildOptionQuestion } from "./options";
 import {
@@ -14,6 +15,7 @@ import {
   DECISION_RUBRIC,
   formatCanonicalQuestion,
   getOrderedDecisions,
+  isDecisionSuppressed,
   selectTopBlockers,
 } from "./rubric";
 import { composeSignOff, type SignOffOptions } from "./signoff";
@@ -211,13 +213,14 @@ function buildPriorityQuestions(
   activeReqs: VerifiedRequirement[],
   fields: Partial<Record<DecisionKey, DraftField>>,
   existingQuestions?: DraftQuestion[],
-  rawSource?: string
+  rawSource?: string,
+  workflowMode: WorkflowMode = "new_project"
 ): DraftQuestion[] {
   const existingByDecision = new Map<DecisionKey, DraftQuestion>(
     (existingQuestions ?? []).map((q) => [q.decision, q])
   );
 
-  const ordered = getOrderedDecisions(projectType);
+  const ordered = getOrderedDecisions(projectType, workflowMode);
   const questions: DraftQuestion[] = [];
   const seenDecisions = new Set<DecisionKey>();
 
@@ -250,6 +253,14 @@ function buildPriorityQuestions(
 
     if (status === "Confirmed" && !hasUnclearItem) continue;
     if (status === "Excluded" && !hasUnclearItem) continue;
+    if (
+      isDecisionSuppressed(entry.key, status, projectType, {
+        workflowMode,
+        rawSource,
+      })
+    ) {
+      continue;
+    }
 
     seenDecisions.add(entry.key);
 
@@ -270,7 +281,7 @@ function buildPriorityQuestions(
       decision: entry.key,
       question: optionSpec
         ? optionSpec.question
-        : formatCanonicalQuestion(entry.key, vagueQuote),
+        : formatCanonicalQuestion(entry.key, vagueQuote, workflowMode),
       vague_quote: optionSpec ? optionSpec.exactQuote : vagueQuote,
       answered: prev?.answered ?? false,
       answered_in_turn: prev?.answered_in_turn ?? null,
@@ -386,13 +397,62 @@ export function formatQuestionsAsEmail(
   return lines.join("\n");
 }
 
+export function formatQuestionsAsUpwardTeam(
+  questions: DraftQuestion[],
+  options?: {
+    recipientName?: string;
+    senderName?: string;
+    includeOptionCodes?: boolean;
+  }
+): string {
+  const recipient = options?.recipientName?.trim() || "there";
+  const sender = options?.senderName?.trim();
+  const includeOptionCodes = options?.includeOptionCodes ?? true;
+  const hasOptionQuestions = questions.some(
+    (q) => q.options && q.options.length > 0
+  );
+
+  if (questions.length === 0) {
+    return [
+      `Hi ${recipient},`,
+      "",
+      "Everything needed for this task is aligned — I'm good to proceed.",
+      ...(sender ? ["", "Thanks,", sender] : []),
+    ].join("\n");
+  }
+
+  const lines = [
+    `Hi ${recipient},`,
+    "",
+    `Quick alignment check before I proceed — could you confirm ${questions.length === 1 ? "this detail" : `these ${questions.length} details`}?`,
+    "",
+    ...questions.map((q, idx) =>
+      formatQuestionForMessage(q, idx, includeOptionCodes)
+    ),
+  ];
+  if (includeOptionCodes && hasOptionQuestions) {
+    lines.push("", "Feel free to reply with the option code, e.g. 1B");
+  }
+  lines.push(
+    "",
+    "Once confirmed, I'll update the plan and move forward right away."
+  );
+  if (sender) {
+    lines.push("", "Thanks,", sender);
+  }
+  return lines.join("\n");
+}
+
 export function buildBrief(
   ledger: ScopeLedger,
   options?: {
     existingDraft?: UserDraft;
     signOffOptions?: SignOffOptions;
+    workflowMode?: WorkflowMode;
   }
 ): DraftBriefResult {
+  const workflowMode =
+    options?.workflowMode ?? ledger.workflow_mode ?? "new_project";
   const activeReqs = ledger.requirements.filter(
     (r) => r.superseded_by_turn === null
   );
@@ -416,17 +476,20 @@ export function buildBrief(
     }
   }
 
+  const rawSource = ledger.turns.map((t) => t.raw_source).join("\n");
   const topBlockers = selectTopBlockers(statuses, ledger.project_type, {
     max: 7,
+    workflowMode,
+    rawSource,
   });
   const checklist = buildDeliverablesChecklist(activeReqs, fields, topBlockers);
-  const rawSource = ledger.turns.map((t) => t.raw_source).join("\n");
   const questions = buildPriorityQuestions(
     ledger.project_type,
     activeReqs,
     fields,
     options?.existingDraft?.questions,
-    rawSource
+    rawSource,
+    workflowMode
   );
   const signOffText = composeSignOff(ledger, options?.signOffOptions);
 
@@ -436,6 +499,7 @@ export function buildBrief(
     ...(ledger.secondary_types && ledger.secondary_types.length > 0
       ? { secondary_types: ledger.secondary_types }
       : {}),
+    ...(workflowMode !== "new_project" ? { workflow_mode: workflowMode } : {}),
     fields,
     questions,
     sign_off_text: signOffText,

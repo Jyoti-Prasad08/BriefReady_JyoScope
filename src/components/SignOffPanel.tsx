@@ -16,7 +16,7 @@ import {
   buildCanonicalScopeReceipt,
   composeSignOff,
 } from "@/lib/core/signoff";
-import type { ScopeLedger, UserDraft } from "@/lib/schemas";
+import type { ScopeLedger, UserDraft, WorkflowMode } from "@/lib/schemas";
 import type { SignOffPreferences } from "@/lib/storage/drafts";
 
 export function SignOffPanel({
@@ -28,6 +28,7 @@ export function SignOffPanel({
   scopeLocked = false,
   onToggleScopeLock,
   onOpenScopeCreepCheck,
+  workflowMode,
 }: {
   ledger: ScopeLedger;
   draftFields?: UserDraft["fields"];
@@ -37,7 +38,11 @@ export function SignOffPanel({
   scopeLocked?: boolean;
   onToggleScopeLock?: () => void;
   onOpenScopeCreepCheck?: () => void;
+  workflowMode?: WorkflowMode;
 }) {
+  const effectiveWorkflowMode: WorkflowMode =
+    workflowMode ?? ledger.workflow_mode ?? "new_project";
+  const isInternalTask = effectiveWorkflowMode === "internal_task";
   const [maskPii, setMaskPii] = useState(true);
 
   const signOffText = useMemo(
@@ -373,7 +378,8 @@ export function SignOffPanel({
         </button>
       </div>
 
-      {/* Payment Milestones & Invoice Draft */}
+      {/* Payment Milestones & Invoice Draft (suppressed in internal_task mode) */}
+      {!isInternalTask && (
       <section
         aria-label="Payment Milestones and Invoice Draft"
         className="glass-surface-solid space-y-4 p-4"
@@ -551,6 +557,7 @@ export function SignOffPanel({
           </button>
         </div>
       </section>
+      )}
     </div>
   );
 }

@@ -3,13 +3,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_LOCALE, t, type Locale } from "@/lib/core/i18n";
 import { maskWithOffsetMap } from "@/lib/core/privacy";
+import { detectWorkflowModeHint } from "@/lib/core/trackA";
 import {
   cleanWhatsAppExport,
   detectWhatsAppExport,
   parseWhatsAppExport,
   type WhatsAppCleanResult,
 } from "@/lib/core/whatsapp";
-import type { ProjectType } from "@/lib/schemas";
+import type { ProjectType, WorkflowMode } from "@/lib/schemas";
 
 export type ProjectTypeChoice = "auto" | ProjectType;
 
@@ -149,6 +150,8 @@ export function InputComposer({
   onChangeRawText,
   projectTypeChoice,
   onChangeProjectType,
+  workflowMode,
+  onChangeWorkflowMode,
   simulateOutage,
   onAnalyze,
   onCleanWhatsApp,
@@ -161,6 +164,8 @@ export function InputComposer({
   onChangeRawText: (text: string) => void;
   projectTypeChoice: ProjectTypeChoice;
   onChangeProjectType: (choice: ProjectTypeChoice) => void;
+  workflowMode?: WorkflowMode;
+  onChangeWorkflowMode?: (mode: WorkflowMode) => void;
   simulateOutage: boolean;
   onAnalyze: () => void;
   onCleanWhatsApp?: (result: WhatsAppCleanResult) => void;
@@ -175,6 +180,18 @@ export function InputComposer({
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const rawTextRef = useRef(rawText);
   rawTextRef.current = rawText;
+
+  const [localWorkflowMode, setLocalWorkflowMode] =
+    useState<WorkflowMode>("new_project");
+  const activeWorkflowMode = workflowMode ?? localWorkflowMode;
+  const handleSelectWorkflowMode = (mode: WorkflowMode) => {
+    setLocalWorkflowMode(mode);
+    onChangeWorkflowMode?.(mode);
+  };
+  const workflowModeHint = useMemo(
+    () => detectWorkflowModeHint(rawText),
+    [rawText]
+  );
 
   const [speakerOverrides, setSpeakerOverrides] = useState<
     Record<string, boolean>
@@ -943,6 +960,73 @@ export function InputComposer({
           Message exceeds the 8,000 character limit. Please shorten it before analyzing.
         </p>
       )}
+
+      {/* Subtle Workflow Mode Auto-Detection Hint (1-click switch, never overrides) */}
+      {workflowModeHint && workflowModeHint !== activeWorkflowMode && (
+        <div
+          role="status"
+          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-300/70 bg-sky-50/70 px-3 py-2 text-xs text-sky-950 dark:border-sky-700/60 dark:bg-sky-950/30 dark:text-sky-100"
+        >
+          <span>
+            {workflowModeHint === "revision_feedback"
+              ? "Looks like revision feedback — switch mode to skip unmentioned quote/hosting questions?"
+              : "Looks like an internal team task — switch mode to hide invoice/quote prompts and unlock Upward / Team tone?"}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleSelectWorkflowMode(workflowModeHint)}
+            className="min-h-[32px] rounded-full border border-sky-400 bg-white px-3 py-1 text-[11px] font-semibold text-sky-900 transition-colors hover:border-[#2B4FE0] hover:text-[#2B4FE0] dark:border-sky-600 dark:bg-slate-900 dark:text-sky-100"
+          >
+            Switch to{" "}
+            {workflowModeHint === "revision_feedback"
+              ? t(locale, "workflowModeRevisionFeedback")
+              : t(locale, "workflowModeInternalTask")}
+          </button>
+        </div>
+      )}
+
+      {/* Workflow Mode selector */}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[11px] font-semibold text-[var(--ink-muted)]">
+          Mode:
+        </span>
+        <div
+          className="flex flex-wrap items-center gap-1"
+          role="group"
+          aria-label="Workflow mode"
+        >
+          {(
+            [
+              { id: "new_project", label: t(locale, "workflowModeNewProject") },
+              {
+                id: "revision_feedback",
+                label: t(locale, "workflowModeRevisionFeedback"),
+              },
+              {
+                id: "internal_task",
+                label: t(locale, "workflowModeInternalTask"),
+              },
+            ] as const
+          ).map((modeOpt) => {
+            const active = activeWorkflowMode === modeOpt.id;
+            return (
+              <button
+                key={modeOpt.id}
+                type="button"
+                onClick={() => handleSelectWorkflowMode(modeOpt.id)}
+                aria-pressed={active}
+                className={`min-h-[36px] rounded-full border px-3 text-xs font-medium transition-colors ${
+                  active
+                    ? "border-[#2B4FE0] bg-[#2B4FE0] text-white"
+                    : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+                }`}
+              >
+                {modeOpt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Controls row: Project Type + Analyze */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

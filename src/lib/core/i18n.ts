@@ -95,6 +95,9 @@ export const I18N_DICT = {
     rEncryptedSent: "Answers encrypted & sent to your freelancer's workspace",
     rRelayFallbackNotice:
       "Direct relay unavailable right now — use Copy reply code, WhatsApp, or Return Answers to Workspace below.",
+    workflowModeNewProject: "New Project",
+    workflowModeRevisionFeedback: "Revision Feedback",
+    workflowModeInternalTask: "Internal Task",
   },
   hi: {
     appTitle: "BriefReady v3.0",
@@ -188,6 +191,9 @@ export const I18N_DICT = {
     rEncryptedSent: "Jawab encrypt hokar aapke freelancer ke workspace par bhej diye gaye",
     rRelayFallbackNotice:
       "Direct relay abhi uplabdh nahi hai — neeche Reply code copy karein, WhatsApp par bhejein, ya Workspace par wapas jaayein.",
+    workflowModeNewProject: "Naya Project",
+    workflowModeRevisionFeedback: "Revision Feedback",
+    workflowModeInternalTask: "Internal Task",
   },
 } as const satisfies Record<Locale, Record<string, string>>;
 

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   formatQuestionsAsChat,
   formatQuestionsAsEmail,
+  formatQuestionsAsUpwardTeam,
 } from "@/lib/core/briefBuilder";
 import { generateRelayCredentials } from "@/lib/client/relayCrypto";
 import {
@@ -12,12 +13,13 @@ import {
 } from "@/lib/core/clientLink";
 import type { ClientRelayCredentials } from "@/lib/storage/drafts";
 import { DECISION_RUBRIC, getDecisionPriority } from "@/lib/core/rubric";
-import type { DraftQuestion, ProjectType } from "@/lib/schemas";
+import type { DraftQuestion, ProjectType, WorkflowMode } from "@/lib/schemas";
 import { StatusBadge } from "./StatusBadge";
 
 export function QuestionsPanel({
   questions,
   projectType,
+  workflowMode = "new_project",
   tone,
   onChangeTone,
   onChangeQuestions,
@@ -27,6 +29,7 @@ export function QuestionsPanel({
 }: {
   questions: DraftQuestion[];
   projectType: ProjectType;
+  workflowMode?: WorkflowMode;
   tone: "chat" | "email";
   onChangeTone: (tone: "chat" | "email") => void;
   onChangeQuestions: (next: DraftQuestion[]) => void;
@@ -34,6 +37,17 @@ export function QuestionsPanel({
   clientRelay?: ClientRelayCredentials | null;
   onUpdateClientRelay?: (relay: ClientRelayCredentials) => void;
 }) {
+  const [teamToneSelected, setTeamToneSelected] = useState(
+    workflowMode === "internal_task"
+  );
+  useEffect(() => {
+    setTeamToneSelected(workflowMode === "internal_task");
+  }, [workflowMode]);
+  const effectiveTone: "chat" | "email" | "team" = teamToneSelected
+    ? "team"
+    : tone;
+  const isInternalTask =
+    workflowMode === "internal_task" || effectiveTone === "team";
   const [clientName, setClientName] = useState("");
   const [senderName, setSenderName] = useState("");
   const [includeOptionCodes, setIncludeOptionCodes] = useState(true);
@@ -83,17 +97,24 @@ export function QuestionsPanel({
     let p0 = 0;
     let kickoff = 0;
     for (const q of activeQuestions) {
-      if (getDecisionPriority(q.decision, projectType) === "P0") {
+      if (getDecisionPriority(q.decision, projectType, workflowMode) === "P0") {
         p0 += 1;
       } else {
         kickoff += 1;
       }
     }
     return { p0Count: p0, kickoffCount: kickoff };
-  }, [activeQuestions, projectType]);
+  }, [activeQuestions, projectType, workflowMode]);
 
   const formattedMessage = useMemo(() => {
-    if (tone === "chat") {
+    if (effectiveTone === "team") {
+      return formatQuestionsAsUpwardTeam(activeQuestions, {
+        recipientName: clientName,
+        senderName,
+        includeOptionCodes,
+      });
+    }
+    if (effectiveTone === "chat") {
       return formatQuestionsAsChat(activeQuestions, clientName, {
         includeOptionCodes,
       });
@@ -104,7 +125,7 @@ export function QuestionsPanel({
       senderName,
       includeOptionCodes,
     });
-  }, [tone, activeQuestions, clientName, projectType, senderName, includeOptionCodes]);
+  }, [effectiveTone, activeQuestions, clientName, projectType, senderName, includeOptionCodes]);
 
   const handleEditQuestion = (id: string, text: string) => {
     onChangeQuestions(
@@ -168,6 +189,14 @@ export function QuestionsPanel({
 
   const handleShareWhatsApp = () => {
     if (typeof window === "undefined") return;
+    if (isInternalTask) {
+      window.open(
+        `https://wa.me/?text=${encodeURIComponent(formattedMessage)}`,
+        "_blank",
+        "noopener,noreferrer"
+      );
+      return;
+    }
     const activeRelay =
       clientLinkResult.includedCount > 0 ? ensureRelayCredentials() : undefined;
     const encoded = activeRelay
@@ -198,14 +227,18 @@ export function QuestionsPanel({
             Top Priority Questions ({activeQuestions.length} open / {questions.length} total)
           </h3>
           <p className="text-xs font-medium text-[var(--ink-muted)]">
-            {p0Count} before quoting (P0) · {kickoffCount} before kickoff (P1/P2)
+            {isInternalTask
+              ? `${p0Count} key alignment · ${kickoffCount} follow-up details`
+              : `${p0Count} before quoting (P0) · ${kickoffCount} before kickoff (P1/P2)`}
           </p>
           <p className="text-xs text-[var(--ink-muted)]">
-            Edit, reorder, or mark questions answered before copying to send to your client.
+            {isInternalTask
+              ? "Edit, reorder, or mark items resolved before copying to share with your manager or team."
+              : "Edit, reorder, or mark questions answered before copying to send to your client."}
           </p>
         </div>
 
-        {/* Concise Chat / Formal Email Toggle */}
+        {/* Concise Chat / Formal Email / Upward / Team Toggle */}
         <div
           className="inline-flex rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-1"
           role="group"
@@ -213,10 +246,13 @@ export function QuestionsPanel({
         >
           <button
             type="button"
-            onClick={() => onChangeTone("chat")}
-            aria-pressed={tone === "chat"}
+            onClick={() => {
+              setTeamToneSelected(false);
+              onChangeTone("chat");
+            }}
+            aria-pressed={effectiveTone === "chat"}
             className={`min-h-[44px] rounded-full px-3.5 text-xs font-semibold transition-colors ${
-              tone === "chat"
+              effectiveTone === "chat"
                 ? "bg-[#2B4FE0] text-white shadow-sm"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink-navy)]"
             }`}
@@ -225,15 +261,30 @@ export function QuestionsPanel({
           </button>
           <button
             type="button"
-            onClick={() => onChangeTone("email")}
-            aria-pressed={tone === "email"}
+            onClick={() => {
+              setTeamToneSelected(false);
+              onChangeTone("email");
+            }}
+            aria-pressed={effectiveTone === "email"}
             className={`min-h-[44px] rounded-full px-3.5 text-xs font-semibold transition-colors ${
-              tone === "email"
+              effectiveTone === "email"
                 ? "bg-[#2B4FE0] text-white shadow-sm"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink-navy)]"
             }`}
           >
             Formal Email
+          </button>
+          <button
+            type="button"
+            onClick={() => setTeamToneSelected(true)}
+            aria-pressed={effectiveTone === "team"}
+            className={`min-h-[44px] rounded-full px-3.5 text-xs font-semibold transition-colors ${
+              effectiveTone === "team"
+                ? "bg-[#2B4FE0] text-white shadow-sm"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink-navy)]"
+            }`}
+          >
+            Upward / Team
           </button>
         </div>
       </div>
@@ -246,7 +297,8 @@ export function QuestionsPanel({
       ) : (
         <ol className="space-y-2.5">
           {questions.map((q, idx) => {
-            const isP0 = getDecisionPriority(q.decision, projectType) === "P0";
+            const isP0 =
+              getDecisionPriority(q.decision, projectType, workflowMode) === "P0";
             return (
               <li
                 key={q.id}
@@ -271,7 +323,13 @@ export function QuestionsPanel({
                           : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-muted)]"
                       }`}
                     >
-                      {isP0 ? "Ask before quoting" : "Ask before kickoff"}
+                      {isInternalTask
+                        ? isP0
+                          ? "Key blocker"
+                          : "Before starting"
+                        : isP0
+                          ? "Ask before quoting"
+                          : "Ask before kickoff"}
                     </span>
                     {q.answered ? (
                       <StatusBadge
@@ -342,18 +400,20 @@ export function QuestionsPanel({
               htmlFor="q-client-name"
               className="block text-xs font-medium text-[var(--ink-muted)]"
             >
-              Client Name (optional)
+              {isInternalTask
+                ? "Manager / Stakeholder Name (optional)"
+                : "Client Name (optional)"}
             </label>
             <input
               id="q-client-name"
               type="text"
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
-              placeholder="e.g. Rohan"
+              placeholder={isInternalTask ? "e.g. Aditi" : "e.g. Rohan"}
               className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-navy)]"
             />
           </div>
-          {tone === "email" && (
+          {(effectiveTone === "email" || effectiveTone === "team") && (
             <div>
               <label
                 htmlFor="q-sender-name"
@@ -388,7 +448,7 @@ export function QuestionsPanel({
               />
               Include option codes (1A, 1B...)
             </label>
-            {relayMode !== null && (
+            {!isInternalTask && relayMode !== null && (
               <span
                 role="status"
                 data-relay-mode={relayMode}
@@ -405,34 +465,41 @@ export function QuestionsPanel({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={clientLinkResult.includedCount === 0}
-              onClick={handleGenerateClientLink}
-              className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] disabled:opacity-40"
-            >
-              Generate client link
-            </button>
-            {clientLinkResult.fragment ? (
-              <a
-                href={`/r#${clientLinkResult.fragment}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)]"
-              >
-                Preview as Client
-              </a>
-            ) : (
-              <span
-                aria-disabled="true"
-                className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-muted)] opacity-40"
-              >
-                Preview as Client
-              </span>
+            {!isInternalTask && (
+              <>
+                <button
+                  type="button"
+                  disabled={clientLinkResult.includedCount === 0}
+                  onClick={handleGenerateClientLink}
+                  className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] disabled:opacity-40"
+                >
+                  Generate client link
+                </button>
+                {clientLinkResult.fragment ? (
+                  <a
+                    href={`/r#${clientLinkResult.fragment}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)]"
+                  >
+                    Preview as Client
+                  </a>
+                ) : (
+                  <span
+                    aria-disabled="true"
+                    className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-muted)] opacity-40"
+                  >
+                    Preview as Client
+                  </span>
+                )}
+              </>
             )}
             <button
               type="button"
-              disabled={activeQuestions.length === 0 && !clientLinkResult.fragment}
+              disabled={
+                activeQuestions.length === 0 &&
+                (isInternalTask || !clientLinkResult.fragment)
+              }
               onClick={handleShareWhatsApp}
               className="min-h-[44px] rounded-full border border-emerald-500/50 bg-emerald-600/10 px-4 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-600/20 disabled:opacity-40 dark:text-emerald-300"
             >
@@ -443,7 +510,12 @@ export function QuestionsPanel({
               onClick={() => onCopy(formattedMessage)}
               className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold"
             >
-              Copy {tone === "chat" ? "Chat Message" : "Email Draft"}
+              Copy{" "}
+              {effectiveTone === "team"
+                ? "Team Message"
+                : effectiveTone === "chat"
+                  ? "Chat Message"
+                  : "Email Draft"}
             </button>
           </div>
         </div>

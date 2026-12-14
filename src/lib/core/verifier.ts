@@ -88,13 +88,16 @@ const CALENDAR_DATE_RE =
   /\b(?:\d{1,2}(?:st|nd|rd|th)?(?:\s+of)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d{2}-\d{2})\b/i;
 
 const VAGUE_SPEED_RE =
-  /\b(?:quickly|asap|soon|fast|urgent|urgently|immediately|early|jaldi)\b/i;
+  /\b(?:quickly|asap|soon|soonish|fast|urgent|urgently|immediately|early|jaldi)\b/i;
+
+const VAGUE_TEMPORAL_HEDGE_RE =
+  /\b(?:end\s+of\s+(?:the\s+)?(?:month|week)-?ish|[a-z0-9]+-ish|(?:month|week|day|soon|friday|monday|tuesday|wednesday|thursday|saturday|sunday)ish|sometime\s+(?:next\s+)?(?:week|month|soon)|(?:before|by|ahead\s+of)\s+(?:the\s+)?(?:board\s+meeting|team\s+meeting|client\s+meeting|meeting|conference|demo|presentation))\b/i;
 
 const VAGUE_STYLE_RE =
-  /\b(?:modern|clean|sleek|stylish|attractive|nice|good|great|best|premium|luxury|professional|fresh|catchy|minimal|minimalist)\b/i;
+  /\b(?:modern|clean\s+up|clean|sleek|stylish|attractive|nice|good|great|best|premium|luxury|professional|fresh|catchy|minimal|minimalist|make\s+it\s+pop|pop|punchy|not\s+too\s+salesy|salesy|better|elevate|vibe|wow|slick|snappy|engaging|eye-catching|classy|polished|vibrant|edgy|jazzy|you\s+know\s+what\s+I\s+mean|you\s+know\s+what\s+I\s+want|thoda\s+aur\s+(?:acha|accha|achha)|accha\s+sa|achha\s+sa|acha\s+sa|mast|hatke|badiya|badhiya|solid|jhakaas|jhakas)\b/i;
 
 const LITERAL_DOMAIN_PHRASE_RE =
-  /\b(?:fast[\s-]food|fast[\s-]track|clean\s+(?:energy|tech|room|beauty|water)|cleantech|simple\s+(?:syrup|interest)|modern\s+(?:art|history|medicine|physics)|basic\s+(?:plan|package|tier)|quick[\s-]commerce)\b/gi;
+  /\b(?:fast[\s-]food|fast[\s-]track|clean\s+(?:energy|tech|room|beauty|water)|cleantech|simple\s+(?:syrup|interest)|modern\s+(?:art|history|medicine|physics)|basic\s+(?:plan|package|tier)|quick[\s-]commerce|pop[\s-]?(?:up|out|over|art|music|culture)s?|popups?|solid\s+(?:state|wood|gold|silver|oak|pine|color|colour|colors|colours|background))\b/gi;
 
 const TRUNCATED_QUANTITY_PREFIX_RE =
   /(?:~|±|\baround|\bapprox(?:imately)?\.?|\broughly|\bballpark|\babout|\bnearly|\balmost|\blagbhag|\bkareeb|\bqareeb|\bup\s*to|\bupto|\bunder|\bbelow|\bless\s+than|\bmax(?:imum)?|\d+(?:\.\d+)?\s*[-–])\s*$/i;
@@ -136,7 +139,10 @@ export function hasBareWeekdayWithoutDate(text: string): boolean {
 }
 
 export function hasUnquantifiedVagueTerm(text: string): boolean {
-  if (VAGUE_SPEED_RE.test(text) && !CALENDAR_DATE_RE.test(text)) {
+  if (
+    (VAGUE_SPEED_RE.test(text) || VAGUE_TEMPORAL_HEDGE_RE.test(text)) &&
+    !CALENDAR_DATE_RE.test(text)
+  ) {
     return true;
   }
   if (VAGUE_STYLE_RE.test(text)) {
@@ -151,7 +157,7 @@ export function hasUnquantifiedVagueTerm(text: string): boolean {
   return false;
 }
 
-function hasUnquantifiedVagueTermInContext(
+export function hasUnquantifiedVagueTermInContext(
   rawSource: string,
   startChar: number,
   endChar: number,
@@ -554,8 +560,10 @@ export function verifyRequirement(
       matchedRaw
     ) ||
       (proposal.decision === "deadline" &&
-        VAGUE_FESTIVAL_DEADLINE_RE.test(matchedRaw) &&
-        !CALENDAR_DATE_RE.test(matchedRaw))) &&
+        (VAGUE_FESTIVAL_DEADLINE_RE.test(matchedRaw) ||
+          VAGUE_TEMPORAL_HEDGE_RE.test(clause.text) ||
+          VAGUE_TEMPORAL_HEDGE_RE.test(matchedRaw)) &&
+        !CALENDAR_DATE_RE.test(clause.text))) &&
     status === "Confirmed"
   ) {
     trace.push("DOWNGRADE_VAGUE_TERM_GUARD");

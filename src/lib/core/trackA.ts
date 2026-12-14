@@ -5,6 +5,7 @@ import type {
   RequirementStatus,
   ScopeLedger,
   VerifiedRequirement,
+  WorkflowMode,
 } from "../schemas";
 import { lockIntraTurnConflicts } from "./conflicts";
 import { selectTopBlockers } from "./rubric";
@@ -12,6 +13,7 @@ import { segmentText, type Clause } from "./segmenter";
 import {
   hasNegationCue,
   hasNonBudgetCurrencyCue,
+  hasUnquantifiedVagueTermInContext,
   isHandoffClause,
   verifyRequirement,
 } from "./verifier";
@@ -98,6 +100,19 @@ export function detectProjectTypes(rawText: string): {
 
 export function detectProjectType(rawText: string): ProjectType {
   return detectProjectTypes(rawText).primary;
+}
+
+const REVISION_FEEDBACK_HINT_RE =
+  /\b(?:make\s+it\s+pop|clean\s+up|revision|revise|tweak|feedback\s+on|existing\s+(?:site|page|design|draft|layout)|current\s+(?:site|page|design|draft|layout)|round\s+\d+|thoda\s+aur\s+(?:acha|accha|achha)|looks?\s+too\s+(?:salesy|busy|plain)|you\s+know\s+what\s+I\s+mean)\b/i;
+
+const INTERNAL_TASK_HINT_RE =
+  /\b(?:board\s+meeting|vendor\s+report|stakeholders?|exec(?:utive)?\s+(?:team|summary|deck)|internal\s+(?:memo|report|review|deck|task)|quarterly\s+review|q[1-4]\s+report|all[\s-]hands|our\s+manager|my\s+manager|vp\s+of)\b/i;
+
+export function detectWorkflowModeHint(rawText: string): WorkflowMode | null {
+  if (!rawText || !rawText.trim()) return null;
+  if (INTERNAL_TASK_HINT_RE.test(rawText)) return "internal_task";
+  if (REVISION_FEEDBACK_HINT_RE.test(rawText)) return "revision_feedback";
+  return null;
 }
 
 function slugifySlot(prefix: string, quote: string, fallbackIdx: number): string {
@@ -347,6 +362,9 @@ const CALENDAR_DATE_ONLY_GLOBAL_RE = new RegExp(`\\b${CALENDAR_DATE_PATTERN}\\b`
 const VAGUE_FESTIVAL_DEADLINE_RE =
   /\b(?:(?:before|by|after)\s+(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)|(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)\s+(?:se\s+pehle|ke\s+pehle|ke\s+baad|tak))\b/i;
 
+const VAGUE_TEMPORAL_DEADLINE_GLOBAL_RE =
+  /\b(?:end\s+of\s+(?:the\s+)?(?:month|week)-?ish|[a-z0-9]+-ish|(?:month|week|day|soon|friday|monday|tuesday|wednesday|thursday|saturday|sunday)ish|sometime\s+(?:next\s+)?(?:week|month|soon)|(?:before|by|ahead\s+of)\s+(?:the\s+)?(?:board\s+meeting|team\s+meeting|client\s+meeting|meeting|conference|demo|presentation))\b/gi;
+
 const BUDGET_HINT_RE =
   /[₹$€£]|\b(?:rs|inr|usd|eur|gbp|budget|cost|price|pay|spend)\b/i;
 
@@ -359,7 +377,16 @@ const CONCRETE_DESIGN_RE =
   /\b(?:figma|adobe\s+xd|sketch|canva|illustrator|photoshop|psd|wireframes?|style\s+guide|color\s+palette)\b/i;
 
 const VAGUE_DESIGN_RE =
-  /\b(?:modern(?!\s+art\b)(?:\s+and\s+clean)?|clean(?!\s+(?:energy|water)\b)(?:\s+and\s+modern)?|sleek|minimalist|brand\s+guidelines|have\s+a\s+logo|need\s+a\s+logo)\b/i;
+  /\b(?:modern(?:\s+and\s+clean)?|clean(?:\s+and\s+modern)?|sleek|minimalist|brand\s+guidelines|have\s+a\s+logo|need\s+a\s+logo)\b/i;
+
+const VAGUE_STYLE_FEEDBACK_GLOBAL_RE =
+  /\b(?:make\s+it\s+pop|pop|modern(?:\s+and\s+clean)?|clean\s+up|clean(?:\s+and\s+modern)?|sleek|minimalist|fresh|better|elevate|vibe|wow|slick|snappy|eye-catching|classy|polished|vibrant|edgy|jazzy|thoda\s+aur\s+(?:acha|accha|achha)|accha\s+sa|achha\s+sa|acha\s+sa|mast|hatke|badiya|badhiya|solid|jhakaas|jhakas)\b/gi;
+
+const VAGUE_TONE_COPY_GLOBAL_RE =
+  /\b(?:punchy|not\s+too\s+salesy|salesy|engaging)\b/gi;
+
+const VAGUE_GENERIC_FEEDBACK_GLOBAL_RE =
+  /\b(?:you\s+know\s+what\s+I\s+mean|you\s+know\s+what\s+I\s+want)\b/gi;
 
 const CONTENT_RE =
   /\b(?:copywriting|we\s+will\s+(?:write|provide)\s+(?:the\s+)?(?:copy|text|content)|stock\s+photos?|content\s+is\s+(?:ready|not\s+ready))\b/i;
@@ -663,16 +690,51 @@ export function extractTrackARequirements(
     if (!clause.isHandoff && !isHandoffClause(text)) {
       let matchedConcreteDl = false;
       const matchedDeadlineRanges: Array<{ start: number; end: number }> = [];
+
+      VAGUE_TEMPORAL_DEADLINE_GLOBAL_RE.lastIndex = 0;
+      let hedgeDlMatch: RegExpExecArray | null;
+      while ((hedgeDlMatch = VAGUE_TEMPORAL_DEADLINE_GLOBAL_RE.exec(text)) !== null) {
+        matchedDeadlineRanges.push({
+          start: hedgeDlMatch.index,
+          end: hedgeDlMatch.index + hedgeDlMatch[0].length,
+        });
+        matchedCategories++;
+        const hasDeadline = seenKeys.has("deadline:target_deadline:Confirmed");
+        const slotKey = hasDeadline
+          ? `target_deadline_${clause.index}_${seq}`
+          : "target_deadline";
+        pushVerified(
+          results,
+          seenKeys,
+          rawSource,
+          {
+            decision: "deadline",
+            slot_key: slotKey,
+            proposed_status: "Confirmed",
+            facet: "constraint",
+            summary: hedgeDlMatch[0].trim(),
+            evidence_quote: hedgeDlMatch[0].trim(),
+            contradicts_slot_key: null,
+          },
+          clauses,
+          turnId,
+          seq++,
+          clause
+        );
+      }
+
       if (DEADLINE_HINT_RE.test(text)) {
         DEADLINE_CONCRETE_GLOBAL_RE.lastIndex = 0;
         let dlMatch: RegExpExecArray | null;
         while ((dlMatch = DEADLINE_CONCRETE_GLOBAL_RE.exec(text)) !== null) {
+          const dStart = dlMatch.index;
+          const dEnd = dStart + dlMatch[0].length;
+          if (matchedDeadlineRanges.some((r) => dStart < r.end && dEnd > r.start)) {
+            continue;
+          }
           matchedConcreteDl = true;
           matchedCategories++;
-          matchedDeadlineRanges.push({
-            start: dlMatch.index,
-            end: dlMatch.index + dlMatch[0].length,
-          });
+          matchedDeadlineRanges.push({ start: dStart, end: dEnd });
           const hasDeadline = seenKeys.has("deadline:target_deadline:Confirmed");
           const slotKey = hasDeadline
             ? `target_deadline_${clause.index}_${seq}`
@@ -800,7 +862,7 @@ export function extractTrackARequirements(
       }
     }
 
-    // 8. Brand & Design Assets / Tools / Vague design terms
+    // 8. Brand & Design Assets / Tools / Vague design & subjective feedback terms
     const concreteDesignMatch = CONCRETE_DESIGN_RE.exec(text);
     if (concreteDesignMatch) {
       matchedCategories++;
@@ -823,8 +885,23 @@ export function extractTrackARequirements(
         clause
       );
     }
-    const designMatch = VAGUE_DESIGN_RE.exec(text);
-    if (designMatch) {
+    let matchedVagueDesign = false;
+    VAGUE_STYLE_FEEDBACK_GLOBAL_RE.lastIndex = 0;
+    let styleMatch: RegExpExecArray | null;
+    while ((styleMatch = VAGUE_STYLE_FEEDBACK_GLOBAL_RE.exec(text)) !== null) {
+      const absStart = clause.startChar + styleMatch.index;
+      const absEnd = absStart + styleMatch[0].length;
+      if (
+        !hasUnquantifiedVagueTermInContext(
+          rawSource,
+          absStart,
+          absEnd,
+          styleMatch[0]
+        )
+      ) {
+        continue;
+      }
+      matchedVagueDesign = true;
       matchedCategories++;
       pushVerified(
         results,
@@ -832,16 +909,105 @@ export function extractTrackARequirements(
         rawSource,
         {
           decision: "assets_design",
-          slot_key: slugifySlot("design", designMatch[0], clause.index),
+          slot_key: slugifySlot("design", styleMatch[0], clause.index),
           proposed_status: "Confirmed",
           facet: "requirement",
-          summary: designMatch[0].trim(),
-          evidence_quote: designMatch[0].trim(),
+          summary: styleMatch[0].trim(),
+          evidence_quote: styleMatch[0].trim(),
           contradicts_slot_key: null,
         },
         clauses,
         turnId,
-        seq++
+        seq++,
+        clause
+      );
+    }
+    if (!matchedVagueDesign) {
+      const designMatch = VAGUE_DESIGN_RE.exec(text);
+      if (designMatch) {
+        const absStart = clause.startChar + designMatch.index;
+        const absEnd = absStart + designMatch[0].length;
+        const isVague = /\b(?:modern|clean|sleek|minimalist)\b/i.test(
+          designMatch[0]
+        );
+        if (
+          !isVague ||
+          hasUnquantifiedVagueTermInContext(
+            rawSource,
+            absStart,
+            absEnd,
+            designMatch[0]
+          )
+        ) {
+          matchedCategories++;
+          pushVerified(
+            results,
+            seenKeys,
+            rawSource,
+            {
+              decision: "assets_design",
+              slot_key: slugifySlot("design", designMatch[0], clause.index),
+              proposed_status: "Confirmed",
+              facet: "requirement",
+              summary: designMatch[0].trim(),
+              evidence_quote: designMatch[0].trim(),
+              contradicts_slot_key: null,
+            },
+            clauses,
+            turnId,
+            seq++
+          );
+        }
+      }
+    }
+
+    // Vague tone / copy wording -> content (Unclear via verifier)
+    VAGUE_TONE_COPY_GLOBAL_RE.lastIndex = 0;
+    let toneMatch: RegExpExecArray | null;
+    while ((toneMatch = VAGUE_TONE_COPY_GLOBAL_RE.exec(text)) !== null) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "content",
+          slot_key: slugifySlot("tone", toneMatch[0], clause.index),
+          proposed_status: "Confirmed",
+          facet: "requirement",
+          summary: toneMatch[0].trim(),
+          evidence_quote: toneMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++,
+        clause
+      );
+    }
+
+    // Generic ambiguous feedback phrases ("you know what I mean" / "you know what I want")
+    VAGUE_GENERIC_FEEDBACK_GLOBAL_RE.lastIndex = 0;
+    let genericFbMatch: RegExpExecArray | null;
+    while ((genericFbMatch = VAGUE_GENERIC_FEEDBACK_GLOBAL_RE.exec(text)) !== null) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "features",
+          slot_key: slugifySlot("feedback", genericFbMatch[0], clause.index),
+          proposed_status: "Confirmed",
+          facet: "requirement",
+          summary: genericFbMatch[0].trim(),
+          evidence_quote: genericFbMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++,
+        clause
       );
     }
 
@@ -977,12 +1143,14 @@ export function analyzeDeterministic(
   rawSource: string,
   options?: {
     projectType?: ProjectType;
+    workflowMode?: WorkflowMode;
     ledgerId?: string;
     turnId?: number;
     maskedSource?: string;
   }
 ): TrackAResult {
   const turnId = options?.turnId ?? 0;
+  const workflowMode = options?.workflowMode;
   const detectedTypes = options?.projectType
     ? { primary: options.projectType, secondary: [] as ProjectType[] }
     : detectProjectTypes(rawSource);
@@ -996,6 +1164,9 @@ export function analyzeDeterministic(
     id: options?.ledgerId ?? "ledger_local",
     project_type: projectType,
     ...(secondaryTypes.length > 0 ? { secondary_types: secondaryTypes } : {}),
+    ...(workflowMode && workflowMode !== "new_project"
+      ? { workflow_mode: workflowMode }
+      : {}),
     turns: [
       {
         turn_id: turnId,
@@ -1038,7 +1209,11 @@ export function analyzeDeterministic(
     }
   }
 
-  const topBlockers = selectTopBlockers(statuses, projectType, { max: 7 });
+  const topBlockers = selectTopBlockers(statuses, projectType, {
+    max: 7,
+    workflowMode,
+    rawSource,
+  });
 
   return {
     ledger,

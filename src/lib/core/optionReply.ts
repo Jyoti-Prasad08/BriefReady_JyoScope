@@ -55,7 +55,8 @@ export function parseOptionReply(
     const question = questions[questionNumber - 1];
     const letter = match[2].toUpperCase() as OptionLetter;
     const opt = question.options?.find((o) => o.letter === letter);
-    const other = letter === "D";
+    const isFreeTextOther = !opt || /^something\s+else\b/i.test(opt.text.trim());
+    const other = letter === "D" && isFreeTextOther;
     const optionText =
       opt?.text ?? (other ? "Something else (please describe)" : "");
 

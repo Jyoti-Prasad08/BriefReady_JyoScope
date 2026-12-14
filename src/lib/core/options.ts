@@ -17,6 +17,16 @@ export const OPTION_FAMILIES: Record<OptionFamily, OptionFamilyDefinition> = {
       { letter: "D", text: "Something else (please describe)" },
     ],
   },
+  tone: {
+    family: "tone",
+    decision: "content",
+    options: [
+      { letter: "A", text: "Short, direct headlines & crisp 1-line bullets" },
+      { letter: "B", text: "Calm, informative & evidence-led (no hype)" },
+      { letter: "C", text: "Warm, conversational tone with a soft CTA" },
+      { letter: "D", text: "Share 1-2 copy examples you like" },
+    ],
+  },
   speed: {
     family: "speed",
     decision: "deadline",
@@ -61,7 +71,20 @@ export interface OptionQuestionSpec {
 }
 
 const STYLE_CUE_RE =
-  /\b(?:modern(?!\s+art\b)|clean(?!\s+(?:energy|water)\b)|sleek|minimal(?:ist)?|professional|premium|attractive|beautiful|user-friendly|simple(?!\s+interest\b))\b/i;
+  /\b(?:make\s+it\s+pop|pop(?!\s*(?:up|out|art|music|culture)\b|-up\b)|modern(?!\s+art\b)|clean\s+up|clean(?!\s+(?:energy|tech|room|beauty|water)\b)|sleek|minimal(?:ist)?|professional|premium|attractive|beautiful|user-friendly|simple(?!\s+interest\b)|fresh|better|elevate|vibe|wow|slick|snappy|eye-catching|classy|polished|vibrant|edgy|jazzy|stylish|catchy|luxury|thoda\s+aur\s+(?:acha|accha|achha)|accha\s+sa|achha\s+sa|acha\s+sa|mast|hatke|badiya|badhiya|solid(?!\s+(?:state|wood|gold|silver|oak|pine|color|colour|colors|colours|background)\b)|jhakaas|jhakas)\b/i;
+
+const STYLE_POP_ENERGY_RE =
+  /\b(?:make\s+it\s+pop|pop|wow|eye-catching|vibrant|edgy|jazzy|hatke|jhakaas|jhakas)\b/i;
+
+const STYLE_FRESH_RE = /\bfresh\b/i;
+
+const STYLE_IMPROVE_RE =
+  /\b(?:better|clean\s+up|elevate|vibe|slick|snappy|classy|polished|thoda\s+aur\s+(?:acha|accha|achha)|accha\s+sa|achha\s+sa|acha\s+sa|mast|badiya|badhiya|solid)\b/i;
+
+const TONE_CUE_RE = /\b(?:punchy|not\s+too\s+salesy|salesy|engaging)\b/i;
+
+const TEMPORAL_HEDGE_CUE_RE =
+  /\b(?:end\s+of\s+(?:the\s+)?(?:month|week)-?ish|[a-z0-9]+-ish|(?:month|week|day|soon|friday|monday|tuesday|wednesday|thursday|saturday|sunday)ish|sometime\s+(?:next\s+)?(?:week|month|soon)|(?:before|by|ahead\s+of)\s+(?:the\s+)?(?:board\s+meeting|team\s+meeting|client\s+meeting|meeting|conference|demo|presentation))\b/i;
 
 const SPEED_CUE_RE = /\b(?:quickly|asap|urgent(?:ly)?|soon|jaldi)\b/i;
 const SPEED_GUARD_RE = /\bfast\s+food\b/i;
@@ -77,10 +100,18 @@ function matchStyleQuote(text: string): string | null {
   if (!m) return null;
   const tail = text.slice(m.index);
   if (/^modern\s+art\b/i.test(tail)) return null;
+  if (/^pop[\s-]?(?:up|out|art|music|culture)\b/i.test(tail)) return null;
   return m[0];
 }
 
+function matchToneQuote(text: string): string | null {
+  const m = TONE_CUE_RE.exec(text);
+  return m ? m[0] : null;
+}
+
 function matchSpeedQuote(text: string): string | null {
+  const hedgeMatch = TEMPORAL_HEDGE_CUE_RE.exec(text);
+  if (hedgeMatch) return hedgeMatch[0];
   if (SPEED_GUARD_RE.test(text) && !SPEED_CUE_RE.test(text.replace(SPEED_GUARD_RE, " "))) {
     return null;
   }
@@ -133,6 +164,61 @@ export function formatOptionQuestionText(
   return lines.join("\n");
 }
 
+function getTailoredOptions(
+  family: OptionFamily,
+  exactQuote: string
+): QuestionOption[] {
+  if (family === "style") {
+    if (STYLE_POP_ENERGY_RE.test(exactQuote)) {
+      return [
+        { letter: "A", text: "Stronger contrast & bolder typography" },
+        { letter: "B", text: "Clearer headline/CTA hierarchy" },
+        { letter: "C", text: "Subtle hover/scroll motion" },
+        { letter: "D", text: "Share 1-2 reference examples" },
+      ];
+    }
+    if (STYLE_FRESH_RE.test(exactQuote)) {
+      return [
+        { letter: "A", text: "Updated color palette & modern typography" },
+        { letter: "B", text: "Cleaner layout with stronger visual hierarchy" },
+        { letter: "C", text: "Keep core brand colors, refresh icons & spacing" },
+        { letter: "D", text: "Share 1-2 reference examples" },
+      ];
+    }
+    if (STYLE_IMPROVE_RE.test(exactQuote)) {
+      return [
+        { letter: "A", text: "Sharper visual hierarchy & cleaner spacing" },
+        { letter: "B", text: "Tighter, clearer layout & section flow" },
+        { letter: "C", text: "Updated colors, typography, or polish" },
+        { letter: "D", text: "Share 1-2 reference examples" },
+      ];
+    }
+  } else if (family === "tone") {
+    if (/salesy/i.test(exactQuote)) {
+      return [
+        { letter: "A", text: "Calm, informative & evidence-led (no hype)" },
+        { letter: "B", text: "Conversational & helpful with a soft CTA" },
+        { letter: "C", text: "Short benefit bullets with clear facts" },
+        { letter: "D", text: "Share 1-2 copy examples you like" },
+      ];
+    }
+    return [
+      { letter: "A", text: "Short, direct headlines & crisp 1-line bullets" },
+      { letter: "B", text: "Bold hook + clear problem/solution takeaway" },
+      { letter: "C", text: "Warm, story-driven tone with strong CTA" },
+      { letter: "D", text: "Share 1-2 copy examples you like" },
+    ];
+  } else if (family === "speed" && TEMPORAL_HEDGE_CUE_RE.test(exactQuote)) {
+    return [
+      { letter: "A", text: "Confirm a hard target calendar date" },
+      { letter: "B", text: "Soft target — flexible by a few days if needed" },
+      { letter: "C", text: "Phased delivery: first draft early, final polish after" },
+      { letter: "D", text: "Waiting on internal/event date confirmation" },
+    ];
+  }
+  return OPTION_FAMILIES[family].options.map((o) => ({ ...o }));
+}
+
 export function buildOptionQuestion(
   decision: DecisionKey,
   vagueQuote: string | null,
@@ -146,6 +232,11 @@ export function buildOptionQuestion(
       (vagueQuote ? matchStyleQuote(vagueQuote) : null) ??
       (rawSource ? matchStyleQuote(rawSource) : null);
     if (exactQuote) family = "style";
+  } else if (decision === "content") {
+    exactQuote =
+      (vagueQuote ? matchToneQuote(vagueQuote) : null) ??
+      (rawSource ? matchToneQuote(rawSource) : null);
+    if (exactQuote) family = "tone";
   } else if (decision === "deadline") {
     exactQuote =
       (vagueQuote ? matchSpeedQuote(vagueQuote) : null) ??
@@ -161,8 +252,7 @@ export function buildOptionQuestion(
 
   if (!family || !exactQuote) return null;
 
-  const def = OPTION_FAMILIES[family];
-  const options = def.options.map((o) => ({ ...o }));
+  const options = getTailoredOptions(family, exactQuote);
   return {
     family,
     decision,

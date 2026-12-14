@@ -7,7 +7,12 @@ import { segmentText } from "@/lib/core/segmenter";
 import { analyzeDeterministic } from "@/lib/core/trackA";
 import { extractBlockedProposals } from "@/lib/core/verifier";
 import { extractWithGemini, type E2EGeminiFault } from "@/lib/llm/gemini";
-import { ProjectTypeSchema, type ProjectType } from "@/lib/schemas";
+import {
+  ProjectTypeSchema,
+  WorkflowModeSchema,
+  type ProjectType,
+  type WorkflowMode,
+} from "@/lib/schemas";
 import {
   checkIpRateLimit,
   detectPromptInjection,
@@ -42,6 +47,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     maskedText?: unknown;
     text?: unknown;
     projectType?: unknown;
+    workflowMode?: unknown;
     simulateOutage?: unknown;
   };
   try {
@@ -72,17 +78,32 @@ export async function POST(request: Request): Promise<NextResponse> {
     projectTypeOverride = parsedType.data;
   }
 
+  let workflowMode: WorkflowMode = "new_project";
+  if (body?.workflowMode !== undefined && body?.workflowMode !== null) {
+    const parsedMode = WorkflowModeSchema.safeParse(body.workflowMode);
+    if (!parsedMode.success) {
+      return NextResponse.json(
+        { error: "Invalid workflowMode." },
+        { status: 400 }
+      );
+    }
+    workflowMode = parsedMode.data;
+  }
+
   const simulateOutage = body?.simulateOutage === true;
   const injection = detectPromptInjection(maskedText);
 
   const trackA = analyzeDeterministic(maskedText, {
     projectType: projectTypeOverride,
+    workflowMode,
     maskedSource: maskedText,
   });
 
   if (simulateOutage) {
     assertSafetyInvariants(trackA.ledger);
-    const { draft, checklist, topBlockers } = buildBrief(trackA.ledger);
+    const { draft, checklist, topBlockers } = buildBrief(trackA.ledger, {
+      workflowMode,
+    });
     return NextResponse.json(
       {
         mode: "deterministic_fallback",
@@ -115,7 +136,9 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     if (!geminiRes.ok) {
       assertSafetyInvariants(trackA.ledger);
-      const { draft, checklist, topBlockers } = buildBrief(trackA.ledger);
+      const { draft, checklist, topBlockers } = buildBrief(trackA.ledger, {
+        workflowMode,
+      });
       return NextResponse.json(
         {
           mode: "deterministic_fallback",
@@ -149,13 +172,19 @@ export async function POST(request: Request): Promise<NextResponse> {
       projectType: projectTypeOverride ?? trackA.projectType,
       secondaryTypes: projectTypeOverride ? undefined : trackA.secondaryTypes,
     });
-    const { draft, checklist, topBlockers } = buildBrief(mergedLedger);
-    assertSafetyInvariants(mergedLedger, draft);
+    const ledgerWithMode =
+      workflowMode !== "new_project"
+        ? { ...mergedLedger, workflow_mode: workflowMode }
+        : mergedLedger;
+    const { draft, checklist, topBlockers } = buildBrief(ledgerWithMode, {
+      workflowMode,
+    });
+    assertSafetyInvariants(ledgerWithMode, draft);
 
     return NextResponse.json(
       {
         mode: "hybrid_verified",
-        ledger: mergedLedger,
+        ledger: ledgerWithMode,
         draft,
         checklist,
         topBlockers,
@@ -166,7 +195,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   } catch {
     assertSafetyInvariants(trackA.ledger);
-    const { draft, checklist, topBlockers } = buildBrief(trackA.ledger);
+    const { draft, checklist, topBlockers } = buildBrief(trackA.ledger, {
+      workflowMode,
+    });
     return NextResponse.json(
       {
         mode: "deterministic_fallback",
