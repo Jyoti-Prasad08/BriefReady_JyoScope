@@ -37,6 +37,10 @@ function ensureProductionBuild(): void {
 }
 
 export default async function winWebServerSetup(): Promise<() => Promise<void>> {
+  if (process.platform !== "win32") {
+    return async () => {};
+  }
+
   const reuseExisting = !process.env.CI;
   if (await isUrlReady(PROBE_URL)) {
     if (reuseExisting) {
