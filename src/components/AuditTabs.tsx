@@ -1,6 +1,12 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import {
+  formatCoverageBanner,
+  formatRiskRadarBanner,
+  formatTensionBanner,
+  getDefaultAuditPanelStates,
+} from "@/lib/auditPanels";
 import type { DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { TBC } from "@/lib/core/briefText";
 import { findUncoveredClauses } from "@/lib/core/coverage";
@@ -27,6 +33,7 @@ import type {
   CustomChecklistItem,
   SignOffPreferences,
 } from "@/lib/storage/drafts";
+import { AuditBannerCard } from "./AuditBannerCard";
 import { BlockedPanel } from "./BlockedPanel";
 import { BriefEditor } from "./BriefEditor";
 import { ChecklistPanel } from "./ChecklistPanel";
@@ -140,10 +147,13 @@ export function AuditTabs({
   onOpenScopeCreepCheck?: () => void;
 }) {
   const [secondaryDrawerOpen, setSecondaryDrawerOpen] = useState(false);
-  const [blockedPanelOpen, setBlockedPanelOpen] = useState(false);
-  const [coverageOpen, setCoverageOpen] = useState(false);
-  const [riskRadarOpen, setRiskRadarOpen] = useState(false);
-  const [tensionOpen, setTensionOpen] = useState(false);
+  const [panelOverrides, setPanelOverrides] = useState<{
+    key: string;
+    riskRadar?: boolean;
+    tension?: boolean;
+    coverage?: boolean;
+    blocked?: boolean;
+  }>({ key: "empty" });
 
   const uncoveredClauses = useMemo(
     () => (ledger ? findUncoveredClauses(ledger) : []),
@@ -171,6 +181,72 @@ export function AuditTabs({
       (d) => d.action === "CONFLICT_LOCK" && d.requires_user_resolution
     );
   }, [ledger]);
+
+  const panelDefaults = useMemo(
+    () =>
+      getDefaultAuditPanelStates({
+        commercialRisks,
+        scopeTensions,
+        uncoveredCount: uncoveredClauses.length,
+        unresolvedConflictsCount: unresolvedConflicts.length,
+        blockedByCodeCount: blockedByCode.length,
+      }),
+    [
+      commercialRisks,
+      scopeTensions,
+      uncoveredClauses.length,
+      unresolvedConflicts.length,
+      blockedByCode.length,
+    ]
+  );
+
+  const analysisKey = useMemo(() => {
+    if (!ledger) return "empty";
+    return ledger.turns
+      .map(
+        (t) =>
+          `${t.turn_id}:${t.raw_source.length}:${t.raw_source.slice(0, 24)}`
+      )
+      .join("|");
+  }, [ledger]);
+
+  const activeOverrides =
+    panelOverrides.key === analysisKey ? panelOverrides : { key: analysisKey };
+
+  const riskRadarOpen =
+    activeOverrides.riskRadar ?? panelDefaults.riskRadarExpanded;
+  const tensionOpen =
+    activeOverrides.tension ?? panelDefaults.tensionExpanded;
+  const coverageOpen =
+    activeOverrides.coverage ?? panelDefaults.coverageExpanded;
+  const blockedPanelOpen = activeOverrides.blocked ?? false;
+
+  const togglePanel = (
+    panel: "riskRadar" | "tension" | "coverage" | "blocked",
+    currentValue: boolean,
+    forceValue?: boolean
+  ) => {
+    setPanelOverrides((prev) => {
+      const base = prev.key === analysisKey ? prev : { key: analysisKey };
+      return {
+        ...base,
+        [panel]: forceValue !== undefined ? forceValue : !currentValue,
+      };
+    });
+  };
+
+  const riskBanner = useMemo(
+    () => formatRiskRadarBanner(commercialRisks),
+    [commercialRisks]
+  );
+  const tensionBanner = useMemo(
+    () => formatTensionBanner(scopeTensions),
+    [scopeTensions]
+  );
+  const coverageBanner = useMemo(
+    () => formatCoverageBanner(uncoveredClauses.length),
+    [uncoveredClauses.length]
+  );
 
   const readinessStats = useMemo(() => {
     if (!draft) {
@@ -252,13 +328,20 @@ export function AuditTabs({
     return (
       <section
         aria-label="Audit Results"
-        className="glass-surface-solid border-dashed p-8 text-center"
+        className="glass-surface-solid border-dashed p-6 text-left sm:p-8"
       >
-        <h2 className="text-base font-semibold text-[var(--ink-navy)]">
-          Ready to Audit Client Scope
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-blue)]">
+          Quick Start
+        </p>
+        <h2 className="mt-1 text-base font-semibold text-[var(--ink-navy)]">
+          Paste a client message or pick a sample, then Analyze
         </h2>
         <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
-          Pick one of the 6 sample presets or paste a client message to run the instant deterministic rules engine and verified AI audit.
+          Select one of the 6 sample presets in the composer (such as Short Vague, Detailed Bakery, or Hinglish WhatsApp) or paste your own request, then click{" "}
+          <span className="font-semibold text-[var(--ink-navy)]">
+            Audit Scope
+          </span>
+          .
         </p>
       </section>
     );
@@ -365,8 +448,8 @@ export function AuditTabs({
                 <span
                   className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                     p0Blockers.open === 0
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                      : "border-amber-300 bg-amber-50 text-amber-900"
+                      ? "border-[var(--status-confirmed-fg)]/35 bg-[var(--status-confirmed-bg)] text-[var(--status-confirmed-fg)]"
+                      : "border-[var(--status-unclear-fg)]/35 bg-[var(--status-unclear-bg)] text-[var(--status-unclear-fg)]"
                   }`}
                 >
                   Quote blockers open: {p0Blockers.open} of {p0Blockers.total}
@@ -375,12 +458,12 @@ export function AuditTabs({
                   <button
                     type="button"
                     onClick={() => {
-                      setBlockedPanelOpen(true);
+                      togglePanel("blocked", blockedPanelOpen, true);
                       document
                         .getElementById("blocked-by-code-panel")
                         ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
                     }}
-                    className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                    className="inline-flex items-center rounded-full border border-[var(--status-unclear-fg)]/35 bg-[var(--status-unclear-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-unclear-fg)] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B4FE0]"
                   >
                     Firewall blocked {blockedByCode.length} AI assumption
                     {blockedByCode.length === 1 ? "" : "s"} — inspect
@@ -388,15 +471,15 @@ export function AuditTabs({
                 )}
               </div>
 
-              <p className="mt-2.5 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 text-[11px] font-medium text-emerald-900">
+              <p className="mt-2.5 rounded-lg border border-[var(--status-confirmed-fg)]/25 bg-[var(--status-confirmed-bg)] px-3 py-1.5 text-[11px] font-medium text-[var(--status-confirmed-fg)]">
                 Safety checks live: {verifiedSpanCount}/{verifiedSpanCount} settled claims span-verified · 0 ungrounded digits · {piiMaskedCount} PII item(s) masked locally
               </p>
             </div>
 
-            {/* Active Conflict Cards */}
-            {unresolvedConflicts.length > 0 && (
+            {/* Active Conflict Cards (action-first, shown only when non-empty) */}
+            {panelDefaults.showConflicts && (
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-rose-900">
+                <h3 className="text-sm font-semibold text-[var(--status-conflict-fg)]">
                   Conflicts Requiring Resolution ({unresolvedConflicts.length})
                 </h3>
                 {unresolvedConflicts.map((action) => (
@@ -408,6 +491,17 @@ export function AuditTabs({
                   />
                 ))}
               </div>
+            )}
+
+            {/* Blocked by code (action-first, shown only when non-empty) */}
+            {panelDefaults.showBlockedByCode && (
+              <BlockedPanel
+                entries={blockedByCode}
+                usedAi={usedAi}
+                isOpen={blockedPanelOpen}
+                onToggle={() => togglePanel("blocked", blockedPanelOpen)}
+                panelId="blocked-by-code-panel"
+              />
             )}
 
             {/* Verified & Flagged Requirement Cards */}
@@ -438,7 +532,7 @@ export function AuditTabs({
                         onClick={() =>
                           onSelectRequirement(isSelected ? null : req.id)
                         }
-                        className={`flex min-h-[44px] w-full flex-col gap-1 rounded-xl border p-3 text-left transition-colors ${
+                        className={`flex min-h-[44px] w-full flex-col gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B4FE0] ${
                           isSelected
                             ? "border-[#2B4FE0] bg-[var(--ink-blue)]/5 ring-1 ring-[#2B4FE0]"
                             : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--ink-blue)]/50"
@@ -457,7 +551,7 @@ export function AuditTabs({
                         </div>
                         <p className="text-sm text-[var(--ink-navy)]">{mainLine}</p>
                         {req.verifierTrace.length > 0 && (
-                          <p className="text-[11px] text-amber-800">
+                          <p className="text-[11px] text-[var(--status-unclear-fg)]">
                             {req.verifierTrace
                               .map((code) =>
                                 explainTrace(code, req.evidence_quote)
@@ -478,7 +572,7 @@ export function AuditTabs({
                 Top Missing & Open Blockers ({topBlockers.length})
               </h3>
               {topBlockers.length === 0 ? (
-                <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
+                <p className="rounded-lg border border-[var(--status-confirmed-fg)]/30 bg-[var(--status-confirmed-bg)] p-3 text-xs font-medium text-[var(--status-confirmed-fg)]">
                   Zero open blockers — all 12 scope decisions are settled.
                 </p>
               ) : (
@@ -495,7 +589,7 @@ export function AuditTabs({
                           <span className="text-sm font-medium text-[var(--ink-navy)]">
                             {meta.label}
                           </span>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-[var(--ink-muted)]">
                             {meta.canonicalQuestion}
                           </p>
                         </div>
@@ -512,15 +606,19 @@ export function AuditTabs({
                   <button
                     type="button"
                     aria-expanded={secondaryDrawerOpen}
+                    aria-controls="secondary-open-decisions-panel"
                     onClick={() => setSecondaryDrawerOpen((v) => !v)}
-                    className="min-h-[44px] w-full rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 text-left text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
+                    className="min-h-[44px] w-full rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 text-left text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B4FE0]"
                   >
                     {secondaryDrawerOpen ? "Hide" : "Show"} secondary open decisions (
                     {readinessStats.secondaryMissing.length})
                   </button>
 
                   {secondaryDrawerOpen && (
-                    <ul className="mt-2 space-y-2">
+                    <ul
+                      id="secondary-open-decisions-panel"
+                      className="mt-2 space-y-2"
+                    >
                       {readinessStats.secondaryMissing.map((decision) => {
                         const meta = DECISION_RUBRIC[decision];
                         const status =
@@ -531,10 +629,10 @@ export function AuditTabs({
                             className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5"
                           >
                             <div>
-                              <span className="text-sm font-medium text-slate-800">
+                              <span className="text-sm font-medium text-[var(--ink-navy)]">
                                 {meta.label}
                               </span>
-                              <p className="text-xs text-slate-500">
+                              <p className="text-xs text-[var(--ink-muted)]">
                                 {meta.canonicalQuestion}
                               </p>
                             </div>
@@ -548,190 +646,142 @@ export function AuditTabs({
               )}
             </div>
 
-            {/* Collapsible Commercial Risk Radar */}
-            <section
-              aria-label="Commercial Risk Radar"
-              className="glass-surface-solid overflow-hidden"
-            >
-              <button
-                type="button"
-                aria-expanded={riskRadarOpen}
-                onClick={() => setRiskRadarOpen((v) => !v)}
-                className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-surface)]/70"
+            {/* Slim Collapsible Banners: Risk Radar, Tension Engine, Coverage Check */}
+            <div className="space-y-2.5">
+              <AuditBannerCard
+                ariaLabel="Commercial Risk Radar"
+                panelId="risk-radar-panel"
+                title={riskBanner.title}
+                badgeText={riskBanner.badgeText}
+                tone={riskBanner.tone}
+                isOpen={riskRadarOpen}
+                onToggle={() => togglePanel("riskRadar", riskRadarOpen)}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
-                    Commercial Risk Radar ({commercialRisks.length})
-                  </h3>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                      commercialRisks.some((r) => r.severity === "high")
-                        ? "border-rose-300 bg-rose-50 text-rose-800"
-                        : commercialRisks.some((r) => r.severity === "medium")
-                          ? "border-amber-300 bg-amber-50 text-amber-900"
-                          : "border-emerald-300 bg-emerald-50 text-emerald-800"
-                    }`}
-                  >
-                    {commercialRisks.some((r) => r.severity === "high")
-                      ? "High-Risk Terms Flagged"
-                      : commercialRisks.some((r) => r.severity === "medium")
-                        ? "Medium Risk"
-                        : "0 High/Medium Traps"}
-                  </span>
-                </div>
-                <span className="shrink-0 font-mono text-[11px] text-[var(--ink-muted)]">
-                  {riskRadarOpen ? "Hide" : "Show"}
-                </span>
-              </button>
-              {riskRadarOpen && (
-                <div className="border-t border-[var(--glass-border-subtle)] px-4 py-3">
-                  {commercialRisks.length === 0 ? (
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      No commercial traps detected.
-                    </p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {commercialRisks.map((risk) => (
-                        <li
-                          key={risk.id}
-                          className={`rounded-xl border p-3 text-xs ${
-                            risk.severity === "high"
-                              ? "border-rose-300 bg-rose-50/80 text-rose-950"
-                              : risk.severity === "medium"
-                                ? "border-amber-300 bg-amber-50/80 text-amber-950"
-                                : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 text-[var(--ink-navy)]"
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold">{risk.title}</span>
-                            <span className="rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
-                              {risk.severity}
-                              {risk.turnId !== null ? ` · Turn ${risk.turnId}` : ""}
-                            </span>
-                          </div>
-                          {risk.quote && (
-                            <p className="mt-1 font-medium">
-                              Client quote: &ldquo;{risk.quote}&rdquo;
-                            </p>
-                          )}
-                          <p className="mt-1 opacity-90">{risk.recommendation}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </section>
-
-            {/* Collapsible Schedule & Scope Tension Engine */}
-            <section
-              aria-label="Schedule and Scope Tension Engine"
-              className="glass-surface-solid overflow-hidden"
-            >
-              <button
-                type="button"
-                aria-expanded={tensionOpen}
-                onClick={() => setTensionOpen((v) => !v)}
-                className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-surface)]/70"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
-                    Schedule &amp; Scope Tension Engine ({scopeTensions.length})
-                  </h3>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                      scopeTensions.length > 0
-                        ? "border-amber-300 bg-amber-50 text-amber-900"
-                        : "border-emerald-300 bg-emerald-50 text-emerald-800"
-                    }`}
-                  >
-                    {scopeTensions.length > 0
-                      ? `${scopeTensions.length} Cross-Clause Tension(s)`
-                      : "No Cross-Clause Tensions"}
-                  </span>
-                </div>
-                <span className="shrink-0 font-mono text-[11px] text-[var(--ink-muted)]">
-                  {tensionOpen ? "Hide" : "Show"}
-                </span>
-              </button>
-              {tensionOpen && (
-                <div className="border-t border-[var(--glass-border-subtle)] px-4 py-3">
-                  {scopeTensions.length === 0 ? (
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      Timeline, asset handoffs, budget ceiling, and exclusions align without cross-clause strain.
-                    </p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {scopeTensions.map((tension) => (
-                        <li
-                          key={tension.id}
-                          className={`rounded-xl border p-3 text-xs ${
-                            tension.severity === "high"
-                              ? "border-rose-300 bg-rose-50/80 text-rose-950"
-                              : "border-amber-300 bg-amber-50/80 text-amber-950"
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold">{tension.title}</span>
-                            <span className="rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
-                              {tension.kind}
-                            </span>
-                          </div>
-                          <p className="mt-1">
-                            <span className="font-semibold">Clause A:</span> &ldquo;{tension.clauseAQuote}&rdquo; ·{" "}
-                            <span className="font-semibold">Clause B:</span> &ldquo;{tension.clauseBQuote}&rdquo;
+                {commercialRisks.length === 0 ? (
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    No commercial traps detected.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {commercialRisks.map((risk) => (
+                      <li
+                        key={risk.id}
+                        className={`rounded-xl border p-3 text-xs ${
+                          risk.severity === "high"
+                            ? "border-[var(--status-conflict-fg)]/35 bg-[var(--status-conflict-bg)] text-[var(--ink-navy)]"
+                            : risk.severity === "medium"
+                              ? "border-[var(--status-unclear-fg)]/35 bg-[var(--status-unclear-bg)] text-[var(--ink-navy)]"
+                              : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)]"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold">{risk.title}</span>
+                          <span
+                            className={`rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                              risk.severity === "high"
+                                ? "text-[var(--status-conflict-fg)]"
+                                : risk.severity === "medium"
+                                  ? "text-[var(--status-unclear-fg)]"
+                                  : "text-[var(--ink-muted)]"
+                            }`}
+                          >
+                            {risk.severity}
+                            {risk.turnId !== null ? ` · Turn ${risk.turnId}` : ""}
+                          </span>
+                        </div>
+                        {risk.quote && (
+                          <p className="mt-1 font-medium">
+                            Client quote: &ldquo;{risk.quote}&rdquo;
                           </p>
-                          <p className="mt-1 opacity-90">{tension.explanation}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </section>
+                        )}
+                        <p className="mt-1 text-[var(--ink-muted)]">
+                          {risk.recommendation}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </AuditBannerCard>
 
-            {uncoveredClauses.length > 0 && (
-              <div className="rounded-xl border border-amber-300 bg-amber-50/70">
-                <button
-                  type="button"
-                  aria-expanded={coverageOpen}
-                  onClick={() => setCoverageOpen((v) => !v)}
-                  className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-amber-950 hover:bg-amber-100/60"
-                >
-                  <span>
-                    Coverage check: {uncoveredClauses.length} request sentence
-                    {uncoveredClauses.length === 1 ? "" : "s"} had no extracted
-                    claim — review in original
-                  </span>
-                  <span className="shrink-0 font-mono text-[11px] text-amber-800">
-                    {coverageOpen ? "Hide" : "Show"}
-                  </span>
-                </button>
-                {coverageOpen && (
-                  <ul className="space-y-1.5 border-t border-amber-200 px-3.5 py-2.5">
+              <AuditBannerCard
+                ariaLabel="Schedule and Scope Tension Engine"
+                panelId="scope-tension-panel"
+                title={tensionBanner.title}
+                badgeText={tensionBanner.badgeText}
+                tone={tensionBanner.tone}
+                isOpen={tensionOpen}
+                onToggle={() => togglePanel("tension", tensionOpen)}
+              >
+                {scopeTensions.length === 0 ? (
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    Timeline, asset handoffs, budget ceiling, and exclusions align without cross-clause strain.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {scopeTensions.map((tension) => (
+                      <li
+                        key={tension.id}
+                        className={`rounded-xl border p-3 text-xs ${
+                          tension.severity === "high"
+                            ? "border-[var(--status-conflict-fg)]/35 bg-[var(--status-conflict-bg)] text-[var(--ink-navy)]"
+                            : "border-[var(--status-unclear-fg)]/35 bg-[var(--status-unclear-bg)] text-[var(--ink-navy)]"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold">{tension.title}</span>
+                          <span
+                            className={`rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                              tension.severity === "high"
+                                ? "text-[var(--status-conflict-fg)]"
+                                : "text-[var(--status-unclear-fg)]"
+                            }`}
+                          >
+                            {tension.kind}
+                          </span>
+                        </div>
+                        <p className="mt-1">
+                          <span className="font-semibold">Clause A:</span> &ldquo;{tension.clauseAQuote}&rdquo; ·{" "}
+                          <span className="font-semibold">Clause B:</span> &ldquo;{tension.clauseBQuote}&rdquo;
+                        </p>
+                        <p className="mt-1 text-[var(--ink-muted)]">
+                          {tension.explanation}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </AuditBannerCard>
+
+              <AuditBannerCard
+                ariaLabel="Coverage Check"
+                panelId="coverage-check-panel"
+                title={coverageBanner.title}
+                badgeText={coverageBanner.badgeText}
+                tone={coverageBanner.tone}
+                isOpen={coverageOpen}
+                onToggle={() => togglePanel("coverage", coverageOpen)}
+              >
+                {uncoveredClauses.length === 0 ? (
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    Every sentence in the client message mapped to an extracted claim or safety guard.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
                     {uncoveredClauses.map((clause) => (
                       <li
                         key={`${clause.turnId}_${clause.startChar}_${clause.endChar}`}
-                        className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-amber-200/80 bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--ink-navy)]"
+                        className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--ink-navy)]"
                       >
                         <span className="flex-1">{clause.text}</span>
-                        <span className="shrink-0 rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-muted)]">
+                        <span className="shrink-0 rounded border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-muted)]">
                           Turn {clause.turnId}
                         </span>
                       </li>
                     ))}
                   </ul>
                 )}
-              </div>
-            )}
-
-            <BlockedPanel
-              entries={blockedByCode}
-              usedAi={usedAi}
-              isOpen={blockedPanelOpen}
-              onToggle={() => setBlockedPanelOpen((v) => !v)}
-              panelId="blocked-by-code-panel"
-            />
+              </AuditBannerCard>
+            </div>
           </div>
         )}
 

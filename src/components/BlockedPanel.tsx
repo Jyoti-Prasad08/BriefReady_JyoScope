@@ -22,6 +22,8 @@ export function BlockedPanel({
   const open = isOpen !== undefined ? isOpen : internalOpen;
   const handleToggle = onToggle ?? (() => setInternalOpen((v) => !v));
 
+  const contentId = panelId ? `${panelId}-content` : "blocked-by-code-content";
+
   return (
     <section
       id={panelId}
@@ -31,8 +33,9 @@ export function BlockedPanel({
       <button
         type="button"
         aria-expanded={open}
+        aria-controls={contentId}
         onClick={handleToggle}
-        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-semibold text-[var(--ink-navy)] hover:bg-[var(--ink-blue)]/5"
+        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-semibold text-[var(--ink-navy)] hover:bg-[var(--ink-blue)]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2B4FE0]"
       >
         <span>Blocked by code ({entries.length})</span>
         <span className="text-[11px] font-medium text-[var(--ink-muted)]">
@@ -41,11 +44,14 @@ export function BlockedPanel({
       </button>
 
       {open && (
-        <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-700">
+        <div
+          id={contentId}
+          className="border-t border-[var(--glass-border-subtle)] px-4 py-3 text-xs text-[var(--ink-navy)]"
+        >
           {!usedAi ? (
-            <p className="text-slate-600">AI not used for this audit</p>
+            <p className="text-[var(--ink-muted)]">AI not used for this audit</p>
           ) : entries.length === 0 ? (
-            <p className="text-slate-600">Nothing blocked</p>
+            <p className="text-[var(--ink-muted)]">Nothing blocked</p>
           ) : (
             <ul className="space-y-2">
               {entries.map((entry, idx) => {
@@ -56,7 +62,7 @@ export function BlockedPanel({
                 return (
                   <li
                     key={`${entry.category}_${entry.code}_${idx}`}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 leading-relaxed text-slate-800"
+                    className="rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 py-2 leading-relaxed text-[var(--ink-navy)]"
                   >
                     AI said {label} is {entry.claimed_status}, quote{" "}
                     {quoteDisplay} -&gt; now {entry.result_status}: {sentence}
