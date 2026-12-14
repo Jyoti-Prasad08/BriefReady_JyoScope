@@ -651,6 +651,7 @@ export function AuditTabs({
               <AuditBannerCard
                 ariaLabel="Commercial Risk Radar"
                 panelId="risk-radar-panel"
+                testId="banner-risk-radar"
                 title={riskBanner.title}
                 badgeText={riskBanner.badgeText}
                 tone={riskBanner.tone}
@@ -706,6 +707,7 @@ export function AuditTabs({
               <AuditBannerCard
                 ariaLabel="Schedule and Scope Tension Engine"
                 panelId="scope-tension-panel"
+                testId="banner-tension"
                 title={tensionBanner.title}
                 badgeText={tensionBanner.badgeText}
                 tone={tensionBanner.tone}
@@ -755,6 +757,7 @@ export function AuditTabs({
               <AuditBannerCard
                 ariaLabel="Coverage Check"
                 panelId="coverage-check-panel"
+                testId="banner-coverage"
                 title={coverageBanner.title}
                 badgeText={coverageBanner.badgeText}
                 tone={coverageBanner.tone}

@@ -181,7 +181,7 @@ export function ChecklistPanel({
                           </span>
                         </label>
                       ) : (
-                        <div className="flex min-h-[44px] flex-1 items-center gap-2.5 text-sm text-slate-800">
+                        <div className="flex min-h-[44px] flex-1 items-center gap-2.5 text-sm text-[var(--ink-navy)]">
                           <StatusBadge variant="Excluded" />
                           <span>{item.displayText}</span>
                         </div>

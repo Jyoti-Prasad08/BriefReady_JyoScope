@@ -866,7 +866,7 @@ export function Workspace() {
             <button
               type="button"
               onClick={handleClearSavedData}
-              className="min-h-[44px] rounded-full border border-rose-300/80 bg-[var(--status-conflict-bg)] px-3.5 text-xs font-semibold text-[var(--status-conflict-fg)] hover:opacity-90"
+              className="min-h-[44px] rounded-full border border-rose-300/80 bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--status-conflict-fg)] hover:opacity-90"
             >
               Clear Saved Data
             </button>

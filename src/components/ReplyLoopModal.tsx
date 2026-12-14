@@ -367,7 +367,7 @@ export function ReplyLoopModal({
 
             <div className="space-y-2 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-800">
+                <span className="text-xs font-semibold text-[var(--ink-navy)]">
                   Deterministic Change-Order Reply
                 </span>
                 {onCopy && (
@@ -380,7 +380,7 @@ export function ReplyLoopModal({
                   </button>
                 )}
               </div>
-              <pre className="whitespace-pre-wrap font-sans text-xs text-slate-800">
+              <pre className="whitespace-pre-wrap font-sans text-xs text-[var(--ink-navy)]">
                 {creepReport.changeOrderReply}
               </pre>
             </div>
@@ -404,7 +404,7 @@ export function ReplyLoopModal({
           </div>
         ) : !preview ? (
           <div className="mt-4 space-y-3">
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between text-xs text-[var(--ink-muted)]">
               <span>
                 {replyPiiCount > 0
                   ? `${replyPiiCount} PII item(s) will be masked locally before API call.`
@@ -507,11 +507,11 @@ export function ReplyLoopModal({
                             {meta.label}
                           </span>
                         </div>
-                        <span className="font-mono text-xs text-slate-600">
+                        <span className="font-mono text-xs text-[var(--ink-muted)]">
                           Code: “{pick.code}”
                         </span>
                       </div>
-                      <p className="mt-1.5 text-xs text-slate-800">
+                      <p className="mt-1.5 text-xs text-[var(--ink-navy)]">
                         {pick.other
                           ? "Other (please describe) — not applied automatically."
                           : pick.optionText}

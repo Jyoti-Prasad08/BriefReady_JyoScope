@@ -17,6 +17,7 @@ const TONE_BADGE_CLASSES: Record<BannerTone, string> = {
 export function AuditBannerCard({
   ariaLabel,
   panelId,
+  testId,
   title,
   badgeText,
   tone,
@@ -26,6 +27,7 @@ export function AuditBannerCard({
 }: {
   ariaLabel: string;
   panelId: string;
+  testId?: string;
   title: string;
   badgeText: string;
   tone: BannerTone;
@@ -40,6 +42,7 @@ export function AuditBannerCard({
     >
       <button
         type="button"
+        data-testid={testId}
         aria-expanded={isOpen}
         aria-controls={panelId}
         onClick={onToggle}

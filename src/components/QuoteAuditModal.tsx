@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   auditQuoteDraft,
   type QuoteAuditResult,
@@ -53,16 +53,46 @@ export function QuoteAuditModal({
 }) {
   const [quoteText, setQuoteText] = useState("");
   const [result, setResult] = useState<QuoteAuditResult | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    closeButtonRef.current?.focus();
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onClose();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -84,7 +114,10 @@ export function QuoteAuditModal({
       aria-modal="true"
       aria-labelledby="quote-audit-modal-title"
     >
-      <div className="glass-surface-solid flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden shadow-2xl">
+      <div
+        ref={dialogRef}
+        className="glass-surface-solid flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden shadow-2xl"
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[var(--glass-border-subtle)] px-5 py-4">
           <div>
@@ -99,6 +132,7 @@ export function QuoteAuditModal({
             </p>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close modal"
@@ -114,7 +148,7 @@ export function QuoteAuditModal({
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="quote-draft-input"
-                className="text-xs font-semibold uppercase tracking-wide text-slate-600"
+                className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]"
               >
                 Your Draft Quote or Proposal
               </label>
@@ -137,7 +171,7 @@ export function QuoteAuditModal({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[11px] text-[var(--ink-muted)]">
               Runs locally in your browser — zero API calls, works offline.
             </span>
             <button

@@ -236,7 +236,7 @@ export function QuestionsPanel({
                 className="mt-2 w-full rounded-lg border border-slate-300 bg-[var(--bg-surface)] p-2.5 text-sm text-[var(--ink-navy)] focus:border-[var(--ink-blue)] focus:outline-none"
               />
                 {q.options && q.options.length > 0 && (
-                  <p className="mt-1 text-[11px] text-slate-500">
+                  <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
                     Options are examples only — none assumed until confirmed.
                   </p>
                 )}

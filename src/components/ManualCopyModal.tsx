@@ -92,6 +92,7 @@ export function ManualCopyModal({
         <textarea
           ref={textareaRef}
           readOnly
+          aria-label={title}
           value={text}
           rows={10}
           className="mt-4 w-full rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-3 font-mono text-xs text-[var(--ink-navy)] focus:border-[var(--ink-blue)] focus:outline-none"

@@ -74,7 +74,7 @@ export function ConflictCard({
       </div>
 
       {action.note && (
-        <p className="mt-1.5 text-xs text-rose-900">{action.note}</p>
+        <p className="mt-1.5 text-xs text-[var(--status-conflict-fg)]">{action.note}</p>
       )}
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
