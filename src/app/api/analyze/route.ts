@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildBrief } from "@/lib/core/briefBuilder";
 import { assertSafetyInvariants } from "@/lib/core/invariants";
 import { monotonicMerge, verifyTrackBProposals } from "@/lib/core/merge";
+import { maskWithOffsetMap } from "@/lib/core/privacy";
 import { segmentText } from "@/lib/core/segmenter";
 import { analyzeDeterministic } from "@/lib/core/trackA";
 import { extractBlockedProposals } from "@/lib/core/verifier";
@@ -31,6 +32,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   let body: {
     maskedText?: unknown;
+    text?: unknown;
     projectType?: unknown;
     simulateOutage?: unknown;
   };
@@ -40,14 +42,15 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const lengthCheck = validateInputLength(body?.maskedText);
+  const lengthCheck = validateInputLength(body?.maskedText ?? body?.text);
   if (!lengthCheck.ok) {
     return NextResponse.json(
       { error: lengthCheck.error },
       { status: lengthCheck.status }
     );
   }
-  const maskedText = lengthCheck.text;
+  // Never trust client-supplied maskedText: always enforce server-side PII masking.
+  const maskedText = maskWithOffsetMap(lengthCheck.text).maskedText;
 
   let projectTypeOverride: ProjectType | undefined;
   if (body?.projectType !== undefined && body?.projectType !== null) {

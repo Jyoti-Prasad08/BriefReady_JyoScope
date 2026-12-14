@@ -845,4 +845,144 @@ describe("Phase 2 — 5. API Route Handlers (/api/analyze & /api/reconcile-reply
       spy.mockRestore();
     }
   });
+
+  it("/api/analyze re-masks raw PII server-side even when client sends unmasked maskedText", async () => {
+    const rawEmail = "owner@sunrisebakery.in";
+    const rawPhone = "+91 98200 11223";
+    const rawUpi = "sunrise@okaxis";
+    let capturedPromptInput = "";
+
+    const spy = vi
+      .spyOn(geminiModule, "extractWithGemini")
+      .mockImplementationOnce(async (text) => {
+        capturedPromptInput = text;
+        return {
+          ok: true,
+          model: "gemini-3.5-flash-lite",
+          attempts: 1,
+          data: {
+            project_type: "website",
+            requirements: [
+              {
+                decision: "deliverable",
+                slot_key: "primary_deliverable",
+                proposed_status: "Confirmed",
+                facet: "requirement",
+                summary: "bakery website",
+                evidence_quote: "bakery website",
+                contradicts_slot_key: null,
+              },
+            ],
+          },
+        };
+      });
+
+    try {
+      const res = await analyzePost(
+        makeJsonRequest("http://localhost/api/analyze", {
+          maskedText: `Need a 4-page bakery website. Call ${rawPhone}, email ${rawEmail}, UPI ${rawUpi}.`,
+        })
+      );
+      expect(res.status).toBe(200);
+      expect(capturedPromptInput).not.toContain(rawEmail);
+      expect(capturedPromptInput).not.toContain(rawPhone);
+      expect(capturedPromptInput).not.toContain(rawUpi);
+      expect(capturedPromptInput).toContain("[EMAIL_1]");
+      expect(capturedPromptInput).toContain("[PHONE_1]");
+      expect(capturedPromptInput).toContain("[UPI_1]");
+
+      const data = await res.json();
+      const serialized = JSON.stringify(data);
+      expect(serialized).not.toContain(rawEmail);
+      expect(serialized).not.toContain(rawPhone);
+      expect(serialized).not.toContain(rawUpi);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("/api/reconcile-reply re-masks raw PII in maskedReplyText and existingDraft server-side", async () => {
+    const { ledger } = analyzeDeterministic("Build a 4-page dental clinic website.");
+    const rawEmail = "dr.kapoor@smilecare.in";
+    const rawPhone = "+91 98111 44556";
+    let capturedReplyInput = "";
+
+    const spy = vi
+      .spyOn(geminiModule, "extractWithGemini")
+      .mockImplementationOnce(async (text) => {
+        capturedReplyInput = text;
+        return {
+          ok: true,
+          model: "gemini-3.5-flash-lite",
+          attempts: 1,
+          data: {
+            project_type: "website",
+            requirements: [
+              {
+                decision: "budget",
+                slot_key: "project_budget",
+                proposed_status: "Confirmed",
+                facet: "constraint",
+                summary: "₹45,000",
+                evidence_quote: "₹45,000",
+                contradicts_slot_key: null,
+              },
+            ],
+          },
+        };
+      });
+
+    try {
+      const res = await reconcilePost(
+        makeJsonRequest("http://localhost/api/reconcile-reply", {
+          ledger,
+          maskedReplyText: `Budget is ₹45,000. Email ${rawEmail} or call ${rawPhone}.`,
+          existingDraft: {
+            ledger_id: ledger.id,
+            project_type: "website",
+            fields: {
+              content: {
+                decision: "content",
+                label: "Content & Copy",
+                value: `Send copy to ${rawEmail}`,
+                status: "Confirmed",
+                edited: true,
+                source_requirement_ids: [],
+              },
+            },
+            questions: [],
+            sign_off_text: "",
+            updated_at_turn: 0,
+          },
+        })
+      );
+      expect(res.status).toBe(200);
+      expect(capturedReplyInput).not.toContain(rawEmail);
+      expect(capturedReplyInput).not.toContain(rawPhone);
+      expect(capturedReplyInput).toContain("[EMAIL_1]");
+      expect(capturedReplyInput).toContain("[PHONE_1]");
+
+      const data = await res.json();
+      const serialized = JSON.stringify(data);
+      expect(serialized).not.toContain(rawEmail);
+      expect(serialized).not.toContain(rawPhone);
+      expect(data.previewDraft.fields.budget.status).toBe("Confirmed");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("SlidingWindowRateLimiter prunes expired IP buckets amortized without timers", () => {
+    const limiter = new SlidingWindowRateLimiter(15, 60_000);
+    const t0 = 1_000_000;
+    for (let i = 0; i < 120; i++) {
+      expect(limiter.check(`10.0.0.${i}`, t0).allowed).toBe(true);
+    }
+    expect(limiter.size).toBe(120);
+
+    // Advance past windowMs: next check triggers amortized sweep and removes all expired entries
+    const res = limiter.check("10.0.1.1", t0 + 60_001);
+    expect(res.allowed).toBe(true);
+    expect(limiter.size).toBe(1);
+  });
 });

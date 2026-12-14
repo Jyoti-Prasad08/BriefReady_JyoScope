@@ -14,6 +14,7 @@ import {
 import { DECISION_RUBRIC } from "@/lib/core/rubric";
 import { analyzeDeterministic } from "@/lib/core/trackA";
 import type { BlockedProposalEntry } from "@/lib/core/verifier";
+import type { WhatsAppCleanResult } from "@/lib/core/whatsapp";
 import type {
   DecisionKey,
   DraftQuestion,
@@ -33,9 +34,11 @@ import { AuditTabs, type AuditTabId } from "./AuditTabs";
 import { InputComposer, type ProjectTypeChoice } from "./InputComposer";
 import { copyWithFallback, ManualCopyModal } from "./ManualCopyModal";
 import { QuoteAuditModal } from "./QuoteAuditModal";
+import { ThemeToggle } from "./ThemeToggle";
 import {
   ReplyLoopModal,
   type ReconcilePreviewPayload,
+  type ReplyModalMode,
 } from "./ReplyLoopModal";
 import { VerbatimPane } from "./VerbatimPane";
 
@@ -175,6 +178,8 @@ export function Workspace() {
   const [mobileShowOriginal, setMobileShowOriginal] = useState(false);
 
   const [replyModalOpen, setReplyModalOpen] = useState(false);
+  const [replyModalMode, setReplyModalMode] = useState<ReplyModalMode>("diff");
+  const [scopeLocked, setScopeLocked] = useState(false);
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -745,6 +750,12 @@ export function Workspace() {
     setDraft({ ...draft, questions: next });
   };
 
+  const handleCleanWhatsApp = (cleaned: WhatsAppCleanResult) => {
+    showToast(
+      `Cleaned WhatsApp export (${cleaned.keptMessageCount} kept, ${cleaned.quarantinedMessageCount} quarantined)`
+    );
+  };
+
   const handleCopy = (text: string) => {
     void copyWithFallback(
       text,
@@ -810,13 +821,26 @@ export function Workspace() {
               <>
                 <button
                   type="button"
-                  onClick={() => setReplyModalOpen(true)}
+                  onClick={() => {
+                    setReplyModalMode("diff");
+                    setReplyModalOpen(true);
+                  }}
                   className="cta-blue-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
                 >
                   <span>Paste Client Reply</span>
-                  <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                  <span className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                     Turn {nextTurn}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyModalMode("creep");
+                    setReplyModalOpen(true);
+                  }}
+                  className="glass-surface-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+                >
+                  Scope-Creep Check
                 </button>
                 <button
                   type="button"
@@ -827,6 +851,8 @@ export function Workspace() {
                 </button>
               </>
             )}
+
+            <ThemeToggle />
 
             <button
               type="button"
@@ -942,6 +968,7 @@ export function Workspace() {
               simulateOutage={simulateOutage}
               onToggleOutage={setSimulateOutage}
               onAnalyze={handleAnalyze}
+              onCleanWhatsApp={handleCleanWhatsApp}
               isAnalyzing={isAnalyzing}
               hasResult={ledger !== null}
             />
@@ -991,6 +1018,13 @@ export function Workspace() {
               onCopy={handleCopy}
               blockedByCode={blockedByCode}
               usedAi={analysisMode === "hybrid_verified"}
+              scopeLocked={scopeLocked}
+              onToggleScopeLock={() => setScopeLocked((v) => !v)}
+              onOpenScopeCreepCheck={() => {
+                setScopeLocked(true);
+                setReplyModalMode("creep");
+                setReplyModalOpen(true);
+              }}
             />
           </div>
         </div>
@@ -999,12 +1033,15 @@ export function Workspace() {
       {/* Modals & Toasts */}
       <ReplyLoopModal
         isOpen={replyModalOpen}
+        initialMode={replyModalMode}
         apiLedger={apiLedger}
+        lockedLedger={ledger}
         existingDraft={draft}
         questions={draft?.questions ?? []}
         simulateOutage={simulateOutage}
         onClose={() => setReplyModalOpen(false)}
         onApply={handleApplyReplyDiff}
+        onCopy={handleCopy}
       />
 
       <QuoteAuditModal

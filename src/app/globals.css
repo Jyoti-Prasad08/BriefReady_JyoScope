@@ -29,13 +29,13 @@
   --accent-blue-hover: #1E3FD8;
 
   /* Semantic Status Tokens */
-  --status-confirmed-fg: #059669;
+  --status-confirmed-fg: #047857;
   --status-confirmed-bg: #ECFDF5;
-  --status-unclear-fg: #D97706;
+  --status-unclear-fg: #92400E;
   --status-unclear-bg: #FFFBEB;
   --status-excluded-fg: #475569;
   --status-excluded-bg: #F1F5F9;
-  --status-conflict-fg: #E11D48;
+  --status-conflict-fg: #BE123C;
   --status-conflict-bg: #FFF1F2;
 
   --background: var(--bg-canvas);
@@ -67,8 +67,8 @@
   --ink-on-slab: #F4F7FF;
   --ink-on-slab-muted: #C9D6FF;
 
-  --accent-blue: #3D63FF;
-  --accent-blue-hover: #5274FF;
+  --accent-blue: #2546D4;
+  --accent-blue-hover: #1E3FD8;
 
   --status-confirmed-fg: #34D399;
   --status-confirmed-bg: rgba(5, 150, 105, 0.18);
@@ -109,8 +109,8 @@
     --ink-on-slab: #F4F7FF;
     --ink-on-slab-muted: #C9D6FF;
 
-    --accent-blue: #3D63FF;
-    --accent-blue-hover: #5274FF;
+    --accent-blue: #2546D4;
+    --accent-blue-hover: #1E3FD8;
 
     --status-confirmed-fg: #34D399;
     --status-confirmed-bg: rgba(5, 150, 105, 0.18);

@@ -12,12 +12,18 @@ export function SignOffPanel({
   options,
   onChangeOptions,
   onCopy,
+  scopeLocked = false,
+  onToggleScopeLock,
+  onOpenScopeCreepCheck,
 }: {
   ledger: ScopeLedger;
   draftFields?: UserDraft["fields"];
   options: SignOffPreferences;
   onChangeOptions: (next: SignOffPreferences) => void;
   onCopy: (text: string) => void;
+  scopeLocked?: boolean;
+  onToggleScopeLock?: () => void;
+  onOpenScopeCreepCheck?: () => void;
 }) {
   const [maskPii, setMaskPii] = useState(true);
 
@@ -160,6 +166,40 @@ export function SignOffPanel({
       <pre className="whitespace-pre-wrap rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 font-mono text-xs leading-relaxed text-[var(--ink-navy)]">
         {displaySignOffText}
       </pre>
+
+      {onOpenScopeCreepCheck && (
+        <div className="print-hide flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-950">
+          <div>
+            <strong>Post-Sign-Off Scope-Creep Mode:</strong>{" "}
+            {scopeLocked
+              ? "Baseline scope is locked. Check any client follow-up message for unbudgeted additions or reopened exclusions without modifying the baseline."
+              : "Lock this signed-off brief, then check post-sign-off client follow-ups for scope creep."}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {onToggleScopeLock && (
+              <button
+                type="button"
+                aria-pressed={scopeLocked}
+                onClick={onToggleScopeLock}
+                className={`min-h-[44px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                  scopeLocked
+                    ? "border-emerald-600 bg-emerald-700 text-white"
+                    : "border-indigo-300 bg-white text-indigo-900 hover:border-indigo-500"
+                }`}
+              >
+                {scopeLocked ? "Scope Locked ✓" : "Lock Signed-Off Scope"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenScopeCreepCheck}
+              className="cta-blue-pill min-h-[44px] rounded-full px-4 text-xs font-semibold"
+            >
+              Check Follow-Up (Scope Creep)
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="print-hide flex flex-wrap justify-end gap-3">
         <button

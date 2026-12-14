@@ -149,7 +149,7 @@ export function ChecklistPanel({
             </div>
 
             {items.length === 0 ? (
-              <p className="mt-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-3 py-2.5 text-xs text-slate-500">
+              <p className="mt-3 rounded-lg border border-dashed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/60 px-3 py-2.5 text-xs text-[var(--ink-muted)]">
                 No items in {group.title.toLowerCase()} yet.
               </p>
             ) : (
@@ -159,22 +159,22 @@ export function ChecklistPanel({
                   return (
                     <li
                       key={item.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
                     >
                       {group.allowCheckboxes ? (
-                        <label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-3 text-sm text-slate-900">
+                        <label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-3 text-sm text-[var(--ink-navy)]">
                           <input
                             type="checkbox"
                             checked={isChecked}
                             onChange={() => onToggleCheck(item.id)}
-                            className="h-5 w-5 shrink-0 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                            className="h-5 w-5 shrink-0 rounded border-slate-300 text-[var(--ink-navy)] focus:ring-[var(--ink-blue)]"
                           />
                           <span
                             className={
-                              isChecked ? "line-through text-slate-400" : ""
+                              isChecked ? "line-through text-[var(--ink-muted)]" : ""
                             }
                           >
-                            <span className="font-medium text-slate-700">
+                            <span className="font-medium text-[var(--ink-muted)]">
                               {item.label}:
                             </span>{" "}
                             {item.displayText}
@@ -197,7 +197,7 @@ export function ChecklistPanel({
                             onRemoveItem(item.id, Boolean(item.isCustom))
                           }
                           aria-label={`Remove ${item.displayText}`}
-                          className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+                          className="min-h-[44px] min-w-[44px] rounded-lg border border-[var(--glass-border-subtle)] px-2.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-rose-50 hover:text-rose-700"
                         >
                           Remove
                         </button>
@@ -231,7 +231,7 @@ export function ChecklistPanel({
                 }}
                 placeholder={`Add ${group.title.toLowerCase()} item...`}
                 aria-label={`Add item to ${group.title}`}
-                className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-navy)] placeholder:text-slate-400 focus:border-[var(--ink-blue)] focus:outline-none"
               />
               <button
                 type="button"

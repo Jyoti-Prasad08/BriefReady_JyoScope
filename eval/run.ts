@@ -1235,7 +1235,7 @@ function buildReport(
   lines.push("");
   lines.push("### Known scope limits behind these numbers");
   lines.push("");
-  lines.push("- The eval set has 20 synthetic cases. It is not the Round 3 locked blind held-out set.");
+  lines.push(`- The eval set has ${dataset.cases.length} synthetic cases. It is not the Round 3 locked blind held-out set.`);
   lines.push("- `--mock` uses recorded model hypotheses; live Gemini variance is not represented in mock mode.");
   lines.push("- The deterministic guards are cue-based (English + Hinglish). Unseen slang, mixed scripts, or unusual punctuation can still evade a cue.");
   lines.push("- PII masking is regex-based. It covers common email, phone, UPI, URL, and ID shapes; it is not a formal DLP system.");

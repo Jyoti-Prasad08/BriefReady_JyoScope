@@ -5,11 +5,13 @@ import type { DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { TBC } from "@/lib/core/briefText";
 import { findUncoveredClauses } from "@/lib/core/coverage";
 import { explainTrace } from "@/lib/core/explainTrace";
+import { detectCommercialRisks } from "@/lib/core/riskRadar";
 import {
   DECISION_ORDER,
   DECISION_RUBRIC,
   quoteBlockers,
 } from "@/lib/core/rubric";
+import { analyzeScopeTensions } from "@/lib/core/tension";
 import type { BlockedProposalEntry } from "@/lib/core/verifier";
 import type {
   DecisionKey,
@@ -98,6 +100,9 @@ export function AuditTabs({
   onCopy,
   blockedByCode = [],
   usedAi = false,
+  scopeLocked = false,
+  onToggleScopeLock,
+  onOpenScopeCreepCheck,
 }: {
   activeTab: AuditTabId;
   onChangeTab: (tab: AuditTabId) => void;
@@ -129,6 +134,9 @@ export function AuditTabs({
   onCopy: (text: string) => void;
   blockedByCode?: BlockedProposalEntry[];
   usedAi?: boolean;
+  scopeLocked?: boolean;
+  onToggleScopeLock?: () => void;
+  onOpenScopeCreepCheck?: () => void;
 }) {
   const [secondaryDrawerOpen, setSecondaryDrawerOpen] = useState(false);
   const [blockedPanelOpen, setBlockedPanelOpen] = useState(false);
@@ -136,6 +144,16 @@ export function AuditTabs({
 
   const uncoveredClauses = useMemo(
     () => (ledger ? findUncoveredClauses(ledger) : []),
+    [ledger]
+  );
+
+  const commercialRisks = useMemo(
+    () => (ledger ? detectCommercialRisks(ledger) : []),
+    [ledger]
+  );
+
+  const scopeTensions = useMemo(
+    () => (ledger ? analyzeScopeTensions(ledger) : []),
     [ledger]
   );
 
@@ -372,6 +390,120 @@ export function AuditTabs({
               </p>
             </div>
 
+            {/* Commercial Risk Radar */}
+            <section
+              aria-label="Commercial Risk Radar"
+              className="glass-surface-solid p-4 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
+                  Commercial Risk Radar ({commercialRisks.length})
+                </h3>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                    commercialRisks.some((r) => r.severity === "high")
+                      ? "border-rose-300 bg-rose-50 text-rose-800"
+                      : commercialRisks.some((r) => r.severity === "medium")
+                        ? "border-amber-300 bg-amber-50 text-amber-900"
+                        : "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  }`}
+                >
+                  {commercialRisks.some((r) => r.severity === "high")
+                    ? "High-Risk Terms Flagged"
+                    : commercialRisks.some((r) => r.severity === "medium")
+                      ? "Medium Risk"
+                      : "0 High/Medium Traps"}
+                </span>
+              </div>
+              {commercialRisks.length === 0 ? (
+                <p className="text-xs text-[var(--ink-muted)]">
+                  No commercial traps detected.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {commercialRisks.map((risk) => (
+                    <li
+                      key={risk.id}
+                      className={`rounded-xl border p-3 text-xs ${
+                        risk.severity === "high"
+                          ? "border-rose-300 bg-rose-50/80 text-rose-950"
+                          : risk.severity === "medium"
+                            ? "border-amber-300 bg-amber-50/80 text-amber-950"
+                            : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 text-[var(--ink-navy)]"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">{risk.title}</span>
+                        <span className="rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
+                          {risk.severity}
+                          {risk.turnId !== null ? ` · Turn ${risk.turnId}` : ""}
+                        </span>
+                      </div>
+                      {risk.quote && (
+                        <p className="mt-1 font-medium">
+                          Client quote: &ldquo;{risk.quote}&rdquo;
+                        </p>
+                      )}
+                      <p className="mt-1 opacity-90">{risk.recommendation}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Cross-Clause Schedule & Scope Tension Engine */}
+            <section
+              aria-label="Schedule and Scope Tension Engine"
+              className="glass-surface-solid p-4 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
+                  Schedule &amp; Scope Tension Engine ({scopeTensions.length})
+                </h3>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                    scopeTensions.length > 0
+                      ? "border-amber-300 bg-amber-50 text-amber-900"
+                      : "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  }`}
+                >
+                  {scopeTensions.length > 0
+                    ? `${scopeTensions.length} Cross-Clause Tension(s)`
+                    : "No Cross-Clause Tensions"}
+                </span>
+              </div>
+              {scopeTensions.length === 0 ? (
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Timeline, asset handoffs, budget ceiling, and exclusions align without cross-clause strain.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {scopeTensions.map((tension) => (
+                    <li
+                      key={tension.id}
+                      className={`rounded-xl border p-3 text-xs ${
+                        tension.severity === "high"
+                          ? "border-rose-300 bg-rose-50/80 text-rose-950"
+                          : "border-amber-300 bg-amber-50/80 text-amber-950"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">{tension.title}</span>
+                        <span className="rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
+                          {tension.kind}
+                        </span>
+                      </div>
+                      <p className="mt-1">
+                        <span className="font-semibold">Clause A:</span> &ldquo;{tension.clauseAQuote}&rdquo; ·{" "}
+                        <span className="font-semibold">Clause B:</span> &ldquo;{tension.clauseBQuote}&rdquo;
+                      </p>
+                      <p className="mt-1 opacity-90">{tension.explanation}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
             {/* Active Conflict Cards */}
             {unresolvedConflicts.length > 0 && (
               <div className="space-y-3">
@@ -453,7 +585,7 @@ export function AuditTabs({
 
             {/* Top 5-7 Missing Blockers */}
             <div className="space-y-2.5">
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
                 Top Missing & Open Blockers ({topBlockers.length})
               </h3>
               {topBlockers.length === 0 ? (
@@ -468,10 +600,10 @@ export function AuditTabs({
                     return (
                       <li
                         key={decision}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/70 px-3 py-2.5"
                       >
                         <div>
-                          <span className="text-sm font-medium text-slate-900">
+                          <span className="text-sm font-medium text-[var(--ink-navy)]">
                             {meta.label}
                           </span>
                           <p className="text-xs text-slate-500">
@@ -492,7 +624,7 @@ export function AuditTabs({
                     type="button"
                     aria-expanded={secondaryDrawerOpen}
                     onClick={() => setSecondaryDrawerOpen((v) => !v)}
-                    className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-white px-3 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="min-h-[44px] w-full rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 text-left text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
                   >
                     {secondaryDrawerOpen ? "Hide" : "Show"} secondary open decisions (
                     {readinessStats.secondaryMissing.length})
@@ -507,7 +639,7 @@ export function AuditTabs({
                         return (
                           <li
                             key={decision}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5"
                           >
                             <div>
                               <span className="text-sm font-medium text-slate-800">
@@ -549,10 +681,10 @@ export function AuditTabs({
                     {uncoveredClauses.map((clause) => (
                       <li
                         key={`${clause.turnId}_${clause.startChar}_${clause.endChar}`}
-                        className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-amber-200/80 bg-white px-2.5 py-2 text-xs text-slate-800"
+                        className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-amber-200/80 bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--ink-navy)]"
                       >
                         <span className="flex-1">{clause.text}</span>
-                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                        <span className="shrink-0 rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-muted)]">
                           Turn {clause.turnId}
                         </span>
                       </li>
@@ -619,6 +751,9 @@ export function AuditTabs({
               options={signOffOptions}
               onChangeOptions={onChangeSignOffOptions}
               onCopy={onCopy}
+              scopeLocked={scopeLocked}
+              onToggleScopeLock={onToggleScopeLock}
+              onOpenScopeCreepCheck={onOpenScopeCreepCheck}
             />
           </div>
         )}

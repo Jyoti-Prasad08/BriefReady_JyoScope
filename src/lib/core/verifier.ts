@@ -79,7 +79,7 @@ const WEEKDAY_RE =
   /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 
 const CALENDAR_DATE_RE =
-  /\b(?:\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d{2}-\d{2})\b/i;
+  /\b(?:\d{1,2}(?:st|nd|rd|th)?(?:\s+of)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d{2}-\d{2})\b/i;
 
 const VAGUE_SPEED_RE =
   /\b(?:quickly|asap|soon|fast|urgent|urgently|immediately|early|jaldi)\b/i;
@@ -223,7 +223,7 @@ export function quoteSupportsDecision(
       );
     }
     case "deliverable": {
-      return /\b(?:website|site|web\s*app|mobile\s*app|app|application|portal|store|shop|landing|redesign|logo|branding|brand\s*identity|identity|ui|ux|prototype|figma|deck|brochure|platform|dashboard|system|tool|plugin|bot|module|software)\b/i.test(
+      return /\b(?:website|site|web\s*app|mobile\s*app|app|application|portal|store|shop|landing|redesign|logo|branding|brand\s*identity|identity|ui|ux|prototype|figma|deck|brochure|platform|dashboard|system|tool|plugin|bot|module|software|web\s*page|(?:careers|sales|product|campaign|event|promo|service|services|pricing|registration|booking|checkout)\s+page)\b/i.test(
         combined
       );
     }
