@@ -11,6 +11,7 @@ import {
   MILESTONE_PRESETS,
   type MilestonePresetId,
 } from "@/lib/core/milestones";
+import { DEFAULT_LOCALE, t, type Locale } from "@/lib/core/i18n";
 import { maskWithOffsetMap } from "@/lib/core/privacy";
 import {
   buildCanonicalScopeReceipt,
@@ -30,6 +31,7 @@ export function SignOffPanel({
   onToggleScopeLock,
   onOpenScopeCreepCheck,
   workflowMode,
+  locale,
 }: {
   ledger: ScopeLedger;
   draftFields?: UserDraft["fields"];
@@ -40,12 +42,19 @@ export function SignOffPanel({
   onToggleScopeLock?: () => void;
   onOpenScopeCreepCheck?: () => void;
   workflowMode?: WorkflowMode;
+  locale?: Locale;
 }) {
   const effectiveWorkflowMode: WorkflowMode =
     workflowMode ?? ledger.workflow_mode ?? "new_project";
   const isInternalTask = effectiveWorkflowMode === "internal_task";
+  const workspaceLocale: Locale = locale ?? DEFAULT_LOCALE;
+  const [signOffLocale, setSignOffLocale] = useState<Locale>(workspaceLocale);
   const [maskPii, setMaskPii] = useState(true);
   const [clientSafePreview, setClientSafePreview] = useState(false);
+
+  useEffect(() => {
+    setSignOffLocale(workspaceLocale);
+  }, [workspaceLocale]);
 
   const signOffText = useMemo(
     () =>
@@ -56,10 +65,11 @@ export function SignOffPanel({
           includeRevisions: options.includeRevisions,
           revisionsCount: options.revisionsCount,
           projectTitle: options.projectTitle,
+          locale: signOffLocale,
         },
         draftFields
       ),
-    [clientSafePreview, ledger, options, draftFields]
+    [clientSafePreview, ledger, options, draftFields, signOffLocale]
   );
 
   const displaySignOffText = useMemo(
@@ -171,7 +181,7 @@ export function SignOffPanel({
   const handleDownloadMd = () => {
     const rawTitle = options.projectTitle.trim() || "Project";
     const title = maskPii ? maskWithOffsetMap(rawTitle).maskedText : rawTitle;
-    const content = `# ${title} — Scope Sign-Off\n\n${displaySignOffText}\n`;
+    const content = `# ${title} — ${t(signOffLocale, "signOffTitle")}\n\n${displaySignOffText}\n`;
     downloadMarkdownFile("scope-signoff.md", content);
   };
 
@@ -219,6 +229,36 @@ export function SignOffPanel({
               }`}
             >
               Client-Safe Preview
+            </button>
+          </div>
+          <div
+            role="group"
+            aria-label={t(signOffLocale, "rLanguageLabel")}
+            className="inline-flex rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={signOffLocale === "en"}
+              onClick={() => setSignOffLocale("en")}
+              className={`min-h-[38px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                signOffLocale === "en"
+                  ? "bg-[#2B4FE0] text-white"
+                  : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+              }`}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              aria-pressed={signOffLocale === "hi"}
+              onClick={() => setSignOffLocale("hi")}
+              className={`min-h-[38px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                signOffLocale === "hi"
+                  ? "bg-[#2B4FE0] text-white"
+                  : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+              }`}
+            >
+              हिंदी/Hinglish
             </button>
           </div>
         </div>

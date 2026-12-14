@@ -9,7 +9,13 @@ import {
   type ClientAnswerInput,
   type DecodeClientLinkResult,
 } from "@/lib/core/clientLink";
-import { DEFAULT_LOCALE, isLocale, t, type Locale } from "@/lib/core/i18n";
+import {
+  DEFAULT_LOCALE,
+  formatI18nTemplate,
+  isLocale,
+  t,
+  type Locale,
+} from "@/lib/core/i18n";
 import { encryptRelayReply } from "@/lib/client/relayCrypto";
 import { copyWithFallback, ManualCopyModal } from "@/components/ManualCopyModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -174,7 +180,7 @@ export default function ClientAnswerPage() {
           <div className="flex items-center gap-2">
             <div
               role="group"
-              aria-label="Language"
+              aria-label={t(locale, "rLanguageLabel")}
               className="glass-surface-solid inline-flex min-h-[40px] items-center rounded-full p-0.5 text-xs font-semibold"
             >
               <button
@@ -218,7 +224,9 @@ export default function ClientAnswerPage() {
               {t(locale, "rInvalidTitle")}
             </h2>
             <p className="text-sm text-[var(--ink-muted)]">
-              {decoded?.error ?? t(locale, "rInvalidDefault")}
+              {locale === "hi"
+                ? t(locale, "rInvalidDefault")
+                : (decoded?.error ?? t(locale, "rInvalidDefault"))}
             </p>
             <p className="text-xs text-[var(--ink-muted)]">
               {t(locale, "rInvalidHint")}
@@ -275,7 +283,7 @@ export default function ClientAnswerPage() {
                     </p>
 
                     {hasOptions ? (
-                      <div className="space-y-2" role="group" aria-label={`Options for question ${q.n}`}>
+                      <div className="space-y-2" role="group" aria-label={formatI18nTemplate(t(locale, "rOptionsForQuestion"), { n: q.n })}>
                         {q.o!.map(([letter, text]) => {
                           const isSelected = selected?.letter === letter;
                           const code = `${q.n}${letter}`;
@@ -332,7 +340,9 @@ export default function ClientAnswerPage() {
                           htmlFor={`q-text-${q.n}`}
                           className="sr-only"
                         >
-                          Your answer for {q.l}
+                          {formatI18nTemplate(t(locale, "rAnswerFor"), {
+                            label: q.l,
+                          })}
                         </label>
                         <textarea
                           id={`q-text-${q.n}`}
@@ -389,13 +399,9 @@ export default function ClientAnswerPage() {
                     onClick={handleCopyReplyCode}
                     className="min-h-[48px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)] disabled:opacity-40"
                   >
-                    {locale === "en"
-                      ? copied
-                        ? "Copied reply code"
-                        : "Copy reply code"
-                      : copied
-                        ? t(locale, "rCopiedReplyCode")
-                        : t(locale, "rCopyReplyCode")}
+                    {copied
+                      ? t(locale, "rCopiedReplyCode")
+                      : t(locale, "rCopyReplyCode")}
                   </button>
                   {replyCode ? (
                     <a

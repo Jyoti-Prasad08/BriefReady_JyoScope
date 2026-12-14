@@ -1122,6 +1122,7 @@ export function AuditTabs({
               scopeLocked={scopeLocked}
               onToggleScopeLock={onToggleScopeLock}
               onOpenScopeCreepCheck={onOpenScopeCreepCheck}
+              locale={locale}
             />
           </div>
         )}

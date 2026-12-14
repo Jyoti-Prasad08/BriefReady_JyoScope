@@ -9,6 +9,7 @@ import {
   MAX_CLIENT_LINK_FRAGMENT_CHARS,
 } from "../src/lib/core/clientLink";
 import { applyOptionPick, parseOptionReply } from "../src/lib/core/optionReply";
+import { t } from "../src/lib/core/i18n";
 import { analyzeDeterministic } from "../src/lib/core/trackA";
 import type { DraftQuestion } from "../src/lib/schemas";
 
@@ -185,7 +186,8 @@ describe("P4 — Client answer links & option reply round-trip", () => {
 
   it("6. includes /r client answer page and workspace Generate client link action", () => {
     const rPage = readFileSync(path.join(ROOT, "src/app/r/page.tsx"), "utf8");
-    expect(rPage).toContain("Copy reply code");
+    expect(rPage).toContain('t(locale, "rCopyReplyCode")');
+    expect(t("en", "rCopyReplyCode")).toBe("Copy reply code");
     expect(rPage).toContain("decodeClientLinkFragment");
     expect(rPage).toContain("formatClientReplyCode");
 

@@ -1,3 +1,5 @@
+import type { DecisionKey } from "../schemas";
+
 export type Locale = "en" | "hi";
 
 export const DEFAULT_LOCALE: Locale = "en";
@@ -98,6 +100,27 @@ export const I18N_DICT = {
     workflowModeNewProject: "New Project",
     workflowModeRevisionFeedback: "Revision Feedback",
     workflowModeInternalTask: "Internal Task",
+    rLanguageLabel: "Language",
+    rOptionsForQuestion: "Options for question {n}",
+    rAnswerFor: "Your answer for {label}",
+    signOffTitle: "Scope Sign-Off",
+    signOffTitleClientSafe: "Project Scope Summary",
+    signOffTitleClientSafeSuffix: "Scope Summary",
+    signOffConfirmedHeading: "Confirmed Scope:",
+    signOffConfirmedEmpty: "No scope items confirmed yet.",
+    signOffExcludedHeading: "Explicitly Excluded:",
+    signOffExcludedNone: "None specified.",
+    signOffAddedHeading: "Added by builder, please confirm",
+    signOffTbcHeading: "To Be Confirmed:",
+    signOffAllConfirmed: "All 12 scope decisions confirmed.",
+    signOffRevisions: "Revisions: {count} rounds of revisions included.",
+    signOffAgreedHeading: "Agreed Scope:",
+    signOffAgreedEmpty: "No details confirmed yet.",
+    signOffNotIncludedHeading: "Not Included:",
+    signOffNotIncludedNone: "None listed.",
+    signOffAddedForConfirmHeading: "Added for Your Confirmation:",
+    signOffStillToConfirmHeading: "Still to Confirm:",
+    signOffEverythingConfirmed: "Everything needed is confirmed.",
   },
   hi: {
     appTitle: "BriefReady v3.0",
@@ -194,6 +217,27 @@ export const I18N_DICT = {
     workflowModeNewProject: "Naya Project",
     workflowModeRevisionFeedback: "Revision Feedback",
     workflowModeInternalTask: "Internal Task",
+    rLanguageLabel: "Bhasha",
+    rOptionsForQuestion: "Sawal {n} ke options",
+    rAnswerFor: "Aapka jawab: {label}",
+    signOffTitle: "Scope Sign-Off",
+    signOffTitleClientSafe: "Project Scope Summary",
+    signOffTitleClientSafeSuffix: "Scope Summary",
+    signOffConfirmedHeading: "Pakka Scope:",
+    signOffConfirmedEmpty: "Abhi tak koi scope item pakka nahi hua.",
+    signOffExcludedHeading: "Saaf taur par Shamil Nahi:",
+    signOffExcludedNone: "Kuch bhi nahi bataya gaya.",
+    signOffAddedHeading: "Builder ne joda, kripya confirm karein",
+    signOffTbcHeading: "Confirm Hona Baaki:",
+    signOffAllConfirmed: "Saare 12 scope decisions pakke hain.",
+    signOffRevisions: "Revisions: {count} round revisions shamil hain.",
+    signOffAgreedHeading: "Tay Scope:",
+    signOffAgreedEmpty: "Abhi tak koi detail pakki nahi hui.",
+    signOffNotIncludedHeading: "Shamil Nahi:",
+    signOffNotIncludedNone: "Koi list nahi.",
+    signOffAddedForConfirmHeading: "Aapki Confirmation ke liye Joda:",
+    signOffStillToConfirmHeading: "Abhi Confirm Karna Baaki:",
+    signOffEverythingConfirmed: "Zaroori sab kuch confirm hai.",
   },
 } as const satisfies Record<Locale, Record<string, string>>;
 
@@ -206,3 +250,31 @@ export function isLocale(value: unknown): value is Locale {
 export function t(locale: Locale, key: I18nKey): string {
   return I18N_DICT[locale][key];
 }
+
+export function formatI18nTemplate(
+  template: string,
+  vars: Record<string, string | number>
+): string {
+  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+    Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match
+  );
+}
+
+/**
+ * Deterministic Hinglish labels for the 12 rubric decisions.
+ * Hand-written templates only — never produced by an LLM.
+ */
+export const DECISION_LABEL_HI: Record<DecisionKey, string> = {
+  deliverable: "Deliverable",
+  pages_scope: "Pages aur Scope",
+  features: "Main Features",
+  exclusions: "Shamil Nahi",
+  deadline: "Target Deadline",
+  budget: "Budget",
+  content: "Content aur Copy",
+  assets_design: "Brand aur Design Style",
+  responsibilities: "Zimmedariyan",
+  platform_tech: "Platform aur Tools",
+  hosting_deploy: "Hosting aur Launch Setup",
+  terms_acceptance: "Acceptance aur Sign-Off",
+};
