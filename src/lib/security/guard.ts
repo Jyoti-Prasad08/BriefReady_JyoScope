@@ -11,17 +11,47 @@ export interface RateLimitResult {
 export class SlidingWindowRateLimiter {
   private readonly maxRequests: number;
   private readonly windowMs: number;
+  private readonly maxBuckets: number;
   private readonly buckets = new Map<string, number[]>();
+  private lastPrunedAt: number | null = null;
 
   constructor(
     maxRequests = RATE_LIMIT_MAX,
-    windowMs = RATE_LIMIT_WINDOW_MS
+    windowMs = RATE_LIMIT_WINDOW_MS,
+    maxBuckets = 10_000
   ) {
     this.maxRequests = maxRequests;
     this.windowMs = windowMs;
+    this.maxBuckets = maxBuckets;
+  }
+
+  get size(): number {
+    return this.buckets.size;
+  }
+
+  prune(now = Date.now()): number {
+    const cutoff = now - this.windowMs;
+    let removed = 0;
+    for (const [key, timestamps] of this.buckets) {
+      const active = timestamps.filter((ts) => ts > cutoff);
+      if (active.length === 0) {
+        this.buckets.delete(key);
+        removed += 1;
+      } else if (active.length !== timestamps.length) {
+        this.buckets.set(key, active);
+      }
+    }
+    return removed;
   }
 
   check(ip: string, now = Date.now()): RateLimitResult {
+    if (this.lastPrunedAt === null) {
+      this.lastPrunedAt = now;
+    } else if (now - this.lastPrunedAt >= this.windowMs || now < this.lastPrunedAt) {
+      this.prune(now);
+      this.lastPrunedAt = now;
+    }
+
     const key = ip || "unknown";
     const cutoff = now - this.windowMs;
     const timestamps = (this.buckets.get(key) ?? []).filter((ts) => ts > cutoff);
@@ -29,7 +59,12 @@ export class SlidingWindowRateLimiter {
     if (timestamps.length >= this.maxRequests) {
       const oldest = timestamps[0] ?? now;
       const retryAfterMs = Math.max(1_000, oldest + this.windowMs - now);
-      this.buckets.set(key, timestamps);
+      if (timestamps.length > 0) {
+        this.buckets.delete(key);
+        this.buckets.set(key, timestamps);
+      } else {
+        this.buckets.delete(key);
+      }
       return {
         allowed: false,
         remaining: 0,
@@ -38,6 +73,13 @@ export class SlidingWindowRateLimiter {
     }
 
     timestamps.push(now);
+    this.buckets.delete(key);
+    if (this.buckets.size >= this.maxBuckets) {
+      const oldestKey = this.buckets.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.buckets.delete(oldestKey);
+      }
+    }
     this.buckets.set(key, timestamps);
     return {
       allowed: true,
@@ -48,6 +90,7 @@ export class SlidingWindowRateLimiter {
 
   reset(): void {
     this.buckets.clear();
+    this.lastPrunedAt = null;
   }
 }
 

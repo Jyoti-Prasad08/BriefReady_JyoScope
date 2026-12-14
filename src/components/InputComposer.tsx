@@ -1,7 +1,13 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { maskWithOffsetMap } from "@/lib/core/privacy";
+import {
+  cleanWhatsAppExport,
+  detectWhatsAppExport,
+  parseWhatsAppExport,
+  type WhatsAppCleanResult,
+} from "@/lib/core/whatsapp";
 import type { ProjectType } from "@/lib/schemas";
 
 export type ProjectTypeChoice = "auto" | ProjectType;
@@ -69,6 +75,7 @@ export function InputComposer({
   simulateOutage,
   onToggleOutage,
   onAnalyze,
+  onCleanWhatsApp,
   isAnalyzing,
   hasResult,
 }: {
@@ -79,12 +86,62 @@ export function InputComposer({
   simulateOutage: boolean;
   onToggleOutage: (next: boolean) => void;
   onAnalyze: () => void;
+  onCleanWhatsApp?: (result: WhatsAppCleanResult) => void;
   isAnalyzing: boolean;
   hasResult: boolean;
 }) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [speakerOverrides, setSpeakerOverrides] = useState<
+    Record<string, boolean>
+  >({});
+
   const charCount = rawText.length;
   const overLimit = charCount > MAX_INPUT_CHARS;
   const canSubmit = rawText.trim().length > 0 && !overLimit && !isAnalyzing;
+
+  const waParsed = useMemo(() => {
+    if (!detectWhatsAppExport(rawText)) return null;
+    return parseWhatsAppExport(rawText);
+  }, [rawText]);
+
+  const allowedSpeakers = useMemo(() => {
+    if (!waParsed) return [];
+    const defaultSet = new Set(waParsed.defaultClientSpeakers);
+    return waParsed.speakers.filter((speaker) =>
+      speaker in speakerOverrides
+        ? speakerOverrides[speaker]
+        : defaultSet.has(speaker)
+    );
+  }, [waParsed, speakerOverrides]);
+
+  const handleToggleSpeaker = (speaker: string) => {
+    if (!waParsed) return;
+    const defaultIncluded = waParsed.defaultClientSpeakers.includes(speaker);
+    const currentIncluded =
+      speaker in speakerOverrides ? speakerOverrides[speaker] : defaultIncluded;
+    setSpeakerOverrides((prev) => ({
+      ...prev,
+      [speaker]: !currentIncluded,
+    }));
+  };
+
+  const handleApplyWhatsAppClean = () => {
+    const cleaned = cleanWhatsAppExport(rawText, { allowedSpeakers });
+    onChangeRawText(cleaned.cleanedText);
+    setSpeakerOverrides({});
+    onCleanWhatsApp?.(cleaned);
+  };
+
+  const handleWhatsAppFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    onChangeRawText(text);
+    setSpeakerOverrides({});
+    e.target.value = "";
+  };
 
   const piiSummary = useMemo(() => {
     if (!rawText) return { total: 0, breakdown: "" };
@@ -141,8 +198,8 @@ export function InputComposer({
         </span>
       </div>
 
-      {/* 6 Original Sample Presets */}
-      <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Sample presets">
+      {/* 6 Original Sample Presets + Local WhatsApp .txt Import */}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Sample presets">
         {SAMPLE_PRESETS.map((preset) => (
           <button
             key={preset.id}
@@ -159,7 +216,65 @@ export function InputComposer({
             </span>
           </button>
         ))}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".txt,text/plain"
+          onChange={handleWhatsAppFileUpload}
+          className="hidden"
+          aria-label="Upload WhatsApp chat export text file"
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="min-h-[44px] rounded-xl border border-dashed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)]"
+        >
+          Import WhatsApp .txt
+        </button>
       </div>
+
+      {waParsed && waParsed.speakers.length > 0 && (
+        <div
+          role="region"
+          aria-label="WhatsApp Export Cleaner and Speaker Quarantine"
+          className="mt-3 rounded-xl border border-emerald-300 bg-emerald-50/80 p-3 text-xs text-emerald-950"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <strong>WhatsApp Export Detected:</strong> Strip timestamps/system lines and quarantine non-client speakers locally before auditing.
+            </div>
+            <button
+              type="button"
+              onClick={handleApplyWhatsAppClean}
+              disabled={allowedSpeakers.length === 0}
+              className="min-h-[36px] rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40"
+            >
+              Clean &amp; Quarantine
+            </button>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="font-medium text-emerald-900">Speakers:</span>
+            {waParsed.speakers.map((speaker) => {
+              const included = allowedSpeakers.includes(speaker);
+              return (
+                <button
+                  key={speaker}
+                  type="button"
+                  aria-pressed={included}
+                  onClick={() => handleToggleSpeaker(speaker)}
+                  className={`min-h-[32px] rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                    included
+                      ? "border-emerald-600 bg-white text-emerald-900"
+                      : "border-amber-400 bg-amber-100 text-amber-900 line-through"
+                  }`}
+                >
+                  {speaker} ({included ? "Client" : "Quarantined"})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <textarea
         value={rawText}

@@ -3,6 +3,7 @@ import { buildBrief } from "@/lib/core/briefBuilder";
 import { assertSafetyInvariants } from "@/lib/core/invariants";
 import { reconcileTurn } from "@/lib/core/ledger";
 import { monotonicMerge, verifyTrackBProposals } from "@/lib/core/merge";
+import { maskWithOffsetMap } from "@/lib/core/privacy";
 import { segmentText } from "@/lib/core/segmenter";
 import { analyzeDeterministic } from "@/lib/core/trackA";
 import { extractWithGemini } from "@/lib/llm/gemini";
@@ -37,6 +38,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   let body: {
     ledger?: unknown;
     maskedReplyText?: unknown;
+    replyText?: unknown;
     existingDraft?: unknown;
     simulateOutage?: unknown;
   };
@@ -46,14 +48,17 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const lengthCheck = validateInputLength(body?.maskedReplyText);
+  const lengthCheck = validateInputLength(
+    body?.maskedReplyText ?? body?.replyText
+  );
   if (!lengthCheck.ok) {
     return NextResponse.json(
       { error: lengthCheck.error },
       { status: lengthCheck.status }
     );
   }
-  const maskedReplyText = lengthCheck.text;
+  // Never trust client-supplied maskedReplyText: always enforce server-side PII masking.
+  const maskedReplyText = maskWithOffsetMap(lengthCheck.text).maskedText;
 
   const parsedLedger = ScopeLedgerSchema.safeParse(body?.ledger);
   if (!parsedLedger.success) {
@@ -68,7 +73,28 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (body?.existingDraft !== undefined && body?.existingDraft !== null) {
     const parsedDraft = UserDraftSchema.safeParse(body.existingDraft);
     if (parsedDraft.success) {
-      existingDraft = parsedDraft.data;
+      const d = parsedDraft.data;
+      const maskedFields: UserDraft["fields"] = {};
+      for (const [key, field] of Object.entries(d.fields)) {
+        if (!field) continue;
+        maskedFields[key as keyof UserDraft["fields"]] = {
+          ...field,
+          value: field.value ? maskWithOffsetMap(field.value).maskedText : field.value,
+        };
+      }
+      existingDraft = {
+        ...d,
+        fields: maskedFields,
+        questions: d.questions.map((q) => ({
+          ...q,
+          vague_quote: q.vague_quote
+            ? maskWithOffsetMap(q.vague_quote).maskedText
+            : q.vague_quote,
+        })),
+        sign_off_text: d.sign_off_text
+          ? maskWithOffsetMap(d.sign_off_text).maskedText
+          : d.sign_off_text,
+      };
     }
   }
 

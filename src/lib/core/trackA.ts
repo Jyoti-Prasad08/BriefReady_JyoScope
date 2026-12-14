@@ -109,15 +109,18 @@ function slugifySlot(prefix: string, quote: string, fallbackIdx: number): string
   return slug ? `${prefix}_${slug}` : `${prefix}_${fallbackIdx}`;
 }
 
-const DELIVERABLE_GUARD_START_RE = /^(?:do\s+you|does\s+your|are\s+you)\b/i;
+const DELIVERABLE_GUARD_START_RE = /^(?:do\s+you|does\s+your|are\s+you|have\s+you)\b/i;
+const DELIVERABLE_THIRD_PARTY_RE =
+  /\b(?:my\s+(?:cousin|friend|brother|sister|uncle|aunt|partner|competitor|rival)|competitors?|rivals?|someone\s+else|already\s+(?:have|has|had)|currently\s+(?:have|has|using))\b/i;
 const DELIVERABLE_PRE_VERB_RE =
-  /\b(?:looking\s+for|need|want|build|make|create|design|require)\b/i;
+  /\b(?:looking\s+(?:for|to)|need(?:ed|s)?|want(?:s|ed)?|would\s+like|'d\s+like|build(?:ing)?|make|making|creat(?:e|ing)|design(?:ing)?|develop(?:ing)?|requir(?:e|ed|es|ing)|launch(?:ing)?|redesign(?:ing)?|revamp(?:ing)?|rebuild(?:ing)?|set\s*up|setting\s+up|add(?:ing)?|plan(?:ning)?\s+to)\b/i;
 const DELIVERABLE_POST_VERB_RE =
-  /\b(?:chahiye|banao|banwani\s+hai|karwana\s+hai)\b/i;
+  /\b(?:chahiye|chahie|banao|banana\s+hai|banwani\s+hai|banwana\s+hai|karwana\s+hai|karwani\s+hai|needed|required)\b/i;
 const DELIVERABLE_NOUN_RE =
-  /\b(?:portfolio\s+(?:web\s*site|website|site)|web\s*site|website|landing\s+page|mobile\s+app|web\s+app|brand\s+identity|site|portfolio|store|shop|app|brochure|logo|poster|packaging|dashboard|branding|portal|platform|redesign)\b/i;
+  /\b(?:portfolio\s+(?:web\s*site|website|site)|web\s*site|website|(?:landing|careers|sales|product|campaign|event|promo|service|services|pricing|registration)\s+page|mobile\s+app|web\s+app|brand\s+identity|site|portfolio|store|shop|app|brochure|logo|poster|packaging|dashboard|branding|portal|platform|redesign)\b/i;
+const DELIVERABLE_SPECIFIC_PAGE_RE = /\b(?:careers|landing)\s+page\b/i;
 const DELIVERABLE_SKIP_PREFIX_RE =
-  /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|the|some|my|our|your|their|we|i|you|they|need|want|build|make|create|design|require|looking|for|mujhe|hume|can|could|would|will|u|please|kindly|modern|clean|sleek|stylish|attractive|nice|good|great|best|premium|luxury|professional|fresh|catchy|minimal|minimalist|simple|new|internal)$/i;
+  /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|the|some|my|our|your|their|his|her|we|i|you|they|need|needed|needs|want|wants|wanted|would|like|build|building|make|making|create|creating|design|designing|develop|developing|require|required|requires|looking|for|mujhe|hume|can|could|will|u|please|kindly|modern|clean|sleek|stylish|attractive|nice|good|great|best|premium|luxury|professional|fresh|catchy|minimal|minimalist|simple|basic|complete|full|custom|dedicated|separate|new|internal|to|of|in|on|at|by|from|with|and|or|as|is|are|was|were|be|being|been|has|have|had|do|does|did|get|getting|having|also|plus|just|only|really|very|updating|update|launching|launch|redesigning|redesign|revamping|revamp|rebuilding|rebuild|setting|setup|set|up|plan|planning)$/i;
 const DELIVERABLE_LEADING_FILLER_RE =
   /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|please|kindly)\b[,\s]*/i;
 const DELIVERABLE_TRAIL_STOP_RE =
@@ -136,47 +139,90 @@ function tightenDeliverableQuote(matched: string): string {
   return tightened;
 }
 
-function extractDeliverableQuote(clauseText: string): string | null {
+function collectDomainPrefixStart(before: string, nounStart: number): number {
+  const pageScopeMatch =
+    /(?:\b\d+(?:-|\s)?pages?(?:\s+[A-Za-z0-9-]+){0,2}\s+)$/i.exec(before);
+  if (pageScopeMatch) {
+    return nounStart - pageScopeMatch[0].trimStart().length;
+  }
+
+  let cursor = before.length;
+  let quoteStart = nounStart;
+  for (let count = 0; count < 3; count++) {
+    const sub = before.slice(0, cursor);
+    const tokenMatch = /([A-Za-z0-9-]+)\s+$/.exec(sub);
+    if (!tokenMatch) break;
+    const token = tokenMatch[1];
+    if (DELIVERABLE_SKIP_PREFIX_RE.test(token) || /^\d+$/.test(token)) {
+      break;
+    }
+    const tokenStartInBefore = sub.length - tokenMatch[0].length;
+    if (tokenStartInBefore > 0 && /[,:;\/]/.test(before[tokenStartInBefore - 1])) {
+      break;
+    }
+    quoteStart = nounStart - (before.length - tokenStartInBefore);
+    cursor = tokenStartInBefore;
+  }
+  return quoteStart;
+}
+
+function extractDeliverableQuote(clause: Clause): string | null {
+  if (
+    clause.role === "context" ||
+    clause.role === "question" ||
+    clause.role === "instruction" ||
+    clause.role === "exclusion" ||
+    clause.isHandoff
+  ) {
+    return null;
+  }
+  const clauseText = clause.text;
   const trimmed = clauseText.trim();
-  if (!trimmed || DELIVERABLE_GUARD_START_RE.test(trimmed)) {
+  if (
+    !trimmed ||
+    DELIVERABLE_GUARD_START_RE.test(trimmed) ||
+    DELIVERABLE_THIRD_PARTY_RE.test(trimmed)
+  ) {
     return null;
   }
 
   const preVerb = DELIVERABLE_PRE_VERB_RE.exec(clauseText);
   const postVerb = DELIVERABLE_POST_VERB_RE.exec(clauseText);
   if (!preVerb && !postVerb) {
-    return null;
+    if (
+      clause.role !== "request" ||
+      /\b(?:has|have|had)\s+(?:a|an|the)\b/i.test(trimmed)
+    ) {
+      return null;
+    }
   }
 
-  const searchStart = preVerb ? preVerb.index + preVerb[0].length : 0;
-  const searchEnd =
-    !preVerb && postVerb ? postVerb.index : clauseText.length;
-  const windowText = clauseText.slice(searchStart, searchEnd);
-  const nounMatch = DELIVERABLE_NOUN_RE.exec(windowText);
+  let searchStart = 0;
+  let searchEnd = !preVerb && postVerb ? postVerb.index : clauseText.length;
+  let nounMatch: RegExpExecArray | null = null;
+
+  if (preVerb) {
+    const afterPreStart = preVerb.index + preVerb[0].length;
+    const afterPreMatch = DELIVERABLE_NOUN_RE.exec(clauseText.slice(afterPreStart));
+    if (afterPreMatch) {
+      searchStart = afterPreStart;
+      searchEnd = clauseText.length;
+      nounMatch = afterPreMatch;
+    }
+  }
+  if (!nounMatch) {
+    searchStart = 0;
+    searchEnd = !preVerb && postVerb ? postVerb.index : clauseText.length;
+    nounMatch = DELIVERABLE_NOUN_RE.exec(clauseText.slice(searchStart, searchEnd));
+  }
   if (!nounMatch) {
     return null;
   }
 
   const nounStart = searchStart + nounMatch.index;
   const nounEnd = nounStart + nounMatch[0].length;
-  let quoteStart = nounStart;
-
   const before = clauseText.slice(searchStart, nounStart);
-  // Check for page-count scope + domain tokens right before the deliverable noun (e.g. "4-page clinic ")
-  const pageScopeMatch =
-    /(?:\b\d+(?:-|\s)?pages?(?:\s+[A-Za-z0-9-]+){0,2}\s+)$/i.exec(before);
-  if (pageScopeMatch) {
-    quoteStart = nounStart - pageScopeMatch[0].trimStart().length;
-  } else {
-    // Up to one preceding platform/domain token if it isn't filler or vague style
-    const oneTokenMatch = /([A-Za-z0-9-]+)\s+$/.exec(before);
-    if (
-      oneTokenMatch &&
-      !DELIVERABLE_SKIP_PREFIX_RE.test(oneTokenMatch[1])
-    ) {
-      quoteStart = nounStart - oneTokenMatch[0].length;
-    }
-  }
+  const quoteStart = collectDomainPrefixStart(before, nounStart);
 
   let quoteEnd = nounEnd;
   const after = clauseText.slice(nounEnd);
@@ -211,11 +257,16 @@ const PAGE_NAMES_RE =
   /\b(?:(?:home|about|contact|menu|gallery|pricing|services|faq|catalog|catalogue|cart|checkout|profile|settings|admin)\s+(?:and\s+)?(?:home|about|contact|menu|gallery|pricing|services|faq|catalog|catalogue|cart|checkout|profile|settings|admin\s+)?pages?|home\s+and\s+menu\s+pages?)\b/i;
 
 const FEATURE_PATTERNS: readonly RegExp[] = [
+  /\bonline\s+appointment\s+booking\b/i,
   /\bappointment\s+booking\b/i,
   /\bWhatsApp\s+(?:chat|integration|button|notifications?|alerts?)\b/i,
   /\bonline\s+(?:ordering|booking|checkout|payments?)\b/i,
+  /\b(?:sms|email|whatsapp|automated|appointment)\s+reminders?\b/i,
   /\border\s+inquiry\s+form\b/i,
   /\bcontact\s+form\b/i,
+  /\b(?:admission|registration|enquiry|inquiry|application)\s+forms?\b/i,
+  /\b(?:class\s+)?timetable\b/i,
+  /\btrainer\s+profiles?\b/i,
   /\b(?:card|upi|razorpay|stripe)\s+payment(?:s)?\b/i,
   /\b(?:user\s+)?(?:login|signup|authentication|auth)\b/i,
   /\bpush\s+notifications?\b/i,
@@ -239,7 +290,7 @@ const DEADLINE_HINT_RE =
   /\d|\b(?:asap|quickly|urgently|immediately|jaldi|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 
 const DEADLINE_CONCRETE_GLOBAL_RE =
-  /(?:\b(?:by|before|on|deadline(?:\s+is)?|launching(?:\s+(?:by|on))?|launch(?:\s+date)?(?:\s+(?:is|by|on))?|go\s+live(?:\s+date)?(?:\s+(?:is|by|on))?|(?:target|delivery|completion|due)\s+date(?:\s+is)?|within|in)\s+(?:\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d+\s*(?:[-–]\s*\d+\s*)?(?:days?|weeks?|months?))|~?\d+\s*(?:days?|weeks?|months?)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:asap|quickly|urgently|immediately|jaldi)\b)/gi;
+  /(?:\b(?:by|before|on|deadline(?:\s+is)?|launching(?:\s+(?:by|on))?|launch(?:\s+date)?(?:\s+(?:is|by|on))?|go\s+live(?:\s+date)?(?:\s+(?:is|by|on))?|(?:target|delivery|completion|due)\s+date(?:\s+is)?|within|in)\s+(?:\d{1,2}(?:st|nd|rd|th)?(?:\s+of)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d+\s*(?:[-–]\s*\d+\s*)?(?:days?|weeks?|months?))|~?\d+\s*(?:days?|weeks?|months?)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:asap|quickly|urgently|immediately|jaldi)\b)/gi;
 
 const VAGUE_FESTIVAL_DEADLINE_RE =
   /\b(?:(?:before|by|after)\s+(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)|(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)\s+(?:se\s+pehle|ke\s+pehle|ke\s+baad|tak))\b/i;
@@ -251,6 +302,9 @@ const BUDGET_GLOBAL_RE =
   /(?:\b(?:around|approx(?:imately)?|roughly|lagbhag|kareeb)\s+)?(?:\b(?:budget|cost|price|pay|spend)(?:\s+(?:is|of|cap|at|for|around|approx(?:imately)?|roughly|lagbhag|kareeb|up\s*to|upto|at\s+most|under|below|less\s+than|no\s+more\s+than|max(?:imum)?))?\s+(?:[₹$€£]\s*|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?|(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*))\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?(?:\s*(?:[-–]|to\b)\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|crores|cr))?)?/gi;
 
 const STATIC_ONLY_RE = /\bstatic\b[^.;!?]*\bonly\b/i;
+
+const CONCRETE_DESIGN_RE =
+  /\b(?:figma|adobe\s+xd|sketch|canva|illustrator|photoshop|psd|wireframes?|style\s+guide|color\s+palette)\b/i;
 
 const VAGUE_DESIGN_RE =
   /\b(?:modern(?!\s+art\b)(?:\s+and\s+clean)?|clean(?!\s+(?:energy|water)\b)(?:\s+and\s+modern)?|sleek|minimalist|brand\s+guidelines|have\s+a\s+logo|need\s+a\s+logo)\b/i;
@@ -265,7 +319,9 @@ const HOSTING_RE =
   /\b(?:godaddy|cloudflare|vercel|aws|cpanel|hosting|domain\s+setup|ssl|dns)\b/i;
 
 const TERMS_RE =
-  /\b(?:\d+\s+rounds?\s+of\s+revisions?|revisions?|milestone|advance|deposit|sign-?off|warranty)\b/i;
+  /\b(?:(?:max(?:imum)?|up\s*to)\s+\d+\s+(?:revision\s+)?rounds?(?:\s+of\s+revisions?)?|\d+\s+(?:revision\s+)?rounds?(?:\s+of\s+revisions?)?|revisions?|milestone|advance|deposit|sign-?off|warranty)\b/i;
+const UNLIMITED_REVISIONS_GUARD_RE =
+  /\b(?:unlimited|endless|infinite)\s+(?:\w+\s+){0,2}revisions?\b/i;
 
 const OBLIGATION_VERB_RE =
   /\b(?:must|need\s+to|needs\s+to|should|has\s+to|have\s+to|required|mandatory)\b/i;
@@ -386,7 +442,7 @@ export function extractTrackARequirements(
     }
 
     // 3. Deliverable
-    const delivQuote = extractDeliverableQuote(text);
+    const delivQuote = extractDeliverableQuote(clause);
     if (delivQuote) {
       matchedCategories++;
       pushVerified(
@@ -407,6 +463,38 @@ export function extractTrackARequirements(
         seq++,
         clause
       );
+    }
+    if (
+      clause.role === "request" &&
+      !clause.isHandoff &&
+      !DELIVERABLE_THIRD_PARTY_RE.test(text)
+    ) {
+      const specPage = DELIVERABLE_SPECIFIC_PAGE_RE.exec(text);
+      if (
+        specPage &&
+        (!delivQuote ||
+          !delivQuote.toLowerCase().includes(specPage[0].toLowerCase()))
+      ) {
+        matchedCategories++;
+        pushVerified(
+          results,
+          seenKeys,
+          rawSource,
+          {
+            decision: "deliverable",
+            slot_key: slugifySlot("deliv", specPage[0], clause.index),
+            proposed_status: "Confirmed",
+            facet: "requirement",
+            summary: specPage[0].trim(),
+            evidence_quote: specPage[0].trim(),
+            contradicts_slot_key: null,
+          },
+          clauses,
+          turnId,
+          seq++,
+          clause
+        );
+      }
     }
 
     const hasDigit = /\d/.test(text);
@@ -612,7 +700,29 @@ export function extractTrackARequirements(
       }
     }
 
-    // 8. Brand & Design Assets / Vague design terms
+    // 8. Brand & Design Assets / Tools / Vague design terms
+    const concreteDesignMatch = CONCRETE_DESIGN_RE.exec(text);
+    if (concreteDesignMatch) {
+      matchedCategories++;
+      pushVerified(
+        results,
+        seenKeys,
+        rawSource,
+        {
+          decision: "assets_design",
+          slot_key: slugifySlot("design", concreteDesignMatch[0], clause.index),
+          proposed_status: "Confirmed",
+          facet: "requirement",
+          summary: concreteDesignMatch[0].trim(),
+          evidence_quote: concreteDesignMatch[0].trim(),
+          contradicts_slot_key: null,
+        },
+        clauses,
+        turnId,
+        seq++,
+        clause
+      );
+    }
     const designMatch = VAGUE_DESIGN_RE.exec(text);
     if (designMatch) {
       matchedCategories++;
@@ -706,7 +816,13 @@ export function extractTrackARequirements(
 
     // 12. Terms & Acceptance
     const termsMatch = TERMS_RE.exec(text);
-    if (termsMatch) {
+    if (
+      termsMatch &&
+      !(
+        UNLIMITED_REVISIONS_GUARD_RE.test(text) &&
+        /^revisions?$/i.test(termsMatch[0].trim())
+      )
+    ) {
       matchedCategories++;
       pushVerified(
         results,
@@ -723,7 +839,8 @@ export function extractTrackARequirements(
         },
         clauses,
         turnId,
-        seq++
+        seq++,
+        clause
       );
     }
 
