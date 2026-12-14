@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   decodeClientLinkFragment,
+  encodeClientReplyFragment,
   formatClientReplyCode,
   type ClientAnswerInput,
   type DecodeClientLinkResult,
@@ -37,6 +38,19 @@ export default function ClientAnswerPage() {
     () => formatClientReplyCode(questions, answers),
     [questions, answers]
   );
+
+  const replyFragment = useMemo(
+    () => encodeClientReplyFragment(replyCode),
+    [replyCode]
+  );
+
+  const workspaceReturnHref = replyFragment
+    ? `/workspace${replyFragment}`
+    : "/workspace";
+
+  const whatsappHref = replyCode
+    ? `https://wa.me/?text=${encodeURIComponent(replyCode)}`
+    : "";
 
   const answeredCount = useMemo(
     () =>
@@ -265,16 +279,52 @@ export default function ClientAnswerPage() {
                 <p className="text-xs text-[var(--ink-muted)]">
                   {copied
                     ? "Copied! Paste this reply code back in your chat."
-                    : "Copy and paste this code back to confirm your answers."}
+                    : "Copy, send via WhatsApp, or return answers directly to the workspace."}
                 </p>
-                <button
-                  type="button"
-                  disabled={!replyCode}
-                  onClick={handleCopyReplyCode}
-                  className="cta-blue-pill min-h-[48px] w-full rounded-full px-6 text-sm font-semibold disabled:opacity-40 sm:w-auto"
-                >
-                  {copied ? "Copied reply code" : "Copy reply code"}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!replyCode}
+                    onClick={handleCopyReplyCode}
+                    className="min-h-[48px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)] disabled:opacity-40"
+                  >
+                    {copied ? "Copied reply code" : "Copy reply code"}
+                  </button>
+                  {replyCode ? (
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-emerald-500/50 bg-emerald-600/10 px-5 text-sm font-semibold text-emerald-700 hover:bg-emerald-600/20 dark:text-emerald-300"
+                    >
+                      Send via WhatsApp
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-muted)] opacity-40"
+                    >
+                      Send via WhatsApp
+                    </button>
+                  )}
+                  {replyFragment ? (
+                    <Link
+                      href={workspaceReturnHref}
+                      className="cta-blue-pill inline-flex min-h-[48px] items-center justify-center rounded-full px-5 text-sm font-semibold"
+                    >
+                      Return Answers to Workspace
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="cta-blue-pill inline-flex min-h-[48px] items-center justify-center rounded-full px-5 text-sm font-semibold opacity-40"
+                    >
+                      Return Answers to Workspace
+                    </button>
+                  )}
+                </div>
               </div>
             </section>
           </div>

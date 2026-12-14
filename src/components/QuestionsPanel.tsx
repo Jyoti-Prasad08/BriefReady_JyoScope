@@ -102,6 +102,19 @@ export function QuestionsPanel({
     onCopy(url);
   };
 
+  const handleShareWhatsApp = () => {
+    if (typeof window === "undefined") return;
+    const linkPart = clientLinkResult.fragment
+      ? `\n\nTap to answer quickly: ${window.location.origin}/r#${clientLinkResult.fragment}`
+      : "";
+    const shareText = `${formattedMessage}${linkPart}`;
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(shareText)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -307,6 +320,31 @@ export function QuestionsPanel({
               className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] disabled:opacity-40"
             >
               Generate client link
+            </button>
+            {clientLinkResult.fragment ? (
+              <a
+                href={`/r#${clientLinkResult.fragment}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)]"
+              >
+                Preview as Client
+              </a>
+            ) : (
+              <span
+                aria-disabled="true"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-muted)] opacity-40"
+              >
+                Preview as Client
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={activeQuestions.length === 0 && !clientLinkResult.fragment}
+              onClick={handleShareWhatsApp}
+              className="min-h-[44px] rounded-full border border-emerald-500/50 bg-emerald-600/10 px-4 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-600/20 disabled:opacity-40 dark:text-emerald-300"
+            >
+              Share on WhatsApp
             </button>
             <button
               type="button"

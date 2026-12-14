@@ -48,6 +48,9 @@ export function ReplyLoopModal({
   existingDraft,
   questions,
   simulateOutage,
+  prefilledReplyText,
+  loadedFromLink = false,
+  onClearPrefill,
   onClose,
   onApply,
   onCopy,
@@ -59,6 +62,9 @@ export function ReplyLoopModal({
   existingDraft: UserDraft | null;
   questions: DraftQuestion[];
   simulateOutage: boolean;
+  prefilledReplyText?: string | null;
+  loadedFromLink?: boolean;
+  onClearPrefill?: () => void;
   onClose: () => void;
   onApply: (payload: ReconcilePreviewPayload) => void | Promise<void>;
   onCopy?: (text: string) => void;
@@ -74,6 +80,16 @@ export function ReplyLoopModal({
   const [creepReport, setCreepReport] = useState<ScopeCreepReport | null>(null);
 
   useEffect(() => {
+    if (isOpen && prefilledReplyText) {
+      setReplyText(prefilledReplyText);
+      setModeOverride("diff");
+      setPreview(null);
+      setCreepReport(null);
+      setErrorMsg(null);
+    }
+  }, [isOpen, prefilledReplyText]);
+
+  useEffect(() => {
     if (!isOpen) {
       applyingRef.current = false;
       setIsApplying(false);
@@ -87,12 +103,13 @@ export function ReplyLoopModal({
         setPreview(null);
         setCreepReport(null);
         setErrorMsg(null);
+        onClearPrefill?.();
         onClose();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, onClearPrefill]);
 
   const replyPiiCount = useMemo(() => {
     if (!replyText) return 0;
@@ -230,6 +247,7 @@ export function ReplyLoopModal({
     setPreview(null);
     setCreepReport(null);
     setErrorMsg(null);
+    onClearPrefill?.();
     onClose();
   };
 
@@ -404,6 +422,14 @@ export function ReplyLoopModal({
           </div>
         ) : !preview ? (
           <div className="mt-4 space-y-3">
+            {loadedFromLink && (
+              <div
+                role="status"
+                className="rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900 dark:border-sky-700/60 dark:bg-sky-950/50 dark:text-sky-200"
+              >
+                Client answers loaded from link — click Preview Diff
+              </div>
+            )}
             <div className="flex items-center justify-between text-xs text-[var(--ink-muted)]">
               <span>
                 {replyPiiCount > 0
@@ -674,6 +700,7 @@ export function ReplyLoopModal({
                       await Promise.resolve(onApply(preview));
                       setPreview(null);
                       setReplyText("");
+                      onClearPrefill?.();
                     } catch {
                       applyingRef.current = false;
                       setIsApplying(false);

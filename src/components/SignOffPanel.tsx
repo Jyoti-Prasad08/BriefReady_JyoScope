@@ -1,6 +1,12 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import {
+  composeMilestoneInvoiceDraft,
+  computeMilestonePlan,
+  MILESTONE_PRESETS,
+  type MilestonePresetId,
+} from "@/lib/core/milestones";
 import { maskWithOffsetMap } from "@/lib/core/privacy";
 import { composeSignOff } from "@/lib/core/signoff";
 import type { ScopeLedger, UserDraft } from "@/lib/schemas";
@@ -47,19 +53,80 @@ export function SignOffPanel({
     [signOffText, maskPii]
   );
 
-  const handleDownloadMd = () => {
-    const rawTitle = options.projectTitle.trim() || "Project";
-    const title = maskPii ? maskWithOffsetMap(rawTitle).maskedText : rawTitle;
-    const content = `# ${title} — Scope Sign-Off\n\n${displaySignOffText}\n`;
+  const milestonePreset: MilestonePresetId = options.milestonePreset ?? "50_50";
+  const paidMilestoneIds = useMemo(
+    () => options.paidMilestoneIds ?? [],
+    [options.paidMilestoneIds]
+  );
+  const milestoneClientName = options.milestoneClientName ?? "";
+  const milestoneBuilderName = options.milestoneBuilderName ?? "";
+  const milestonePaymentNote = options.milestonePaymentNote ?? "";
+
+  const milestonePlan = useMemo(
+    () =>
+      computeMilestonePlan(
+        ledger,
+        milestonePreset,
+        paidMilestoneIds,
+        draftFields
+      ),
+    [ledger, milestonePreset, paidMilestoneIds, draftFields]
+  );
+
+  const invoiceDraftText = useMemo(
+    () =>
+      composeMilestoneInvoiceDraft(
+        ledger,
+        milestonePlan,
+        {
+          projectTitle: options.projectTitle,
+          clientName: milestoneClientName,
+          builderName: milestoneBuilderName,
+          paymentNote: milestonePaymentNote,
+          maskPii,
+        },
+        draftFields
+      ),
+    [
+      ledger,
+      milestonePlan,
+      options.projectTitle,
+      milestoneClientName,
+      milestoneBuilderName,
+      milestonePaymentNote,
+      maskPii,
+      draftFields,
+    ]
+  );
+
+  const handleToggleMilestonePaid = (key: string) => {
+    const next = paidMilestoneIds.includes(key)
+      ? paidMilestoneIds.filter((id) => id !== key)
+      : [...paidMilestoneIds, key];
+    onChangeOptions({ ...options, paidMilestoneIds: next });
+  };
+
+  const downloadMarkdownFile = (filename: string, content: string) => {
     const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "scope-signoff.md";
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadMd = () => {
+    const rawTitle = options.projectTitle.trim() || "Project";
+    const title = maskPii ? maskWithOffsetMap(rawTitle).maskedText : rawTitle;
+    const content = `# ${title} — Scope Sign-Off\n\n${displaySignOffText}\n`;
+    downloadMarkdownFile("scope-signoff.md", content);
+  };
+
+  const handleDownloadInvoiceMd = () => {
+    downloadMarkdownFile("milestone-invoice-draft.md", `${invoiceDraftText}\n`);
   };
 
   return (
@@ -224,6 +291,185 @@ export function SignOffPanel({
           Copy Sign-Off
         </button>
       </div>
+
+      {/* Payment Milestones & Invoice Draft */}
+      <section
+        aria-label="Payment Milestones and Invoice Draft"
+        className="glass-surface-solid space-y-4 p-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
+              Payment Milestones &amp; Invoice Draft
+            </h3>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              Deterministic split calculated strictly from a Confirmed budget — zero AI pricing or guessed totals.
+            </p>
+          </div>
+          <div className="rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-[var(--ink-navy)]">
+            Budget:{" "}
+            {milestonePlan.budgetConfirmed
+              ? milestonePlan.formattedTotal
+              : "To be confirmed"}
+          </div>
+        </div>
+
+        {!milestonePlan.canCalculateMath && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50/80 px-3 py-2 text-xs text-amber-950">
+            {milestonePlan.budgetConfirmed
+              ? `Confirmed budget (${milestonePlan.budgetDisplay}) is not a single fixed amount — currency split math is disabled.`
+              : "Confirmed budget is To be confirmed — confirm a fixed budget to enable currency split math."}
+          </div>
+        )}
+
+        <div className="print-hide grid gap-3 sm:grid-cols-3">
+          <div>
+            <label
+              htmlFor="milestone-preset"
+              className="block text-xs font-medium text-[var(--ink-muted)]"
+            >
+              Milestone Split
+            </label>
+            <select
+              id="milestone-preset"
+              value={milestonePreset}
+              onChange={(e) =>
+                onChangeOptions({
+                  ...options,
+                  milestonePreset: e.target.value as MilestonePresetId,
+                })
+              }
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-navy)]"
+            >
+              {Object.values(MILESTONE_PRESETS).map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label
+              htmlFor="milestone-client-name"
+              className="block text-xs font-medium text-[var(--ink-muted)]"
+            >
+              Client Name (optional)
+            </label>
+            <input
+              id="milestone-client-name"
+              type="text"
+              value={milestoneClientName}
+              onChange={(e) =>
+                onChangeOptions({
+                  ...options,
+                  milestoneClientName: e.target.value,
+                })
+              }
+              placeholder="e.g. Rohan"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink-navy)]"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="milestone-builder-name"
+              className="block text-xs font-medium text-[var(--ink-muted)]"
+            >
+              Builder Name (optional)
+            </label>
+            <input
+              id="milestone-builder-name"
+              type="text"
+              value={milestoneBuilderName}
+              onChange={(e) =>
+                onChangeOptions({
+                  ...options,
+                  milestoneBuilderName: e.target.value,
+                })
+              }
+              placeholder="e.g. Priya"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink-navy)]"
+            />
+          </div>
+        </div>
+
+        <div className="print-hide">
+          <label
+            htmlFor="milestone-payment-note"
+            className="block text-xs font-medium text-[var(--ink-muted)]"
+          >
+            UPI / Payment Note (optional, masked when Mask PII is on)
+          </label>
+          <input
+            id="milestone-payment-note"
+            type="text"
+            value={milestonePaymentNote}
+            onChange={(e) =>
+              onChangeOptions({
+                ...options,
+                milestonePaymentNote: e.target.value,
+              })
+            }
+            placeholder="e.g. UPI: builder@okbank · Due within 3 days of milestone"
+            className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink-navy)]"
+          />
+        </div>
+
+        <ul className="space-y-2">
+          {milestonePlan.rows.map((row) => (
+            <li
+              key={row.key}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
+            >
+              <label className="flex min-h-[36px] cursor-pointer items-center gap-2.5 font-medium text-[var(--ink-navy)]">
+                <input
+                  type="checkbox"
+                  checked={row.paid}
+                  onChange={() => handleToggleMilestonePaid(row.key)}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                <span>
+                  {row.label} ({row.percent}%)
+                </span>
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-semibold text-[var(--ink-navy)]">
+                  {row.formattedAmount}
+                </span>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                    row.paid
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                      : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {row.paid ? "Paid" : "Unpaid"}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <pre className="whitespace-pre-wrap rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 font-mono text-xs leading-relaxed text-[var(--ink-navy)]">
+          {invoiceDraftText}
+        </pre>
+
+        <div className="print-hide flex flex-wrap justify-end gap-3">
+          <button
+            type="button"
+            onClick={handleDownloadInvoiceMd}
+            className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+          >
+            Download Invoice .md
+          </button>
+          <button
+            type="button"
+            onClick={() => onCopy(invoiceDraftText)}
+            className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold"
+          >
+            Copy Invoice Draft
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

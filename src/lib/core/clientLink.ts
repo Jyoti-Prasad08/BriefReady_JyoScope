@@ -401,3 +401,51 @@ export function formatClientReplyCode(
 
   return [...optionParts, ...freeTextParts].join("\n");
 }
+
+export type DecodeClientReplyResult =
+  | { ok: true; replyCode: string }
+  | { ok: false; error: string };
+
+/**
+ * Encodes a client reply code into a URL-safe base64url hash fragment (#reply=...).
+ */
+export function encodeClientReplyFragment(replyCode: string): string {
+  if (!replyCode.trim()) return "";
+  const bytes = new TextEncoder().encode(replyCode);
+  return `#reply=${bytesToBase64Url(bytes)}`;
+}
+
+/**
+ * Decodes and validates a #reply=... URL fragment produced by encodeClientReplyFragment.
+ */
+export function decodeClientReplyFragment(
+  rawHash: string
+): DecodeClientReplyResult {
+  const trimmed = rawHash.trim().replace(/^#/, "");
+  if (!trimmed.startsWith("reply=")) {
+    return { ok: false, error: "Invalid client reply link." };
+  }
+
+  const encoded = trimmed.slice("reply=".length);
+  if (!encoded) {
+    return { ok: false, error: "This client reply link has no data." };
+  }
+  if (encoded.length > MAX_DECODE_FRAGMENT_CHARS) {
+    return { ok: false, error: "This client reply link is too large to read." };
+  }
+
+  const bytes = base64UrlToBytes(encoded);
+  if (!bytes) {
+    return { ok: false, error: "This client reply link is malformed." };
+  }
+
+  try {
+    const replyCode = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (!replyCode.trim()) {
+      return { ok: false, error: "This client reply link has no answers." };
+    }
+    return { ok: true, replyCode };
+  } catch {
+    return { ok: false, error: "Could not read reply answers from this link." };
+  }
+}

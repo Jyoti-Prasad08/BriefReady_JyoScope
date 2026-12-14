@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildBrief, type DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { normalizeFieldEdit, TBC } from "@/lib/core/briefText";
+import { decodeClientReplyFragment } from "@/lib/core/clientLink";
 import { applyOptionPick } from "@/lib/core/optionReply";
 import { assertSafetyInvariants } from "@/lib/core/invariants";
 import { resolveConflictAction } from "@/lib/core/ledger";
@@ -25,10 +26,21 @@ import type {
 } from "@/lib/schemas";
 import {
   clearSavedDraft,
-  loadSavedDraft,
-  saveDraft,
+  createNewBrief,
+  deleteBrief,
+  getActiveBrief,
+  importBriefIntoIndex,
+  loadBriefIndex,
+  renameBrief,
+  saveBriefIndex,
+  serializeBriefExport,
+  switchActiveBrief,
+  updateActiveBriefSnapshot,
+  type BriefIndex,
   type CustomChecklistItem,
   type SignOffPreferences,
+  type StoredBriefEntry,
+  type StoredWorkspaceDraft,
 } from "@/lib/storage/drafts";
 import { AuditTabs, type AuditTabId } from "./AuditTabs";
 import { InputComposer, type ProjectTypeChoice } from "./InputComposer";
@@ -179,49 +191,109 @@ export function Workspace() {
 
   const [replyModalOpen, setReplyModalOpen] = useState(false);
   const [replyModalMode, setReplyModalMode] = useState<ReplyModalMode>("diff");
+  const [prefilledReplyText, setPrefilledReplyText] = useState<string | null>(
+    null
+  );
+  const [replyLoadedFromLink, setReplyLoadedFromLink] = useState(false);
   const [scopeLocked, setScopeLocked] = useState(false);
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<WorkspaceSnapshot[]>([]);
 
+  const [briefIndex, setBriefIndex] = useState<BriefIndex | null>(null);
+  const briefIndexRef = useRef<BriefIndex | null>(null);
+  const [briefsDrawerOpen, setBriefsDrawerOpen] = useState(false);
+  const [renamingBriefId, setRenamingBriefId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
   const analyzeSeqRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Rehydrate versioned localStorage safely on mount without SSR hydration mismatch
+  const applyDraftSnapshot = useCallback((d: StoredWorkspaceDraft) => {
+    setRawText(d.rawText);
+    setAnalyzedRawText(d.analyzedRawText);
+    setProjectTypeChoice(d.projectTypeChoice);
+    setSimulateOutage(d.simulateOutage);
+    setAnalysisMode(d.analysisMode);
+    setFallbackReason(d.fallbackReason);
+    setPromptInjectionDetected(d.promptInjectionDetected);
+    setLedger(d.ledger);
+    setApiLedger(d.apiLedger ?? d.ledger);
+    setDraft(d.draft);
+    setQuestionTone(d.questionTone);
+    setCheckedChecklistIds(d.checkedChecklistIds);
+    setRemovedChecklistIds(d.removedChecklistIds);
+    setCustomChecklistItems(d.customChecklistItems);
+    setSignOffOptions(d.signOffOptions);
+    setSelectedRequirementId(null);
+    setUndoStack([]);
+    setBlockedByCode([]);
+    setScopeLocked(false);
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2600);
+  }, []);
+
+  const consumeReplyHash = useCallback(
+    (hash: string) => {
+      if (!hash.startsWith("#reply=")) return;
+      const decoded = decodeClientReplyFragment(hash);
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname + window.location.search
+      );
+      if (decoded.ok) {
+        setPrefilledReplyText(decoded.replyCode);
+        setReplyLoadedFromLink(true);
+        setReplyModalMode("diff");
+        setReplyModalOpen(true);
+      } else {
+        showToast(decoded.error);
+      }
+    },
+    [showToast]
+  );
+
+  // Rehydrate versioned multi-brief localStorage safely on mount + handle #reply= hash
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const loaded = loadSavedDraft();
+      const loaded = loadBriefIndex();
       if (loaded.corruptRecovered) {
         setCorruptRecovered(true);
       }
-      if (loaded.draft) {
-        const d = loaded.draft;
-        setRawText(d.rawText);
-        setAnalyzedRawText(d.analyzedRawText);
-        setProjectTypeChoice(d.projectTypeChoice);
-        setSimulateOutage(d.simulateOutage);
-        setAnalysisMode(d.analysisMode);
-        setFallbackReason(d.fallbackReason);
-        setPromptInjectionDetected(d.promptInjectionDetected);
-        setLedger(d.ledger);
-        setApiLedger(d.apiLedger ?? d.ledger);
-        setDraft(d.draft);
-        setQuestionTone(d.questionTone);
-        setCheckedChecklistIds(d.checkedChecklistIds);
-        setRemovedChecklistIds(d.removedChecklistIds);
-        setCustomChecklistItems(d.customChecklistItems);
-        setSignOffOptions(d.signOffOptions);
-      }
+      briefIndexRef.current = loaded.index;
+      setBriefIndex(loaded.index);
+      const active = getActiveBrief(loaded.index);
+      applyDraftSnapshot(active.snapshot);
       setHydrated(true);
+      if (window.location.hash.startsWith("#reply=")) {
+        consumeReplyHash(window.location.hash);
+      }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [applyDraftSnapshot, consumeReplyHash]);
 
-  // Persist to versioned localStorage whenever workspace state changes
   useEffect(() => {
-    if (!hydrated) return;
-    saveDraft({
+    const onHashChange = () => {
+      if (window.location.hash.startsWith("#reply=")) {
+        consumeReplyHash(window.location.hash);
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [consumeReplyHash]);
+
+  // Persist active brief snapshot into versioned localStorage whenever workspace state changes
+  useEffect(() => {
+    if (!hydrated || !briefIndexRef.current) return;
+    const nextIndex = updateActiveBriefSnapshot(briefIndexRef.current, {
       rawText,
       analyzedRawText,
       projectTypeChoice,
@@ -238,6 +310,8 @@ export function Workspace() {
       customChecklistItems,
       signOffOptions,
     });
+    briefIndexRef.current = nextIndex;
+    saveBriefIndex(nextIndex);
   }, [
     hydrated,
     rawText,
@@ -256,12 +330,6 @@ export function Workspace() {
     customChecklistItems,
     signOffOptions,
   ]);
-
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2600);
-  }, []);
 
   const currentSnapshot = useCallback(
     (): WorkspaceSnapshot => ({
@@ -330,25 +398,107 @@ export function Workspace() {
 
   const handleClearSavedData = () => {
     clearSavedDraft();
-    setRawText("");
-    setAnalyzedRawText(null);
-    setProjectTypeChoice("auto");
-    setSimulateOutage(false);
-    setAnalysisMode("idle");
-    setFallbackReason(null);
-    setPromptInjectionDetected(false);
-    setLedger(null);
-    setApiLedger(null);
-    setDraft(null);
-    setCheckedChecklistIds([]);
-    setRemovedChecklistIds([]);
-    setCustomChecklistItems([]);
-    setQuestionTone("chat");
-    setSignOffOptions(DEFAULT_SIGNOFF_OPTIONS);
-    setSelectedRequirementId(null);
-    setUndoStack([]);
+    const fresh = loadBriefIndex();
+    briefIndexRef.current = fresh.index;
+    setBriefIndex(fresh.index);
+    applyDraftSnapshot(getActiveBrief(fresh.index).snapshot);
     setCorruptRecovered(false);
+    setImportError(null);
     showToast("Saved data cleared");
+  };
+
+  const commitBriefIndex = useCallback(
+    (nextIndex: BriefIndex, applyActiveSnapshot: boolean) => {
+      briefIndexRef.current = nextIndex;
+      setBriefIndex(nextIndex);
+      saveBriefIndex(nextIndex);
+      if (applyActiveSnapshot) {
+        applyDraftSnapshot(getActiveBrief(nextIndex).snapshot);
+      }
+    },
+    [applyDraftSnapshot]
+  );
+
+  const handleCreateBrief = () => {
+    if (!briefIndexRef.current) return;
+    setImportError(null);
+    const { index: nextIndex, created } = createNewBrief(briefIndexRef.current);
+    commitBriefIndex(nextIndex, true);
+    setRenamingBriefId(null);
+    showToast(`Created ${created.title}`);
+  };
+
+  const handleSwitchBrief = (id: string) => {
+    if (!briefIndexRef.current || id === briefIndexRef.current.activeId) return;
+    setImportError(null);
+    const nextIndex = switchActiveBrief(briefIndexRef.current, id);
+    commitBriefIndex(nextIndex, true);
+    setRenamingBriefId(null);
+    const target = nextIndex.briefs.find((b) => b.id === id);
+    showToast(`Switched to ${target?.title ?? "brief"}`);
+  };
+
+  const handleConfirmRenameBrief = (id: string) => {
+    if (!briefIndexRef.current || !renameValue.trim()) {
+      setRenamingBriefId(null);
+      return;
+    }
+    const nextIndex = renameBrief(briefIndexRef.current, id, renameValue);
+    commitBriefIndex(nextIndex, false);
+    setRenamingBriefId(null);
+    showToast("Renamed brief");
+  };
+
+  const handleDeleteBrief = (id: string) => {
+    if (!briefIndexRef.current) return;
+    const deletingActive = briefIndexRef.current.activeId === id;
+    const nextIndex = deleteBrief(briefIndexRef.current, id);
+    commitBriefIndex(nextIndex, deletingActive);
+    setRenamingBriefId(null);
+    showToast("Deleted brief");
+  };
+
+  const handleExportBriefJson = (entry: StoredBriefEntry) => {
+    const jsonText = serializeBriefExport(entry);
+    const slug =
+      entry.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "brief";
+    const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `briefready-${slug}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${entry.title}`);
+  };
+
+  const handleImportBriefFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !briefIndexRef.current) return;
+    try {
+      const text = await file.text();
+      const res = importBriefIntoIndex(briefIndexRef.current, text);
+      if (!res.ok) {
+        setImportError(res.error);
+        showToast(res.error);
+        return;
+      }
+      setImportError(null);
+      commitBriefIndex(res.index, true);
+      showToast(`Imported ${res.imported.title}`);
+    } catch {
+      const msg = "Could not read selected file. Current brief was not modified.";
+      setImportError(msg);
+      showToast(msg);
+    }
   };
 
   // Recompute checklist & topBlockers deterministically from current ledger + draft
@@ -852,6 +1002,171 @@ export function Workspace() {
               </>
             )}
 
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={briefsDrawerOpen}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setBriefsDrawerOpen((v) => !v);
+                  setImportError(null);
+                }}
+                className="glass-surface-solid min-h-[44px] rounded-full px-3.5 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+              >
+                Briefs ({briefIndex?.briefs.length ?? 1})
+              </button>
+
+              {briefsDrawerOpen && briefIndex && (
+                <div
+                  role="dialog"
+                  aria-label="Saved briefs"
+                  className="glass-surface-solid absolute right-0 top-12 z-40 w-[340px] max-w-[92vw] space-y-3 p-3.5 shadow-2xl"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border-subtle)] pb-2">
+                    <span className="text-xs font-semibold text-[var(--ink-navy)]">
+                      Saved Briefs ({briefIndex.briefs.length})
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleCreateBrief}
+                        className="cta-blue-pill min-h-[34px] rounded-full px-3 text-[11px] font-semibold"
+                      >
+                        New Brief
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => importInputRef.current?.click()}
+                        className="min-h-[34px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 text-[11px] font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+                      >
+                        Import JSON
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBriefsDrawerOpen(false)}
+                        className="min-h-[34px] rounded-full border border-[var(--glass-border-subtle)] px-2.5 text-[11px] font-medium text-[var(--ink-muted)]"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+
+                  <input
+                    ref={importInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    aria-label="Import brief JSON file"
+                    onChange={handleImportBriefFile}
+                    className="hidden"
+                  />
+
+                  {importError && (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-2 text-[11px] font-medium text-rose-900"
+                    >
+                      {importError}
+                    </p>
+                  )}
+
+                  <ul className="max-h-72 space-y-2 overflow-y-auto pr-0.5">
+                    {briefIndex.briefs.map((entry) => {
+                      const isActive = entry.id === briefIndex.activeId;
+                      const isRenaming = renamingBriefId === entry.id;
+                      return (
+                        <li
+                          key={entry.id}
+                          className={`rounded-xl border p-2.5 text-xs ${
+                            isActive
+                              ? "border-[#2B4FE0] bg-[#2B4FE0]/10"
+                              : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]"
+                          }`}
+                        >
+                          {isRenaming ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={renameValue}
+                                onChange={(e) => setRenameValue(e.target.value)}
+                                aria-label="Brief title"
+                                className="min-h-[34px] flex-1 rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-2 text-xs text-[var(--ink-navy)]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleConfirmRenameBrief(entry.id)}
+                                className="min-h-[34px] rounded-lg bg-[#2B4FE0] px-2.5 text-[11px] font-semibold text-white"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRenamingBriefId(null)}
+                                className="min-h-[34px] rounded-lg border border-[var(--glass-border-subtle)] px-2 text-[11px]"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSwitchBrief(entry.id)}
+                                  className="flex-1 truncate text-left font-semibold text-[var(--ink-navy)] hover:underline"
+                                >
+                                  {entry.title}
+                                </button>
+                                {isActive && (
+                                  <span className="shrink-0 rounded-full bg-[#2B4FE0] px-2 py-0.5 text-[10px] font-bold text-white">
+                                    Active
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {!isActive && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSwitchBrief(entry.id)}
+                                    className="min-h-[30px] rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--ink-navy)]"
+                                  >
+                                    Switch
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRenamingBriefId(entry.id);
+                                    setRenameValue(entry.title);
+                                  }}
+                                  className="min-h-[30px] rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--ink-navy)]"
+                                >
+                                  Rename
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleExportBriefJson(entry)}
+                                  className="min-h-[30px] rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--ink-navy)]"
+                                >
+                                  Export JSON
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteBrief(entry.id)}
+                                  className="min-h-[30px] rounded-lg border border-rose-300/80 bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--status-conflict-fg)]"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+
             <ThemeToggle />
 
             <button
@@ -875,6 +1190,43 @@ export function Workspace() {
       </header>
 
       <main id="main-content" className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+        {/* Client Answers Loaded From #reply= Link Banner */}
+        {replyLoadedFromLink && (
+          <div
+            role="status"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-xs text-sky-950"
+          >
+            <span>
+              Client answers loaded from link — click Preview Diff
+              {!ledger ? " (analyze your client brief first to open the diff modal)" : ""}
+            </span>
+            <div className="flex items-center gap-2">
+              {ledger && !replyModalOpen && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyModalMode("diff");
+                    setReplyModalOpen(true);
+                  }}
+                  className="min-h-[36px] rounded-lg bg-[#2B4FE0] px-3 text-xs font-semibold text-white"
+                >
+                  Open Reply Diff
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setReplyLoadedFromLink(false);
+                  setPrefilledReplyText(null);
+                }}
+                className="min-h-[36px] rounded-lg border border-sky-300 bg-white px-3 font-medium text-sky-900"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Corrupt localStorage Recovery Notice */}
         {corruptRecovered && (
           <div
@@ -1039,6 +1391,12 @@ export function Workspace() {
         existingDraft={draft}
         questions={draft?.questions ?? []}
         simulateOutage={simulateOutage}
+        prefilledReplyText={prefilledReplyText}
+        loadedFromLink={replyLoadedFromLink}
+        onClearPrefill={() => {
+          setPrefilledReplyText(null);
+          setReplyLoadedFromLink(false);
+        }}
         onClose={() => setReplyModalOpen(false)}
         onApply={handleApplyReplyDiff}
         onCopy={handleCopy}
