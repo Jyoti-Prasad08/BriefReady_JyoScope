@@ -33,7 +33,7 @@ Paste a messy client request. Get a scope brief that separates **confirmed facts
 | **P2** | Server-side privacy & API hardening | **Implemented** | Server-side PII masking via `maskWithOffsetMap()` in `/api/analyze` and `/api/reconcile-reply`; amortized rate-limiter pruning in `src/lib/security/guard.ts`. |
 | **P3** | Core reliability, recall & v3.0 modules | **Implemented** | Zero-IO modules (`whatsapp.ts`, `riskRadar.ts`, `tension.ts`, `scopeCreep.ts`), three general Track A recall rules (`trackA.ts`, `aligner.ts`, `verifier.ts`, `segmenter.ts`), and regression suites (`tests/p2-v3-modules.test.ts`, `tests/p2-tracka-recall.test.ts`, `tests/recall-rules.test.ts`). |
 | **P4** | Usability, `/r#` links, v3.0 intake/i18n & accessibility | **Shipped (code & E2E); Sessions 3–5 pending** | Dark mode (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, `displayLabels.ts`, Multi-Brief drawer + JSON export/import (`src/lib/storage/drafts.ts`), EN/Hinglish locale (`src/lib/core/i18n.ts` wired across `Workspace.tsx`, `InputComposer.tsx`, `AuditTabs.tsx`, and `/r#`), voice dictation (`InputComposer`), screenshot OCR intake (`/api/intake-image`), deterministic Milestones/Invoice draft in `SignOffPanel`, zero-DB `/r#` 1-click round-trip (`Return Answers to Workspace` → `#reply=` auto-opening `ReplyLoopModal`), `QuestionsPanel` dedupe & `AuditTabs` declutter (`AuditBannerCard.tsx`, `src/lib/auditPanels.ts`), Playwright smoke suite (`e2e/smoke.spec.ts`), unmocked real-API suite (`e2e/real-api.spec.ts`), and server-fault (`x-e2e-gemini-fault` gated behind `ALLOW_E2E_FAULT_INJECTION=1`) + `ErrorBoundary` E2E suite (`e2e/faults-and-r3.spec.ts`). Real peer sessions 3–5 remain pending in `docs/USER_FEEDBACK.md`. |
-| **P5** | Blind held-out eval & verification | **Implemented** | `--dataset dev\|blind\|all\|path`, LF-normalized SHA-256 lock on `eval/blind.json`, incremental `.jsonl` logs, `Live API Failures` tracking, 32-case dev set, 15-case blind set, and live Gemini `eval/REPORT.md` (0 live API failures across 47 cases). |
+| **P5** | Blind held-out eval & verification | **Implemented** | `--dataset dev\|blind\|blind2\|all\|path`, LF-normalized SHA-256 locks on `eval/blind.json` and `eval/blind2.json`, incremental `.jsonl` logs, `Live API Failures` tracking, 32-case dev set, 15-case blind set, 10-case blind2 set, and `eval/REPORT.md` (0 live API failures across 47 live dev+blind cases; blind2 was run once in `--mock` mode with its misses recorded). |
 
 ### `/r` Client Answer Links (Zero-DB, Hash-Fragment Only)
 
@@ -122,8 +122,10 @@ Run the eval harness offline (no API key, no network):
 
 ```bash
 npm run eval -- --mock
-# or both dev + blind datasets:
+# or all datasets (dev + blind + blind2):
 npm run eval:all:mock
+# fresh holdout only:
+npm run eval -- --dataset blind2 --mock
 ```
 
 Run the eval against live Gemini (free tier; `--delay 4500` spaces requests to respect RPM limits):
@@ -141,7 +143,7 @@ Optional model override: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). The e
 
 ## Eval and documentation
 
-Latest measured runs (model `gemini-3.5-flash-lite`; `0` live API failures across all 47 cases):
+Latest measured runs (model `gemini-3.5-flash-lite`; `0` live API failures across the 47 live dev+blind cases, plus one offline `--mock` run of the 10-case `blind2` holdout):
 - **LIVE Gemini run** (`2026-12-14T13:27:39.507Z`, `--delay 4500`): [`eval/REPORT.md`](eval/REPORT.md) · [`eval/logs/incremental-live-2026-12-14T13-22-20-116Z.jsonl`](eval/logs/incremental-live-2026-12-14T13-22-20-116Z.jsonl)
 - **MOCK run (recorded hypotheses, not live)** (`2026-12-14T13:21:19Z`): [`eval/logs/incremental-mock-2026-12-14T13-21-19-591Z.jsonl`](eval/logs/incremental-mock-2026-12-14T13-21-19-591Z.jsonl)
 
@@ -162,6 +164,16 @@ Latest measured runs (model `gemini-3.5-flash-lite`; `0` live API failures acros
 | Full Hybrid Verified | 0.0% (0/54) | 100.0% | 100.0% | 100.0% | 100.0% | 2169 ms / 5404 ms |
 
 > **Honest note on the blind set:** `held04` and `held09` were identified from the held-out/blind results, so the general rules that fix them were written after seeing those misses; the blind numbers are therefore not fully "unseen" for those rules.
+
+#### MOCK (recorded hypotheses), not live — Blind2 fresh holdout (`eval/blind2.json` — 10 cases, SHA-256 `BBEAF3ECC5DD1EE249A8EBC76D2676E35C0AB5A4B28CE24987FED3B69BB19D28`)
+
+| Mode | FCR (False / Confirmed) | Exact Span Precision | Critical Blocker Recall | Fault Resilience | Must-confirm Recall | Median / P95 Latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Raw Gemini Baseline | 34.4% (11/32) | 100.0% | 0.0% | 0.0% | 70.0% | 0 ms / 3227 ms |
+| Track A Deterministic Only | 0.0% (0/24) | 100.0% | 100.0% | 100.0% | 60.0% | 1 ms / 32 ms |
+| Full Hybrid Verified | 3.7% (1/27) | 100.0% | 90.9% | 100.0% | 66.7% | 2 ms / 3229 ms |
+
+> **Honest note on blind2:** this set was run exactly once with `--mock`; Full Hybrid recorded 1 false confirmation (`blind2-02`, Reels) and missed labels on 9 of 10 cases. The misses remain in `eval/REPORT.md` and were not tuned away after the run.
 
 #### MOCK (recorded hypotheses), not live — Dev (`32` cases) & Blind (`15` cases)
 
@@ -195,8 +207,11 @@ Only items **not yet built** are listed below (real peer sessions 3–5 also rem
 
 ## Honest limitations
 
-- The executed eval covers **32 dev synthetic cases** (`eval/dataset.json`) and **15 SHA-256-locked blind held-out cases** (`eval/blind.json`). A clean synthetic run is evidence, not a guarantee on unseen real-world text. In addition, `held04` and `held09` were identified from the held-out/blind results, so the general rules that fix them were written after seeing those misses; blind numbers are therefore not fully "unseen" for those rules.
-- `--mock` uses recorded model hypotheses stored in `eval/dataset.json` and `eval/blind.json`. It tests the firewall, merge, reconciler, and fallback deterministically; it does not represent live Gemini variance.
+<!-- eval-metrics:start -->
+- The executed eval covers **32 dev synthetic cases** (`eval/dataset.json`), **15 SHA-256-locked blind held-out cases** (`eval/blind.json`), and **10 SHA-256-locked blind2 held-out cases** (`eval/blind2.json`). The dev and blind numbers come from the LIVE Gemini run; **blind2 was executed once in `--mock` mode and its recorded misses were not tuned away**. A clean synthetic run is evidence, not a guarantee on unseen real-world text. In addition, `held04` and `held09` were identified from the held-out/blind results, so the general rules that fix them were written after seeing those misses; blind numbers are therefore not fully "unseen" for those rules.
+- Full Hybrid Verified FCR: **0.0% dev**, **0.0% blind**, **3.7% blind2 (mock)**; Raw Gemini Baseline: **5.9% dev**, **5.7% blind**, **34.4% blind2 (mock)**.
+<!-- eval-metrics:end -->
+- `--mock` uses recorded model hypotheses stored in `eval/dataset.json`, `eval/blind.json`, and `eval/blind2.json`. It tests the firewall, merge, reconciler, and fallback deterministically; it does not represent live Gemini variance.
 - The deterministic guards are cue-based (English + Hinglish). Unseen slang, mixed scripts, unusual punctuation, or comma-formatted numeric ranges can still evade a cue.
 - PII masking is regex-based. It covers common email, phone, UPI, URL, and ID shapes; it is not a formal DLP or compliance system.
 - Supports sequential Turn 0→N client replies in the Reply Loop modal (plus Post-Sign-Off Scope-Creep Check and zero-DB `/r#` 1-click answer links). Voice dictation relies on browser Web Speech API availability; screenshot OCR (`/api/intake-image`) requires `GEMINI_API_KEY` and degrades gracefully offline.
@@ -224,7 +239,7 @@ No user accounts, persistent brief databases, or multi-device cloud brief sync (
 | **Vercel** | Deployment target | Hosts the Next.js app (https://brief-ready-jyo-scope-plum.vercel.app/). |
 | **Gemini API** | `gemini-3.5-flash-lite` default; free tier | Track B extraction only. Prompts are PII-masked; the model is treated as untrusted and all output passes the deterministic firewall. No fine-tuning. |
 
-**Originality:** the 47 eval cases (32 dev + 15 blind), demo texts, regexes, presets, and test expectations were authored for this project. No external repository example, dataset, or template was copied.
+**Originality:** the 57 eval cases (32 dev + 15 blind + 10 blind2), demo texts, regexes, presets, and test expectations were authored for this project. No external repository example, dataset, or template was copied.
 
 ## License
 

@@ -173,12 +173,16 @@ const DEV_CASE_FILE = join(process.cwd(), "eval", "dataset.json");
 const BLIND_CASE_FILE = join(process.cwd(), "eval", "blind.json");
 const LOCKED_BLIND_SHA256 =
   "FC918BA96808AFEE215441C07E5F5AD88A6261A71696A67A1236708B9EE6BE64";
+const BLIND2_CASE_FILE = join(process.cwd(), "eval", "blind2.json");
+const LOCKED_BLIND2_SHA256 =
+  "BBEAF3ECC5DD1EE249A8EBC76D2676E35C0AB5A4B28CE24987FED3B69BB19D28";
 const REPORT_FILE = join(process.cwd(), "eval", "REPORT.md");
 
 interface DatasetTarget {
   label: string;
   path: string;
   isBlind: boolean;
+  lockedSha256?: string;
 }
 
 interface DatasetRunResult {
@@ -188,7 +192,12 @@ interface DatasetRunResult {
   modeRuns: Record<ModeId, CaseModeRun[]>;
 }
 
-function parseArgs(): { mock: boolean; delayMs: number; datasetArg: string } {
+function parseArgs(): {
+  mock: boolean;
+  delayMs: number;
+  datasetArg: string;
+  outPath?: string;
+} {
   const args = process.argv.slice(2);
   const mock = args.includes("--mock");
   let delayMs = 0;
@@ -209,12 +218,28 @@ function parseArgs(): { mock: boolean; delayMs: number; datasetArg: string } {
     if (datasetIndex >= 0) {
       const raw = args[datasetIndex + 1];
       if (!raw || raw.startsWith("--")) {
-        throw new Error("--dataset expects <path|dev|blind|all>");
+        throw new Error("--dataset expects <path|dev|blind|blind2|all>");
       }
       datasetArg = raw;
     }
   }
-  return { mock, delayMs, datasetArg };
+  let outPath: string | undefined;
+  const outEq = args.find((arg) => arg.startsWith("--out="));
+  if (outEq) {
+    const raw = outEq.slice("--out=".length).trim();
+    if (!raw) throw new Error("--out expects a file path");
+    outPath = resolve(process.cwd(), raw);
+  } else {
+    const outIndex = args.indexOf("--out");
+    if (outIndex >= 0) {
+      const raw = args[outIndex + 1];
+      if (!raw || raw.startsWith("--")) {
+        throw new Error("--out expects a file path");
+      }
+      outPath = resolve(process.cwd(), raw);
+    }
+  }
+  return { mock, delayMs, datasetArg, outPath };
 }
 
 function getBlindPath(): string {
@@ -228,20 +253,59 @@ function resolveDatasetTargets(datasetArg: string): DatasetTarget[] {
     return [{ label: "dev", path: DEV_CASE_FILE, isBlind: false }];
   }
   if (normalized === "blind") {
-    return [{ label: "blind", path: getBlindPath(), isBlind: true }];
+    return [
+      {
+        label: "blind",
+        path: getBlindPath(),
+        isBlind: true,
+        lockedSha256: LOCKED_BLIND_SHA256,
+      },
+    ];
+  }
+  if (normalized === "blind2") {
+    return [
+      {
+        label: "blind2",
+        path: BLIND2_CASE_FILE,
+        isBlind: true,
+        lockedSha256: LOCKED_BLIND2_SHA256,
+      },
+    ];
   }
   if (normalized === "all") {
     return [
       { label: "dev", path: DEV_CASE_FILE, isBlind: false },
-      { label: "blind", path: getBlindPath(), isBlind: true },
+      {
+        label: "blind",
+        path: getBlindPath(),
+        isBlind: true,
+        lockedSha256: LOCKED_BLIND_SHA256,
+      },
+      {
+        label: "blind2",
+        path: BLIND2_CASE_FILE,
+        isBlind: true,
+        lockedSha256: LOCKED_BLIND2_SHA256,
+      },
     ];
   }
   const customPath = resolve(process.cwd(), normalized);
+  const isBlind2 =
+    customPath === BLIND2_CASE_FILE ||
+    basename(customPath).toLowerCase() === "blind2.json";
   const isBlind =
+    isBlind2 ||
     customPath === BLIND_CASE_FILE ||
     customPath === getBlindPath() ||
     basename(customPath).toLowerCase().includes("blind");
-  return [{ label: basename(customPath), path: customPath, isBlind }];
+  return [
+    {
+      label: isBlind2 ? "blind2" : basename(customPath),
+      path: customPath,
+      isBlind,
+      lockedSha256: isBlind2 ? LOCKED_BLIND2_SHA256 : isBlind ? LOCKED_BLIND_SHA256 : undefined,
+    },
+  ];
 }
 
 function computeNormalizedSha256(rawText: string): string {
@@ -255,10 +319,10 @@ function loadVerifiedDataset(target: DatasetTarget): {
 } {
   const rawText = readFileSync(target.path, "utf8");
   const sha256 = computeNormalizedSha256(rawText);
-  if (target.isBlind && sha256 !== LOCKED_BLIND_SHA256) {
+  if (target.isBlind && target.lockedSha256 && sha256 !== target.lockedSha256) {
     throw new Error(
       `BLIND DATASET INTEGRITY ERROR: SHA-256 mismatch for ${target.path}.\n` +
-        `  Expected: ${LOCKED_BLIND_SHA256}\n` +
+        `  Expected: ${target.lockedSha256}\n` +
         `  Observed: ${sha256}\n` +
         `Refusing to run eval on a modified blind dataset.`
     );
@@ -1201,7 +1265,15 @@ function appendDatasetReportSection(
     lines.push("## Dataset");
     lines.push("");
   }
-  lines.push(`- File: \`${target.label === "dev" ? "eval/dataset.json" : target.label === "blind" ? "eval/blind.json" : target.path}\` (${dataset.cases.length} cases, source: **${dataset.source}**)`);
+  const datasetFileLabel =
+    target.label === "dev"
+      ? "eval/dataset.json"
+      : target.label === "blind"
+        ? "eval/blind.json"
+        : target.label === "blind2"
+          ? "eval/blind2.json"
+          : target.path;
+  lines.push(`- File: \`${datasetFileLabel}\` (${dataset.cases.length} cases, source: **${dataset.source}**)`);
   lines.push(`- SHA-256 (LF-normalized): \`${sha256}\`${target.isBlind ? " (verified against locked hash)" : ""}`);
   if (dataset.note) {
     lines.push(`- Note: ${dataset.note}`);
@@ -1329,8 +1401,16 @@ function buildReport(
 ): string {
   const timestamp = new Date().toISOString();
   const totalCases = results.reduce((sum, r) => sum + r.dataset.cases.length, 0);
-  const includesBlind = results.some((r) => r.target.isBlind);
-  const includesDev = results.some((r) => !r.target.isBlind);
+  const datasetNames: string[] = [];
+  if (results.some((r) => r.target.label === "dev")) datasetNames.push("the dev set");
+  if (results.some((r) => r.target.label === "blind")) {
+    datasetNames.push("the SHA-256-locked blind held-out set");
+  }
+  if (results.some((r) => r.target.label === "blind2")) {
+    datasetNames.push("the fresh SHA-256-locked blind2 held-out set");
+  }
+  const datasetPhrase =
+    datasetNames.length > 0 ? datasetNames.join(", ") : "the executed dataset";
 
   const lines: string[] = [];
   lines.push("# BriefReady v3.0 — 3-Way Ablation Eval Report");
@@ -1371,13 +1451,7 @@ function buildReport(
   lines.push("## Known scope limits behind these numbers");
   lines.push("");
   lines.push(
-    `- Executed ${totalCases} original synthetic cases across ${
-      includesDev && includesBlind
-        ? "the dev set and the SHA-256-locked blind held-out set"
-        : includesBlind
-          ? "the SHA-256-locked blind held-out set"
-          : "the dev set"
-    }. Synthetic coverage is evidence, not a guarantee on arbitrary real-world client messages.`
+    `- Executed ${totalCases} original synthetic cases across ${datasetPhrase}. Synthetic coverage is evidence, not a guarantee on arbitrary real-world client messages.`
   );
   if (mode === "mock") {
     lines.push("- `--mock` uses recorded model hypotheses (not live Gemini); live Gemini variance is not represented in mock-only metrics.");
@@ -1400,7 +1474,7 @@ function buildReport(
 }
 
 async function main(): Promise<void> {
-  const { mock, delayMs, datasetArg } = parseArgs();
+  const { mock, delayMs, datasetArg, outPath } = parseArgs();
   const targets = resolveDatasetTargets(datasetArg);
 
   // Verify dataset integrity and parse JSON upfront so blind hash mismatches fail fast before any API calls.
@@ -1503,7 +1577,8 @@ async function main(): Promise<void> {
         `Partial report written to ${partialReportPath}; eval/REPORT.md was NOT overwritten.`
     );
   } else {
-    writeFileSync(REPORT_FILE, report, "utf8");
+    const reportPath = outPath ?? REPORT_FILE;
+    writeFileSync(reportPath, report, "utf8");
   }
 
   console.log("BriefReady eval complete.");
@@ -1654,7 +1729,7 @@ async function main(): Promise<void> {
   if (!mock && totalLiveApiFailures > 0) {
     process.exitCode = 1;
   } else {
-    console.log(`\nReport: ${REPORT_FILE}`);
+    console.log(`\nReport: ${outPath ?? REPORT_FILE}`);
   }
 }
 
