@@ -19,7 +19,9 @@ These are the four trade-offs that shape Round 2. They are deliberately short: w
 - The freelancer pastes the client's WhatsApp/email reply, previews `PROMOTE`, `SUPERSEDE`, and `CONFLICT_LOCK` actions, resolves conflicts in one click, and keeps edited fields protected.
 - It works with the channels clients already use and needs no client account.
 
-**Rejected:** A two-way client form portal (`#/a/ -> #/r/`) with links. That would require accounts, a database, link expiry, client consent, and a second UI, all outside the Round 2 cut list. It also creates a new privacy surface without improving the core proof.
+**Rejected (in Round 2):** A two-way client form portal (`#/a/ -> #/r/`) with links. That would require accounts, a database, link expiry, client consent, and a second UI, all outside the Round 2 cut list. It also creates a new privacy surface without improving the core proof.
+
+> **Round 3 update:** Round 3 added stateless, zero-DB `/r#` client answer links (`src/lib/core/clientLink.ts`, `src/app/r/page.tsx`) that store open questions solely in the URL hash fragment (never sent to the server) and output a reply code pasted back into the Reply Loop modal — keeping zero database, zero accounts, and no `/share` route.
 
 ## 3. 12 Consolidated Decisions Mapping All 20 R1 Categories
 

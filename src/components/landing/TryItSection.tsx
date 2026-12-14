@@ -27,7 +27,7 @@ export function TryItSection({
           {stickmanSlot}
 
           <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[#C9D6FF]">
-            BriefReady v2.0
+            BriefReady v3.0
           </p>
           <h2 className="font-display mt-3 text-4xl leading-tight text-white sm:text-6xl">
             Clarity before commitment.

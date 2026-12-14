@@ -15,15 +15,16 @@ All notable changes to BriefReady ("JyoScope") are documented in this file.
 - Amortized rate-limiter map pruning in `src/lib/security/guard.ts` and updated architecture diagram in `README.md`.
 
 ### P3 — Core Reliability, Recall & v3.0 Modules (Implemented)
-- General Track A recall & guard hardening (`src/lib/core/trackA.ts`, `src/lib/core/aligner.ts`, `src/lib/core/verifier.ts`, `src/lib/core/segmenter.ts`) for business-noun deliverables, explicit revision caps, and ordinal-date canonicalization/guards.
+- General Track A recall & guard hardening (`src/lib/core/trackA.ts`, `src/lib/core/aligner.ts`, `src/lib/core/verifier.ts`, `src/lib/core/segmenter.ts`) for three general rules: generic business-noun deliverables, explicit revision-cap patterns with digit lock & approx guard, and ordinal-date canonicalization & hedged-ordinal guard.
 - Added v3.0 core modules (`src/lib/core/whatsapp.ts`, `src/lib/core/riskRadar.ts`, `src/lib/core/tension.ts`, `src/lib/core/scopeCreep.ts`) and regression suites (`tests/p2-tracka-recall.test.ts`, `tests/p2-v3-modules.test.ts`, `tests/recall-rules.test.ts`).
 
-### P4 — Usability, Client Links & Accessibility Polish (Implemented)
-- Workspace UX & accessibility polish: dark mode toggle (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, plain-language `displayLabels.ts`, `QuestionsPanel.tsx` cleanup, and `AuditTabs.tsx` collapsible Risk Radar / Tension drawers.
-- Zero-DB client answer links (`src/lib/core/clientLink.ts`, `src/app/r/page.tsx`) and Playwright + `@axe-core/playwright` suites (`e2e/smoke.spec.ts`, `e2e/real-api.spec.ts`).
+### P4 — Usability, Client Links & Accessibility Polish (Partial)
+- **Implemented**: dark mode toggle (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, plain-language `src/lib/displayLabels.ts`, zero-DB `/r#` client answer links (`src/lib/core/clientLink.ts`, `src/app/r/page.tsx`, `tests/p4-client-links.test.ts`), and Playwright + `@axe-core/playwright` smoke suite (`e2e/smoke.spec.ts`, `.github/workflows/ci.yml`).
+- **Pending / In progress**: `QuestionsPanel.tsx` duplicate handler cleanup, `AuditTabs.tsx` declutter, real-API E2E suite (`e2e/real-api.spec.ts`), and real peer usability sessions 3–5 (`docs/USER_FEEDBACK.md`).
 
 ### P5 — Blind Held-Out Eval & Release Verification (Implemented)
-- Multi-dataset eval runner (`--dataset dev|blind|all`) with LF-normalized SHA-256 verification on `eval/blind.json` (`eval/run.ts`), raw run logs in `eval/logs/`, and updated `eval/REPORT.md` + `README.md`.
+- Multi-dataset eval runner (`--dataset dev|blind|all|<path>`) with LF-normalized SHA-256 lock verification on `eval/blind.json`, incremental `.jsonl` progress logs (`eval/logs/`), and `Live API Failures` tracking (`eval/run.ts`).
+- Expanded dev set to 32 cases (`eval/dataset.json`) alongside the 15-case locked blind set (`eval/blind.json`), executed live Gemini eval across all 47 cases with 0 live API failures (`eval/REPORT.md`, `eval/logs/eval-all-live.log`).
 
 ## [2.0.0] — Round 2
 

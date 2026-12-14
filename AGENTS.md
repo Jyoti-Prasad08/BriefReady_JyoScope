@@ -17,51 +17,25 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-<!-- # Rules for this repo (read before every task)
-
-- Source of truth: docs/SPEC.md (Rule-9-safe v2 blueprint) and docs/PS.md.
-  Build ONLY the Round 2 scope. Everything marked Round 3 is out of scope.
-- Pure zero-IO core: src/lib/core/ must be pure TypeScript — zero React, Next.js,
-  DOM, window, localStorage, fetch, @google/genai, or node:* imports.
-- Untrusted LLM invariant: Nothing enters Confirmed without passing verifyRequirement()
-  and assertSafetyInvariants(). Target False Confirmation Rate: 0.0%.
-- Exact span invariant: Every Confirmed/Excluded item must have [startChar, endChar]
-  where rawSource.slice(startChar, endChar) matches the verified quote.
-- PII offset invariant: Track B only receives PII-masked text from privacy.ts; all
-  returned spans MUST project back to rawSource UTF-16 offsets via projectMaskedSpanToRaw().
-- Zod v4 + Gemini rules: Use Zod v4 native z.toJSONSchema() (NEVER zod-to-json-schema).
-  Use @google/genai with process.env.GEMINI_MODEL (default "gemini-3.5-flash-lite"),
-  minimal thinking, 7s AbortController, max 1 Zod retry, 0 retries on 429/503.
-- Unresolved or conflict-locked brief fields ALWAYS render as "To be confirmed".
-- Zero-LLM-trust Sign-Off: composeSignOff() is 100% deterministic with zero unconfirmed defaults.
-- Originality rule: Author 100% original examples, regexes, presets, and eval cases.
-- After every phase run: `npm run typecheck && npm run check:core && npm test`.
-  Never move on while any check is red.
-- Do NOT add: databases, user auth, Question Critic lint, /share# viewer, animation libs,
-  dangerouslySetInnerHTML, or extra dependencies without asking me.
-- After each task, report:
-  (1) files changed,
-  (2) exact test output,
-  (3) what you did NOT build. -->
-
-  # BriefReady v2.0 — Strict Agent Rules (Round 2 ONLY)
-- Never build Round 3 items.
-- Zero over-engineering: no DB, no auth, no extra npm packages, no animation libs, no /share#, no Question Critic, no Risk Radar, no Scope Tension, no multi-turn Turn 2+ UI.
-- Pure zero-IO core: src/lib/core/ must NEVER import react, next, DOM/window/localStorage, fetch, node:*, or @google/genai.
-- Untrusted LLM invariant: nothing becomes "Confirmed" without verifyRequirement() + assertSafetyInvariants(). Target FCR: 0.0%.
-- Exact span invariant: every Confirmed/Excluded item has [startChar, endChar] matching rawSource.slice(startChar, endChar).
-- PII offset invariant: Track B receives maskedText only; project all returned spans back to rawSource via projectMaskedSpanToRaw().
-- Zod v4 + Gemini contract: use native z.toJSONSchema() passed to config.responseJsonSchema (NEVER zod-to-json-schema, NEVER z.union/anyOf). Model: process.env.GEMINI_MODEL (default "gemini-3.5-flash-lite"), minimal thinking, 7s timeout, max 1 Zod retry, 0 retries on 429/503.
-- Unresolved or Conflict Locked brief fields ALWAYS render as "To be confirmed". Sign-Off is 100% deterministic with zero unconfirmed defaults.
+# BriefReady v3.0 — Agent Rules (Round 3)
+- Current shipped Round 3 scope: pure zero-IO v3.0 modules (`whatsapp.ts`, `riskRadar.ts`, `tension.ts`, `scopeCreep.ts`, `clientLink.ts`), zero-DB `/r#` client answer links, sequential Turn 0→N reply loop, dark mode, and Playwright smoke tests (`e2e/smoke.spec.ts`).
+- Zero over-engineering: no DB, no auth, no extra npm packages, no animation libs, no public `/share#` brief viewer, no Question Critic.
+- Pure zero-IO core: `src/lib/core/` must NEVER import react, next, DOM/window/localStorage, fetch, `node:*`, or `@google/genai`.
+- Untrusted LLM invariant: nothing becomes "Confirmed" without `verifyRequirement()` + `assertSafetyInvariants()`. Target FCR: 0.0%.
+- Exact span invariant: every Confirmed/Excluded item has `[startChar, endChar]` matching `rawSource.slice(startChar, endChar)`.
+- PII offset invariant: Track B receives maskedText only (re-masked client-side and server-side via `maskWithOffsetMap()`); project all returned spans back to rawSource via `projectMaskedSpanToRaw()`.
+- Zod v4 + Gemini contract: use native `z.toJSONSchema()` passed to `config.responseJsonSchema` (NEVER `zod-to-json-schema`, NEVER `z.union`/`anyOf`). Model: `process.env.GEMINI_MODEL` (default `"gemini-3.5-flash-lite"`), minimal thinking, 7s timeout, max 1 Zod retry, 0 same-model retries on 429/503.
+- Unresolved or Conflict Locked brief fields ALWAYS render as `"To be confirmed"`. Sign-Off (`composeSignOff()`) is 100% deterministic with zero unconfirmed defaults.
 - Token discipline: read ONLY files named in the prompt; do NOT explore unrelated files, re-read unchanged files, or explain code you are about to write. Write minimal, clean code directly.
 - Originality (Rule 9): use 100% original examples and test cases only.
 - Gate after every phase: run `npm run typecheck && npm run check:core && npm test`. Stop if anything fails.
 - Final reply format (max 8 lines): changed files, exact command output, and what was NOT built.
 
-## Round 2 rules
+## Core invariants
 - The brief shows only (a) the client's exact quoted words or (b) text labelled "Added by you", else "To be confirmed". Never model summaries.
 - Never present an assumption as fact. If unsure: Needs Review, never Confirmed or Excluded.
-- No new dependencies. src/lib/core stays zero-IO (npm run check:core).
-- Write the failing test first, then the fix. Run single test files while working; npm run verify once at the end.
-- SPEC.md may be stale. Trust code and tests.
-- Never call live Gemini. Run eval only as `npm run eval -- --mock`, then `git checkout -- eval/REPORT.md`.
+- No new dependencies. `src/lib/core` stays zero-IO (`npm run check:core`).
+- Write the failing test first, then the fix. Run single test files while working; `npm run verify` once at the end.
+- `src/docs/SPEC.md` is the historical pre-build blueprint and may be stale. Trust code and tests.
+- Never call live Gemini unless explicitly asked. Run eval offline as `npm run eval -- --mock`, then `git checkout -- eval/REPORT.md`.
+- `eval/blind.json` must remain byte-for-byte unchanged (SHA-256 locked in `eval/run.ts`).

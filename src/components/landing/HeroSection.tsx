@@ -85,7 +85,7 @@ export function HeroSection({
           {/* Left Column: Headline, Subcopy, CTAs, Judges Card */}
           <div className="relative lg:col-span-6">
             <p className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ink-blue)]">
-              BriefReady v2.0 · Zero-Assumption Scope Firewall
+              BriefReady v3.0 · Zero-Assumption Scope Firewall
             </p>
 
             <h1 className="font-display mt-3 text-[2.85rem] leading-[1.03] tracking-tight text-[var(--ink-navy)] sm:text-[3.75rem] lg:text-[4.25rem]">

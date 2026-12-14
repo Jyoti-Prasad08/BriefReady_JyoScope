@@ -57,18 +57,19 @@ The R1 category set below is the one used in the plan. Every category has exactl
 | Make the result editable and copyable | Edited-by-you fields, protected diffs, chat/email question formats, and clipboard fallback. |
 | Prove the claims | Three-mode eval harness and a generated `eval/REPORT.md` with an honest failure autopsy. |
 
-## 4. What was intentionally not built
+## 4. What was not built (Round 2 vs. Round 3)
 
+Still out of scope (not built):
 - No databases, user accounts, or cloud sync.
 - No on-device ONNX/Transformers models.
-- No two-way client form portal or public `/share#` viewer.
+- No public `/share#` brief viewer route.
 - No Question Critic linter UI.
-- No Risk Radar, Scope Tension, or multi-turn Turn 2+ UI.
 - No Notion/Jira/Slack/Gmail OAuth.
 - No AI pricing, voice transcription, or screenshot OCR.
 - No animation library or extra runtime dependency.
 
-These remain Round 3 or later. They are not hidden inside this build.
+Deferred from Round 2 and shipped in Round 3 (see Section 6):
+- Commercial Risk Radar (`src/lib/core/riskRadar.ts`), Cross-Clause Schedule & Scope Tension Engine (`src/lib/core/tension.ts`), WhatsApp `.txt` export cleaner (`src/lib/core/whatsapp.ts`), Post-Sign-Off Scope-Creep Check (`src/lib/core/scopeCreep.ts`), sequential Turn 0→N reply updates (`ReplyLoopModal`), and zero-DB `/r#` client answer links (`src/app/r/page.tsx`).
 
 ## 5. Round 2 proof, not promises
 
@@ -88,7 +89,7 @@ Round 3 focuses on **Usability, Completeness, Reliability, and Documentation** w
 | --- | --- | --- |
 | Onboarding, `.env.example`, `.env.local` & Vercel setup, accurate architecture diagram, dated roadmap | `.env.example`, `README.md`, `CHANGELOG.md`, `docs/CHANGES_FROM_R1.md` | Done (P1) |
 | Dynamic eval dataset count in generated report | `eval/run.ts` | Done (P1) |
-| Server-side PII masking in API routes (defense-in-depth beyond client masking) & rate-limiter pruning | `src/app/api/analyze/route.ts`, `src/app/api/reconcile-reply/route.ts`, `src/lib/security/guard.ts` | Done (P2) |
-| Expanded deterministic guards, general recall fixes, & regression tests | `src/lib/core/trackA.ts`, `src/lib/core/aligner.ts`, `src/lib/core/verifier.ts`, `src/lib/core/segmenter.ts`, `tests/` | Done (P3) |
-| Workspace UX, dark mode, zero-DB client links, accessibility, and E2E suites | `src/components/`, `src/app/r/page.tsx`, `e2e/smoke.spec.ts`, `e2e/real-api.spec.ts` | Done (P4) |
-| Locked blind held-out eval (`--dataset dev\|blind\|all`, SHA-256 check) & v3.0 report | `eval/blind.json`, `eval/run.ts`, `eval/logs/`, `eval/REPORT.md` | Done (P5) |
+| Server-side PII masking in API routes (`maskWithOffsetMap()` defense-in-depth) & rate-limiter pruning | `src/app/api/analyze/route.ts`, `src/app/api/reconcile-reply/route.ts`, `src/lib/security/guard.ts` | Done (P2) |
+| v3.0 core modules (`whatsapp.ts`, `riskRadar.ts`, `tension.ts`, `scopeCreep.ts`), general Track A recall rules, & regression tests | `src/lib/core/`, `tests/p2-tracka-recall.test.ts`, `tests/p2-v3-modules.test.ts`, `tests/recall-rules.test.ts` | Done (P3) |
+| Workspace UX, dark mode, zero-DB `/r#` client links, accessibility smoke suite | `src/components/`, `src/app/r/page.tsx`, `e2e/smoke.spec.ts` | Partial (P4 — smoke & `/r#` done; UI cleanup, `e2e/real-api.spec.ts`, & peer sessions 3–5 pending) |
+| Multi-dataset eval (`--dataset dev\|blind\|all\|path`), SHA-256 lock on `eval/blind.json`, incremental logs, live-API-failure tracking, 32-case dev set & live eval | `eval/dataset.json`, `eval/blind.json`, `eval/run.ts`, `eval/logs/`, `eval/REPORT.md` | Done (P5) |
