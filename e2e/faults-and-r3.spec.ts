@@ -140,7 +140,7 @@ test.describe("Server fault injection & Round-3 E2E (unmocked)", () => {
     await page.getByLabel("Client message text").fill(SAMPLE_BRIEF);
     await page.getByRole("button", { name: /^Audit Scope$/i }).click();
     await expect(page.getByRole("tab", { name: "Priority Qs" })).toBeVisible();
-    await expect(page.getByText(/Fallback Rules|Hybrid Verified/)).toBeVisible();
+    await expect(page.getByText(/Offline Rules|Hybrid Verified/)).toBeVisible();
 
     // 1. EN -> HI locale switch in AuditTabs
     await page.getByRole("button", { name: "हिंदी/Hinglish" }).click();
@@ -199,5 +199,101 @@ test.describe("Server fault injection & Round-3 E2E (unmocked)", () => {
       page.getByRole("button", { name: "Preview Diff" })
     ).toBeVisible();
     await expect(page.getByLabel("Client reply text")).not.toHaveValue("");
+  });
+
+  test("(f) two-context encrypted /api/relay round-trip: encrypt in B -> POST -> GET in A -> decrypt -> ReplyLoopModal diff apply", async ({
+    browser,
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const win = window as unknown as { __copiedText?: string };
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            win.__copiedText = text;
+          },
+        },
+      });
+    });
+
+    await page.goto("/workspace");
+    await page
+      .getByLabel("Client message text")
+      .fill("Need a modern website for our studio. Budget around ₹25,000.");
+    await page.getByRole("button", { name: /^Audit Scope$/i }).click();
+    await expect(page.getByRole("tab", { name: "Priority Qs" })).toBeVisible();
+
+    await page.getByRole("tab", { name: "Priority Qs" }).click();
+    await expect(
+      page.getByText("Encrypted Cross-Device Relay Active")
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Generate client link" }).click();
+
+    const generatedUrl = await page.evaluate(
+      () => (window as unknown as { __copiedText?: string }).__copiedText ?? ""
+    );
+    expect(generatedUrl).toContain("/r#");
+
+    // Context B: Client opens link, answers, and sends encrypted ciphertext via POST /api/relay
+    const clientContext = await browser.newContext({
+      viewport: page.viewportSize() ?? { width: 1280, height: 800 },
+    });
+    const clientPage = await clientContext.newPage();
+    await clientPage.goto(generatedUrl);
+    await expect(
+      clientPage.getByRole("heading", { name: "Quick Scope Questions" })
+    ).toBeVisible();
+
+    const firstOption = clientPage.getByRole("button", { name: /^1A\b/ });
+    if ((await firstOption.count()) > 0) {
+      await firstOption.click();
+    } else {
+      await clientPage
+        .locator("textarea")
+        .first()
+        .fill("Target launch is 25 October 2026.");
+    }
+
+    const postPromise = clientPage.waitForResponse(
+      (res) =>
+        res.url().includes("/api/relay") && res.request().method() === "POST"
+    );
+    await clientPage
+      .getByRole("button", { name: "Send Encrypted Answers" })
+      .click();
+    const postRes = await postPromise;
+    expect(postRes.status()).toBe(200);
+    await expect(
+      clientPage.getByText(
+        "Answers encrypted & sent to your freelancer's workspace"
+      )
+    ).toBeVisible();
+    await clientContext.close();
+
+    // Context A: Freelancer opens ReplyLoopModal -> GET /api/relay -> decrypts -> Preview Diff -> Apply Updates
+    const getPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/relay?id=") && res.request().method() === "GET"
+    );
+    await page.getByRole("button", { name: /Paste Client Reply/i }).click();
+    const getRes = await getPromise;
+    expect(getRes.status()).toBe(200);
+
+    await expect(
+      page.getByText(/Encrypted client reply decrypted/i)
+    ).toBeVisible();
+    await expect(page.getByLabel("Client reply text")).not.toHaveValue("");
+
+    await page.getByRole("button", { name: "Preview Diff" }).click();
+    await expect(page.getByRole("button", { name: "Apply Updates" })).toBeVisible();
+    const acceptButtons = page.getByRole("button", { name: /^Accept$/ });
+    while ((await acceptButtons.count()) > 0) {
+      await acceptButtons.first().click();
+    }
+    await page.getByRole("button", { name: "Apply Updates" }).click();
+    await expect(
+      page.getByRole("button", { name: /Paste Client Reply/i })
+    ).toContainText("Turn 2");
   });
 });

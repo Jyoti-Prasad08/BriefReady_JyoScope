@@ -1,11 +1,14 @@
 import type {
   DecisionKey,
   DraftField,
+  ProjectType,
   RequirementStatus,
   ScopeLedger,
+  UserDraft,
   VerifiedRequirement,
 } from "../schemas";
 import { SIGNOFF_ADDED, TBC } from "./briefText";
+import { maskWithOffsetMap } from "./privacy";
 import { DECISION_ORDER, DECISION_RUBRIC } from "./rubric";
 
 export interface SignOffOptions {
@@ -13,6 +16,26 @@ export interface SignOffOptions {
   includeRevisions?: boolean;
   revisionsCount?: number;
   projectTitle?: string;
+}
+
+export interface BuildCanonicalReceiptOptions extends SignOffOptions {
+  maskPii?: boolean;
+}
+
+export interface CanonicalScopeReceiptMetadata {
+  projectTitle: string;
+  projectType: ProjectType;
+  turnCount: number;
+  maxTurnId: number;
+  confirmedCount: number;
+  excludedCount: number;
+  editedCount: number;
+  tbcCount: number;
+}
+
+export interface CanonicalScopeReceipt {
+  canonicalText: string;
+  metadata: CanonicalScopeReceiptMetadata;
 }
 
 function resolveDecisionStatusForSignOff(
@@ -152,4 +175,81 @@ export function composeSignOff(
   }
 
   return lines.join("\n");
+}
+
+/**
+ * Pure deterministic canonical receipt builder (zero-IO, zero crypto imports).
+ * Identical ledger + draft + options always yield identical canonicalText for SHA-256 hashing.
+ */
+export function buildCanonicalScopeReceipt(
+  ledger: ScopeLedger,
+  draft?: Pick<UserDraft, "fields"> | null,
+  options?: BuildCanonicalReceiptOptions
+): CanonicalScopeReceipt {
+  const draftFields = draft?.fields;
+  const active = ledger.requirements.filter(
+    (r) => r.superseded_by_turn === null
+  );
+
+  const editedDecisions = new Set<DecisionKey>();
+  if (draftFields) {
+    for (const decision of DECISION_ORDER) {
+      const field = draftFields[decision];
+      const trimmed = field?.edited ? field.value.trim() : "";
+      if (field?.edited && trimmed && trimmed !== TBC) {
+        editedDecisions.add(decision);
+      }
+    }
+  }
+
+  const confirmedCount = active.filter(
+    (r) => r.final_status === "Confirmed" && !editedDecisions.has(r.decision)
+  ).length;
+  const excludedCount = active.filter(
+    (r) => r.final_status === "Excluded"
+  ).length;
+  const editedCount = editedDecisions.size;
+  const tbcCount = DECISION_ORDER.filter((decision) => {
+    if (editedDecisions.has(decision)) return false;
+    const status = resolveDecisionStatusForSignOff(active, decision);
+    return status !== "Confirmed" && status !== "Excluded";
+  }).length;
+
+  const rawTitle = options?.projectTitle?.trim() || "Untitled Project";
+  const safeTitle = options?.maskPii
+    ? maskWithOffsetMap(rawTitle).maskedText
+    : rawTitle;
+  const signOffText = composeSignOff(ledger, options, draftFields);
+  const displaySignOff = options?.maskPii
+    ? maskWithOffsetMap(signOffText).maskedText
+    : signOffText;
+  const turnCount = ledger.turns.length;
+  const maxTurnId = ledger.turns.reduce(
+    (maxId, turn) => Math.max(maxId, turn.turn_id),
+    0
+  );
+
+  const canonicalText = [
+    "BRIEFREADY CANONICAL SCOPE RECEIPT v1",
+    `Project: ${safeTitle}`,
+    `Project Type: ${ledger.project_type}`,
+    `Turns: ${turnCount} (0..${maxTurnId})`,
+    `Counts: ${confirmedCount} confirmed | ${excludedCount} excluded | ${editedCount} added-by-you | ${tbcCount} to-be-confirmed`,
+    "---",
+    displaySignOff.replace(/\r\n/g, "\n"),
+  ].join("\n");
+
+  return {
+    canonicalText,
+    metadata: {
+      projectTitle: safeTitle,
+      projectType: ledger.project_type,
+      turnCount,
+      maxTurnId,
+      confirmedCount,
+      excludedCount,
+      editedCount,
+      tbcCount,
+    },
+  };
 }

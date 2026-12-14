@@ -7,7 +7,7 @@ const COMPARISON_ROWS = [
     category: "Chatbots",
     owns: "Polished summaries from messy WhatsApp threads and email chains.",
     stops:
-      "Summarises vague wishes into confident specs — invents fixed budgets, deadlines, and deliverables without UTF-16 span proof.",
+      "Summarises vague wishes into confident specs — invents fixed budgets, deadlines, and deliverables without proving the client's exact words.",
   },
   {
     category: "CRM suites",

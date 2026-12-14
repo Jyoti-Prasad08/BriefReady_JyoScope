@@ -2,7 +2,10 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { decryptRelayReply } from "@/lib/client/relayCrypto";
-import { DIFF_ACTION_DISPLAY_LABELS } from "@/lib/displayLabels";
+import {
+  DIFF_ACTION_DISPLAY_LABELS,
+  formatFallbackBadgeText,
+} from "@/lib/displayLabels";
 import type { ClientRelayCredentials } from "@/lib/storage/drafts";
 import { parseOptionReply, type OptionPick } from "@/lib/core/optionReply";
 import {
@@ -616,9 +619,8 @@ export function ReplyLoopModal({
                 <strong>
                   {preview.mode === "hybrid_verified"
                     ? "Hybrid Verified"
-                    : "Deterministic Fallback"}
+                    : formatFallbackBadgeText(preview.fallbackReason)}
                 </strong>
-                {preview.fallbackReason ? ` (${preview.fallbackReason})` : ""}
               </span>
               <span>{preview.diff.length} ledger diff action(s)</span>
             </div>

@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef } from "react";
 
 const EIGHT_GUARDS = [
   {
     num: "01",
-    title: "Exact & UTF-16 Alignment",
+    title: "Exact & UTF-16 Lock",
     module: "aligner.ts",
-    desc: "Exact/normalized token alignment plus surrogate-pair safety so emojis never split spans.",
+    desc: "Exact/normalized token alignment plus UTF-16 Lock surrogate-pair safety so emojis never split spans.",
   },
   {
     num: "02",
@@ -41,7 +41,7 @@ const EIGHT_GUARDS = [
   },
   {
     num: "07",
-    title: "Handoff, Old-Site & Injection",
+    title: "Guard #7: Handoff, Old-Site & Injection",
     module: "verifier.ts · trackA.ts",
     desc: "Blocks handoff dates as deadlines, ignores legacy site context, quarantines prompt injection.",
   },
@@ -54,10 +54,26 @@ const EIGHT_GUARDS = [
 ] as const;
 
 const METRIC_CARDS = [
-  { target: 100, suffix: "%", label: "Exact UTF-16 span precision", sub: "rawSource.slice(start, end)" },
-  { target: 1, suffix: " ms", label: "Median Track A fallback", sub: "<20 ms P95 · 100% 429/503 resilience" },
-  { target: 180, suffix: "/180", label: "Passing Vitest tests", sub: "Across 24 verification suites" },
-  { target: 18, suffix: "", label: "Pure zero-IO core modules", sub: "0 violations via check:core" },
+  {
+    value: "100%",
+    label: "Exact quote span precision",
+    sub: "Verified on 47 synthetic cases (dev + blind)",
+  },
+  {
+    value: "1 ms",
+    label: "Median offline rule check",
+    sub: "9 ms P95 dev · 100% outage resilience",
+  },
+  {
+    value: "257/257",
+    label: "Passing Vitest tests",
+    sub: "Across 37 verification suites",
+  },
+  {
+    value: "25",
+    label: "Pure zero-IO core modules",
+    sub: "0 violations via check:core",
+  },
 ] as const;
 
 export function TrustSection({
@@ -68,66 +84,7 @@ export function TrustSection({
   scrollProgress?: number;
 }) {
   const sectionRef = useRef<HTMLElement | null>(null);
-  const [hasEntered, setHasEntered] = useState(false);
-  const [animFactor, setAnimFactor] = useState(0);
 
-  useEffect(() => {
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (reducedMotion) {
-      const frame = window.requestAnimationFrame(() => {
-        setHasEntered(true);
-        setAnimFactor(1);
-      });
-      return () => window.cancelAnimationFrame(frame);
-    }
-
-    const node = sectionRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") {
-      const frame = window.requestAnimationFrame(() => {
-        setHasEntered(true);
-        setAnimFactor(1);
-      });
-      return () => window.cancelAnimationFrame(frame);
-    }
-
-    const obs = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setHasEntered(true);
-            obs.disconnect();
-            break;
-          }
-        }
-      },
-      { threshold: 0.15 }
-    );
-    obs.observe(node);
-    return () => obs.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!hasEntered) return;
-    let rafId = 0;
-    const start = performance.now();
-    const duration = 850;
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setAnimFactor(eased);
-      if (t < 1) {
-        rafId = window.requestAnimationFrame(step);
-      }
-    };
-    rafId = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [hasEntered]);
-
-  // Subtle interactive visual emphasis driven by scrollProgress in Phase 4
   const geminiBarScale = Math.max(0.38, 1 - scrollProgress * 0.45);
   const hybridLift = Math.min(8, scrollProgress * 10);
 
@@ -139,23 +96,22 @@ export function TrustSection({
             Trust & Verification
           </p>
           <h2 className="font-display mt-3 text-4xl leading-[1.06] tracking-tight text-[var(--ink-navy)] sm:text-5xl">
-            Verified zero false confirmations{" "}
+            Zero false confirmations{" "}
             <span className="italic text-[var(--ink-blue)]">
-              against live Gemini baselines.
+              across 47 live evaluation cases.
             </span>
           </h2>
         </div>
 
-        {/* FCR Comparison Bars + Count-up Metrics */}
+        {/* Comparison Bars + Final Metric Cards */}
         <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Visual FCR Comparison Card */}
           <div className="glass-card relative p-6 lg:col-span-6">
             {stickmanSlot}
 
             <div className="glass-text-guard p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-[var(--ink-navy)]">
-                  False Confirmation Rate (FCR)
+                  Unverified Assumptions (False Confirmation Rate)
                 </h3>
                 <span className="font-mono text-xs text-[var(--ink-muted)]">
                   eval/REPORT.md
@@ -175,7 +131,7 @@ export function TrustSection({
                       BriefReady Full Hybrid
                     </span>
                     <span className="font-mono text-[var(--status-confirmed-fg)]">
-                      0.0% (0/88 confirmed claims)
+                      0.0% (0/105 dev · 0/54 blind)
                     </span>
                   </div>
                   <div className="mt-2 h-4 w-full overflow-hidden rounded-full bg-[var(--status-confirmed-bg)]">
@@ -188,19 +144,19 @@ export function TrustSection({
 
                 {/* Raw Gemini Baseline Bar */}
                 <div>
-                  <div className="flex items-center justify-between text-xs font-semibold">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-semibold">
                     <span className="text-[var(--ink-navy)]">
                       Raw Gemini Baseline
                     </span>
                     <span className="font-mono text-[var(--status-conflict-fg)]">
-                      {(5.4 * animFactor).toFixed(1)}% (4/74 confirmed claims)
+                      5.9% (5/85 dev) · 5.7% (2/35 blind)
                     </span>
                   </div>
                   <div className="mt-2 h-4 w-full overflow-hidden rounded-full bg-[var(--status-conflict-bg)]">
                     <div
                       className="h-full origin-left rounded-full bg-[var(--status-conflict-fg)]"
                       style={{
-                        width: `${Math.round(68 * animFactor * geminiBarScale)}%`,
+                        width: `${Math.round(68 * geminiBarScale)}%`,
                         transition: "width 120ms linear",
                       }}
                     />
@@ -209,84 +165,99 @@ export function TrustSection({
               </div>
 
               <p className="mt-5 font-mono text-xs text-[var(--ink-muted)]">
-                8 deterministic guards · 12 decisions · 5 tabs · zero login, zero database
+                47 synthetic cases (32 dev + 15 SHA-256-locked blind) · 0 labelled misses · 0 live API failures
               </p>
             </div>
           </div>
 
           {/* 4 Metric Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-6">
-            {METRIC_CARDS.map((card) => {
-              const displayVal = Math.round(card.target * animFactor);
-              return (
-                <div key={card.label} className="glass-surface-solid p-5">
-                  <div className="font-display text-4xl text-[var(--ink-blue)] sm:text-5xl">
-                    {displayVal}
-                    <span className="font-mono text-2xl">{card.suffix}</span>
-                  </div>
-                  <div className="mt-2 text-sm font-bold text-[var(--ink-navy)]">
-                    {card.label}
-                  </div>
-                  <div className="mt-1 font-mono text-xs text-[var(--ink-muted)]">
-                    {card.sub}
-                  </div>
+            {METRIC_CARDS.map((card) => (
+              <div key={card.label} className="glass-surface-solid p-5">
+                <div className="font-display text-4xl text-[var(--ink-blue)] sm:text-5xl">
+                  {card.value}
                 </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 8 Deterministic Guards Grid (2x4 desktop / 1-col mobile) */}
-        <div className="mt-10">
-          <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ink-blue)]">
-            The 8 Deterministic Guards
-          </h3>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {EIGHT_GUARDS.map((guard) => (
-              <div key={guard.num} className="glass-surface-solid p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-[var(--ink-blue)]">
-                    #{guard.num}
-                  </span>
-                  <span className="rounded-md bg-[var(--ink-blue)]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-blue)]">
-                    {guard.module}
-                  </span>
+                <div className="mt-2 text-sm font-bold text-[var(--ink-navy)]">
+                  {card.label}
                 </div>
-                <h4 className="mt-2 text-sm font-bold text-[var(--ink-navy)]">
-                  {guard.title}
-                </h4>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-muted)]">
-                  {guard.desc}
-                </p>
+                <div className="mt-1 font-mono text-xs text-[var(--ink-muted)]">
+                  {card.sub}
+                </div>
               </div>
             ))}
           </div>
         </div>
 
+        {/* Privacy & Local Storage Card */}
+        <div className="glass-surface-solid mt-8 p-5">
+          <h3 className="text-sm font-bold text-[var(--ink-navy)]">
+            How your client data is handled
+          </h3>
+          <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+            Pasted text is PII-masked locally in your browser (and re-masked server-side) before reaching Gemini. Uploaded screenshots and voice notes are sent directly to Gemini unmasked — crop or redact phone numbers, emails, and UPI IDs first. Raw text stays stored locally in your browser&apos;s <code className="font-mono">localStorage</code> until you click <strong>Clear Saved Data</strong>.
+          </p>
+        </div>
+
+        {/* Collapsible Technical Verification Engine Details */}
+        <details className="glass-surface-solid mt-6 p-5">
+          <summary className="cursor-pointer list-none text-sm font-bold text-[var(--ink-navy)]">
+            <span className="inline-flex items-center gap-2">
+              <span className="font-mono text-xs text-[var(--ink-blue)]">▸</span>
+              <span>How the verification engine works</span>
+            </span>
+          </summary>
+
+          <div className="mt-4 space-y-4">
+            <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
+              BriefReady pairs a deterministic rule engine (<strong>Track A</strong>) with Gemini extraction, then passes every AI proposal through a <strong>5-Stage Firewall</strong> before anything can become Confirmed. Only exact quotes passing <strong>UTF-16 Lock</strong>, <strong>Hard Digit Lock</strong>, and <strong>Guard #7</strong> settle — lowering False Confirmation Rate (<strong>FCR</strong>) from 5.9% dev / 5.7% blind on raw Gemini down to 0.0%.
+            </p>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {EIGHT_GUARDS.map((guard) => (
+                <div
+                  key={guard.num}
+                  className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-[var(--ink-blue)]">
+                      #{guard.num}
+                    </span>
+                    <span className="rounded-md bg-[var(--ink-blue)]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-blue)]">
+                      {guard.module}
+                    </span>
+                  </div>
+                  <h4 className="mt-2 text-sm font-bold text-[var(--ink-navy)]">
+                    {guard.title}
+                  </h4>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+                    {guard.desc}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </details>
+
         {/* Honesty Card ("What still fails") */}
-        <div className="glass-card-sm mt-10 border-[var(--status-unclear-fg)]/35 p-6">
+        <div className="glass-card-sm mt-8 border-[var(--status-unclear-fg)]/35 p-6">
           <div className="glass-text-guard p-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="max-w-3xl">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-[var(--status-unclear-bg)] px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--status-unclear-fg)]">
-                    Honesty Card · What still fails
+                    Honesty Card · Bounded evidence
                   </span>
                   <span className="font-mono text-xs text-[var(--ink-muted)]">
-                    30 synthetic cases (20 core + 10 post-review)
+                    47 synthetic cases (32 dev + 15 SHA-256-locked blind)
                   </span>
                 </div>
                 <p className="mt-3 text-sm leading-relaxed text-[var(--ink-navy)]">
-                  BriefReady currently records <strong>8 recall misses</strong>{" "}
-                  across <strong>6 of 30</strong> live synthetic cases (
-                  <code className="font-mono text-xs">syn16-fault-503</code>,{" "}
-                  <code className="font-mono text-xs">syn17-hinglish-deferral</code>,{" "}
-                  <code className="font-mono text-xs">syn19-bare-weekday</code>,{" "}
-                  <code className="font-mono text-xs">held03</code>,{" "}
-                  <code className="font-mono text-xs">held04</code>,{" "}
-                  <code className="font-mono text-xs">held09</code>). When the
-                  firewall cannot prove a span safely, it fails closed rather than
-                  guessing — and surfaces unmapped client sentences directly via
+                  Full Hybrid Verified records <strong>0 labelled misses</strong> and{" "}
+                  <strong>0 live API failures</strong> across 47 live synthetic cases
+                  (versus 5/85 dev and 2/35 blind false confirmations on Raw Gemini).
+                  Synthetic coverage is bounded evidence, not a guarantee on unseen
+                  slang or mixed scripts — when the firewall cannot prove a quote
+                  safely, it fails closed and surfaces unmapped client sentences in
                   the <strong>Clause Coverage Check</strong> (
                   <code className="font-mono text-xs">coverage.ts</code>).
                 </p>

@@ -159,5 +159,23 @@ Copy this block once per real session. Leave every field blank or marked `Pendin
 
 | Date | Session | Finding | Change | Status |
 | --- | :---: | --- | --- | --- |
-| 2026-12-08 | 1 | Requested direct WhatsApp chat import for faster intake | Deferred to Round 3 (client-side WhatsApp `.txt` cleaner; outside R2 zero-integration scope) | Logged for R3 |
-| 2026-12-09 | 2 | Rated usability good, but two-pane split-screen UI felt visually plain | Scheduled workspace visual UI redesign and layout polish for Round 3 | Logged for R3 |
+| 2026-12-08 | 1 | Requested direct WhatsApp chat import for faster intake | Shipped client-side WhatsApp `.txt` cleaner & speaker quarantine (`src/lib/core/whatsapp.ts` + `InputComposer.tsx`) | Shipped in R3 (re-test pending) |
+| 2026-12-09 | 2 | Rated usability good, but two-pane split-screen UI felt visually plain | Shipped workspace visual redesign (`globals.css`, glass cards, dark mode, 3-step cue bar, collapsible mobile Source Message toggle, `Demo / Tools` popover) | Shipped in R3 (re-test pending) |
+
+## Code-Evidenced UX & Persona Stress-Test (Non-Human Audit — 2026-12-14)
+
+> **Important integrity notice:** The walkthrough below is a **non-human code-evidenced UX stress-test** run against the shipped codebase. These 5 simulated personas **do NOT count** toward the real human session tally above — Sessions 3–5 remain strictly `PENDING — real session needed`.
+
+### Simulated Personas Tested
+1. **Arjun (Solo full-stack freelancer, Hindi/English WhatsApp):** Tests messy WhatsApp chat export, hedged Hinglish budgets, and PII masking.
+2. **Meera (Brand & print designer, mobile-first):** Tests mobile viewport scrolling, non-web design scope, and screenshot intake privacy.
+3. **Sandeep (Agency PM, multi-client quoting):** Tests Multi-Brief switching, JSON export/import, and verifiable sign-off receipts.
+4. **Riya (Freelance developer handling post-sign-off creep):** Tests `/r#` client answer links across contexts, conflict resolution, and Scope-Creep mode.
+5. **Vikram (Security-conscious consultant on flaky network):** Tests outage fallback clarity, CSP hardening, and offline media pre-checks.
+
+### 5 Ranked UX & Trust Flaws Identified and Fixed
+1. **Raw error codes & landing jargon above the fold:** Replaced raw codes (`http_429`, `missing_api_key`, `simulated_outage`) with plain-English `Offline Rules — ...` badges (`data-fallback-reason` preserved), replaced `"Judges:"` and jargon in hero/gap copy with user-first language, fixed `TrustSection` SSR count-up showing `0.0%` baseline, and updated `TrustSection` to match `eval/REPORT.md` (47 cases, 5.9% dev / 5.7% blind raw Gemini FCR vs 0.0% Full Hybrid).
+2. **Media privacy & offline pre-check gaps:** Added explicit `"Sent to Gemini unmasked — crop or remove phone/email/UPI first"` notice next to screenshot/voice uploads, session-only local `blob:` previews (`<img>` lightbox + `<audio controls>`) with object URL revocation, and upfront offline/`simulateOutage` button disable + warning.
+3. **First-visit workspace clutter & mobile scroll:** Added `1. Paste & Audit -> 2. Ask Client -> 3. Sign-Off` cue bar, tucked `Simulate API Outage` and JSON Export/Import into an accessible header `Demo / Tools` popover, and added a collapsible `Source Message` toggle on `< lg` mobile screens.
+4. **Cross-device `/r#` relay opacity:** Added `GET /api/relay?status=1` and a live status chip in `QuestionsPanel` (`Encrypted Cross-Device Relay Active` vs `Stateless Link Mode — client copies reply code`).
+5. **Printable scope receipt & CSP hygiene:** Added deterministic `buildCanonicalScopeReceipt()` + WebCrypto SHA-256 fingerprint in `SignOffPanel` with `@media print` cleanup, moved theme bootstrap to external `public/theme-init.js`, and added `media-src 'self' blob:` in `next.config.ts`.

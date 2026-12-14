@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkIpRateLimit, extractClientIp } from "@/lib/security/guard";
 import {
+  getRelayStatus,
   isValidRelayRecordId,
   readRelayCiphertext,
   validateRelayWritePayload,
@@ -68,6 +69,10 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   const url = new URL(request.url);
+  if (url.searchParams.get("status") === "1") {
+    return NextResponse.json(getRelayStatus(), { status: 200 });
+  }
+
   const id = url.searchParams.get("id");
   if (!isValidRelayRecordId(id)) {
     return NextResponse.json(

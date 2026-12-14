@@ -83,6 +83,25 @@ function getUpstashConfig(): { url: string; token: string } | null {
   return { url: url.replace(/\/+$/, ""), token };
 }
 
+export type RelayMode = "upstash" | "memory" | "stateless";
+
+function isMemoryRelayAllowed(): boolean {
+  return (
+    process.env.NODE_ENV !== "production" ||
+    process.env.ALLOW_E2E_FAULT_INJECTION === "1"
+  );
+}
+
+export function getRelayStatus(): { persistent: boolean; mode: RelayMode } {
+  if (getUpstashConfig()) {
+    return { persistent: true, mode: "upstash" };
+  }
+  if (isMemoryRelayAllowed()) {
+    return { persistent: false, mode: "memory" };
+  }
+  return { persistent: false, mode: "stateless" };
+}
+
 async function runUpstashPipeline(
   url: string,
   token: string,
@@ -146,7 +165,7 @@ export async function writeRelayCiphertext(
     return { ok: true, mode: "upstash" };
   }
 
-  if (process.env.NODE_ENV === "production") {
+  if (!isMemoryRelayAllowed()) {
     return {
       ok: false,
       status: 503,
@@ -216,7 +235,7 @@ export async function readRelayCiphertext(
     };
   }
 
-  if (process.env.NODE_ENV === "production") {
+  if (!isMemoryRelayAllowed()) {
     return {
       ok: false,
       status: 503,

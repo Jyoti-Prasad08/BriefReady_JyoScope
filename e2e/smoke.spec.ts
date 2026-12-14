@@ -163,19 +163,24 @@ test("workspace smoke: paste -> analyze -> edit -> reply diff -> reload -> outag
   );
   await expect(page.locator("#brief-field-budget")).toHaveValue(/55,000/);
 
-  // 5. Outage toggle -> deterministic fallback
+  // 5. Outage toggle (inside Demo / Tools popover) -> deterministic fallback
+  await page.getByRole("button", { name: /Demo \/ Tools/i }).click();
   const outageSwitch = page.getByRole("switch", {
     name: /Simulate API Outage/i,
   });
   await outageSwitch.click();
   await expect(outageSwitch).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
   await expect(
     page.getByText("Offline Rules Mode (0 bytes sent)")
   ).toBeVisible();
   await page.getByRole("button", { name: /^Re-Audit Scope$/i }).click();
-  await expect(
-    page.getByText("Fallback Rules (simulated_outage)")
-  ).toBeVisible();
+  const outageBadge = page.getByText("Offline Rules — simulated outage");
+  await expect(outageBadge).toBeVisible();
+  await expect(outageBadge).toHaveAttribute(
+    "data-fallback-reason",
+    "simulated_outage"
+  );
 
   await expectNoSeriousA11yViolations(page);
 });

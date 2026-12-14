@@ -254,4 +254,46 @@ describe("Encrypted /r# reply relay + optional Upstash rate limiting", () => {
       retryAfterSeconds: 0,
     });
   });
+
+  it("6. GET /api/relay?status=1 returns non-sensitive persistent/mode status", async () => {
+    const memRes = await relayGet(
+      new Request("http://localhost/api/relay?status=1", {
+        method: "GET",
+        headers: { "x-forwarded-for": "198.51.100.40" },
+      })
+    );
+    expect(memRes.status).toBe(200);
+    expect(await memRes.json()).toEqual({ persistent: false, mode: "memory" });
+
+    vi.stubEnv("NODE_ENV", "production");
+    const statelessRes = await relayGet(
+      new Request("http://localhost/api/relay?status=1", {
+        method: "GET",
+        headers: { "x-forwarded-for": "198.51.100.41" },
+      })
+    );
+    expect(statelessRes.status).toBe(200);
+    expect(await statelessRes.json()).toEqual({
+      persistent: false,
+      mode: "stateless",
+    });
+
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "upstash-token";
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify([{ result: 1 }, { result: 1 }]), { status: 200 })
+    ) as unknown as typeof fetch;
+
+    const upstashRes = await relayGet(
+      new Request("http://localhost/api/relay?status=1", {
+        method: "GET",
+        headers: { "x-forwarded-for": "198.51.100.42" },
+      })
+    );
+    expect(upstashRes.status).toBe(200);
+    expect(await upstashRes.json()).toEqual({
+      persistent: true,
+      mode: "upstash",
+    });
+  });
 });

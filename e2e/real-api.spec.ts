@@ -67,9 +67,12 @@ async function analyzeInWorkspace(page: Page, text: string) {
   // Proves .env.local live key is overridden and server runs deterministically offline.
   expect(json.mode).toBe("deterministic_fallback");
   expect(json.fallbackReason).toBe("missing_api_key");
-  await expect(
-    page.getByText("Fallback Rules (missing_api_key)")
-  ).toBeVisible();
+  const fallbackBadge = page.getByText("Offline Rules — local mode");
+  await expect(fallbackBadge).toBeVisible();
+  await expect(fallbackBadge).toHaveAttribute(
+    "data-fallback-reason",
+    "missing_api_key"
+  );
   return json;
 }
 
@@ -255,7 +258,7 @@ test.describe.serial("2b. IP sliding rate-limit 429 handling", () => {
     const blockedJson = (await blockedRes.json()) as { error?: string };
     expect(blockedJson.error).toMatch(/too many requests/i);
 
-    // UI on /api/analyze 429 falls back gracefully to Fallback Rules (http_429) without crashing
+    // UI on /api/analyze 429 falls back gracefully to Offline Rules (data-fallback-reason="http_429") without crashing
     const reAuditPromise = page.waitForResponse(
       (res) =>
         res.url().includes("/api/analyze") && res.request().method() === "POST"
@@ -263,7 +266,14 @@ test.describe.serial("2b. IP sliding rate-limit 429 handling", () => {
     await page.getByRole("button", { name: /^Re-Audit Scope$/i }).click();
     const reAuditRes = await reAuditPromise;
     expect(reAuditRes.status()).toBe(429);
-    await expect(page.getByText("Fallback Rules (http_429)")).toBeVisible();
+    const rateLimitedBadge = page.getByText(
+      "Offline Rules — API busy, switched to instant local check"
+    );
+    await expect(rateLimitedBadge).toBeVisible();
+    await expect(rateLimitedBadge).toHaveAttribute(
+      "data-fallback-reason",
+      "http_429"
+    );
 
     // UI on /api/reconcile-reply 429 displays inline error inside ReplyLoopModal
     await page.getByRole("button", { name: /Paste Client Reply/i }).click();

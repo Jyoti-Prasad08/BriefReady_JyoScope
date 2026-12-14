@@ -1,0 +1,1 @@
+(function(){try{var k="briefready:theme";var s=localStorage.getItem(k);if(s==="light"||s==="dark"){document.documentElement.setAttribute("data-theme",s);return;}if(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.setAttribute("data-theme","dark");}}catch(e){}})();

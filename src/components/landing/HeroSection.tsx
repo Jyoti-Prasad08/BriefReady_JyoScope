@@ -85,14 +85,14 @@ export function HeroSection({
           {/* Left Column: Headline, Subcopy, CTAs, Judges Card */}
           <div className="relative lg:col-span-6">
             <p className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ink-blue)]">
-              BriefReady v3.0 · Zero-Assumption Scope Firewall
+              BriefReady v3.0 · Scope Clarity Before Quoting
             </p>
 
-            <h1 className="font-display mt-3 text-[2.85rem] leading-[1.03] tracking-tight text-[var(--ink-navy)] sm:text-[3.75rem] lg:text-[4.25rem]">
+            <h1 className="font-display mt-3 text-[2.4rem] leading-[1.06] tracking-tight text-[var(--ink-navy)] sm:text-[3.25rem] lg:text-[3.7rem]">
               <span className="block italic text-[var(--ink-blue)]">
-                Don&apos;t let AI decide
+                Turn a vague client message into the exact questions to ask
               </span>
-              <span className="block">what the client meant.</span>
+              <span className="block">— before you quote or commit.</span>
             </h1>
 
             <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--ink-muted)] sm:text-[17px]">
@@ -140,12 +140,12 @@ export function HeroSection({
               {stickmanSlot}
             </div>
 
-            {/* Glass Judges Preset Card */}
+            {/* Quick Preset Card */}
             <div className="glass-card-sm mt-7 max-w-xl p-4 sm:p-5">
               <div className="glass-text-guard px-3.5 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink-navy)]">
-                    Judges: no login needed
+                    No login needed — paste a message and audit in seconds
                   </span>
                   <span className="text-xs font-semibold text-[var(--ink-blue)]">
                     Try a live preset →
@@ -226,7 +226,7 @@ export function HeroSection({
         {/* Hero Footer Strip */}
         <div className="mt-10 border-t border-[var(--glass-border-subtle)] pt-4">
           <p className="font-mono text-xs font-medium tracking-wide text-[var(--ink-muted)]">
-            Reads pasted text · Masks PII locally · AI proposes, verifier decides
+            Pasted text is PII-masked locally &amp; server-side before Gemini · Screenshots &amp; voice notes go to Gemini unmasked (redact sensitive details first) · Raw text stays in browser localStorage until Clear Saved Data
           </p>
         </div>
       </div>

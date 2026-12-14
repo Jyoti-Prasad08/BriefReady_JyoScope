@@ -114,11 +114,13 @@ describe("P3 UI — Display mapping, theme persistence, auto-size textarea, toke
     expect(statusBadge).not.toContain('label: "PROTECTED_DIFF"');
   });
 
-  it("7. wires ThemeToggle in Workspace header and no-flash script in layout", () => {
+  it("7. wires ThemeToggle in Workspace header and external no-flash script in layout", () => {
     const workspace = readComponent("src/components/Workspace.tsx");
     const layout = readComponent("src/app/layout.tsx");
+    const publicThemeScript = readComponent("public/theme-init.js");
     expect(workspace).toContain("ThemeToggle");
-    expect(layout).toContain("THEME_INIT_SCRIPT");
+    expect(layout).toContain('src="/theme-init.js"');
+    expect(publicThemeScript).toContain("briefready:theme");
     expect(layout).toContain("suppressHydrationWarning");
   });
 });

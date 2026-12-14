@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   formatQuestionsAsChat,
   formatQuestionsAsEmail,
@@ -38,6 +38,29 @@ export function QuestionsPanel({
   const [senderName, setSenderName] = useState("");
   const [includeOptionCodes, setIncludeOptionCodes] = useState(true);
   const [linkWarning, setLinkWarning] = useState<string | null>(null);
+  const [relayMode, setRelayMode] = useState<"upstash" | "memory" | "stateless" | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/relay?status=1")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { mode?: unknown } | null) => {
+        if (cancelled || !json) return;
+        if (
+          json.mode === "upstash" ||
+          json.mode === "memory" ||
+          json.mode === "stateless"
+        ) {
+          setRelayMode(json.mode);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRelayMode("stateless");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const clientLinkResult = useMemo(
     () =>
@@ -355,15 +378,32 @@ export function QuestionsPanel({
         </pre>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ink-muted)]">
-            <input
-              type="checkbox"
-              checked={includeOptionCodes}
-              onChange={(e) => setIncludeOptionCodes(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[var(--ink-navy)]"
-            />
-            Include option codes (1A, 1B...)
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ink-muted)]">
+              <input
+                type="checkbox"
+                checked={includeOptionCodes}
+                onChange={(e) => setIncludeOptionCodes(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-[var(--ink-navy)]"
+              />
+              Include option codes (1A, 1B...)
+            </label>
+            {relayMode !== null && (
+              <span
+                role="status"
+                data-relay-mode={relayMode}
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  relayMode === "stateless"
+                    ? "border-[var(--status-unclear-fg)]/35 bg-[var(--status-unclear-bg)] text-[var(--status-unclear-fg)]"
+                    : "border-[var(--status-confirmed-fg)]/35 bg-[var(--status-confirmed-bg)] text-[var(--status-confirmed-fg)]"
+                }`}
+              >
+                {relayMode === "stateless"
+                  ? "Stateless Link Mode — client copies reply code"
+                  : "Encrypted Cross-Device Relay Active"}
+              </span>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

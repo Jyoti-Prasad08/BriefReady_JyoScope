@@ -104,12 +104,14 @@ test.describe("60s Interactive Workspace Tour & Voice-Note Intake", () => {
       page.getByText(/paste text or use live mic dictation/i)
     ).toBeVisible();
 
-    // 3. Outage toggle shows inline offline fallback hint
+    // 3. Outage toggle (in Demo / Tools popover) shows inline offline fallback hint
+    await page.getByRole("button", { name: /Demo \/ Tools/i }).click();
     await page.getByRole("switch", { name: /Simulate API Outage/i }).click();
     await expect(
       page.getByText(/Offline\/Outage mode active: voice-note upload/i)
     ).toBeVisible();
     await page.getByRole("switch", { name: /Simulate API Outage/i }).click();
+    await page.keyboard.press("Escape");
 
     // 4. Successful transcription inserts text and shows review banner
     await page.unroute("**/api/intake-audio");

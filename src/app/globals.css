@@ -284,6 +284,10 @@ body {
 }
 
 @media print {
+  @page {
+    margin: 14mm;
+  }
+
   body {
     background: #ffffff !important;
     color: #111827 !important;
@@ -303,6 +307,14 @@ body {
     -webkit-backdrop-filter: none !important;
     box-shadow: none !important;
     border-color: #cbd5e1 !important;
+  }
+
+  .print-receipt-body,
+  .print-receipt-card {
+    background: #ffffff !important;
+    color: #111827 !important;
+    border-color: #94a3b8 !important;
+    break-inside: avoid;
   }
 
   header,

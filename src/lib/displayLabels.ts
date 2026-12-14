@@ -42,3 +42,28 @@ export function formatVerificationStatus(
 ): string {
   return VERIFICATION_STATUS_DISPLAY_LABELS[status];
 }
+
+const FALLBACK_REASON_LABELS: Record<string, string> = {
+  http_429: "API busy, switched to instant local check",
+  rate_limited_429: "API busy, switched to instant local check",
+  missing_api_key: "local mode",
+  simulated_outage: "simulated outage",
+  network_error: "connection unavailable, running local check",
+  timeout: "AI timed out, running local check",
+  unavailable_503: "AI service unavailable, running local check",
+  invalid_json_or_zod: "AI format rejected, running local check",
+  tour_preview: "interactive tour preview",
+};
+
+export function formatFallbackBadgeText(
+  fallbackReason: string | null | undefined,
+  prefix = "Offline Rules"
+): string {
+  const key = (fallbackReason ?? "").trim();
+  const mapped =
+    FALLBACK_REASON_LABELS[key] ??
+    (key.startsWith("http_")
+      ? "API unavailable, switched to instant local check"
+      : "local check");
+  return `${prefix} — ${mapped}`;
+}

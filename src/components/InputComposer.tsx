@@ -150,11 +150,11 @@ export function InputComposer({
   projectTypeChoice,
   onChangeProjectType,
   simulateOutage,
-  onToggleOutage,
   onAnalyze,
   onCleanWhatsApp,
   isAnalyzing,
   hasResult,
+  clearMediaToken = 0,
   locale = DEFAULT_LOCALE,
 }: {
   rawText: string;
@@ -162,11 +162,11 @@ export function InputComposer({
   projectTypeChoice: ProjectTypeChoice;
   onChangeProjectType: (choice: ProjectTypeChoice) => void;
   simulateOutage: boolean;
-  onToggleOutage: (next: boolean) => void;
   onAnalyze: () => void;
   onCleanWhatsApp?: (result: WhatsAppCleanResult) => void;
   isAnalyzing: boolean;
   hasResult: boolean;
+  clearMediaToken?: number;
   locale?: Locale;
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -182,24 +182,88 @@ export function InputComposer({
   const [speechSupported, setSpeechSupported] = useState(false);
   const [speechLang, setSpeechLang] = useState<"en-IN" | "hi-IN">("en-IN");
   const [isListening, setIsListening] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
   const [isTranscribingImage, setIsTranscribingImage] = useState(false);
   const [isTranscribingAudio, setIsTranscribingAudio] = useState(false);
+  const [screenshotPreview, setScreenshotPreview] = useState<{
+    url: string;
+    name: string;
+    sizeBytes: number;
+  } | null>(null);
+  const [audioPreview, setAudioPreview] = useState<{
+    url: string;
+    name: string;
+    sizeBytes: number;
+  } | null>(null);
+  const [screenshotLightboxOpen, setScreenshotLightboxOpen] = useState(false);
+  const screenshotUrlRef = useRef<string | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
   const [ocrNotice, setOcrNotice] = useState<{
     kind: "success" | "warning";
     message: string;
   } | null>(null);
 
+  const revokeUrlSafe = (url: string | null) => {
+    if (url && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const clearScreenshotPreview = () => {
+    revokeUrlSafe(screenshotUrlRef.current);
+    screenshotUrlRef.current = null;
+    setScreenshotPreview(null);
+    setScreenshotLightboxOpen(false);
+  };
+
+  const clearAudioPreview = () => {
+    revokeUrlSafe(audioUrlRef.current);
+    audioUrlRef.current = null;
+    setAudioPreview(null);
+  };
+
   useEffect(() => {
     setSpeechSupported(getSpeechRecognitionCtor() !== null);
+    const syncOnline = () => {
+      if (typeof navigator !== "undefined") {
+        setIsOffline(navigator.onLine === false);
+      }
+    };
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
     return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
       try {
         recognitionRef.current?.stop();
       } catch {
         // Ignore cleanup errors from inactive recognition instances
       }
       recognitionRef.current = null;
+      revokeUrlSafe(screenshotUrlRef.current);
+      revokeUrlSafe(audioUrlRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (clearMediaToken > 0) {
+      clearScreenshotPreview();
+      clearAudioPreview();
+      setOcrNotice(null);
+    }
+  }, [clearMediaToken]);
+
+  useEffect(() => {
+    if (!screenshotLightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setScreenshotLightboxOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [screenshotLightboxOpen]);
 
   const charCount = rawText.length;
   const overLimit = charCount > MAX_INPUT_CHARS;
@@ -325,6 +389,22 @@ export function InputComposer({
       return;
     }
 
+    clearScreenshotPreview();
+    if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      const url = URL.createObjectURL(file);
+      screenshotUrlRef.current = url;
+      setScreenshotPreview({ url, name: file.name, sizeBytes: file.size });
+    }
+
+    if (simulateOutage || isOffline) {
+      setOcrNotice({
+        kind: "warning",
+        message:
+          "Offline/Outage mode active: screenshot OCR is paused. Please paste text or import WhatsApp .txt instead.",
+      });
+      return;
+    }
+
     setIsTranscribingImage(true);
     setOcrNotice(null);
     try {
@@ -410,11 +490,18 @@ export function InputComposer({
       return;
     }
 
-    if (simulateOutage) {
+    clearAudioPreview();
+    if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      const url = URL.createObjectURL(file);
+      audioUrlRef.current = url;
+      setAudioPreview({ url, name: file.name, sizeBytes: file.size });
+    }
+
+    if (simulateOutage || isOffline) {
       setOcrNotice({
         kind: "warning",
         message:
-          "Offline/Outage mode is active — voice note transcription is unavailable. Please paste text or use live mic dictation.",
+          "Offline/Outage mode active: voice-note upload is paused. Please paste text or use live mic dictation.",
       });
       return;
     }
@@ -625,10 +712,14 @@ export function InputComposer({
         />
         <button
           type="button"
-          disabled={isTranscribingAudio}
+          disabled={isTranscribingAudio || simulateOutage || isOffline}
           onClick={() => audioInputRef.current?.click()}
-          title="Upload WhatsApp voice note (.ogg, .opus, .m4a, .mp3, .wav, .webm · max 4 MB)"
-          className="min-h-[44px] rounded-xl border border-dashed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)] disabled:opacity-60"
+          title={
+            simulateOutage || isOffline
+              ? "Offline/Outage mode active — voice-note upload paused"
+              : "Upload WhatsApp voice note (.ogg, .opus, .m4a, .mp3, .wav, .webm · max 4 MB)"
+          }
+          className="min-h-[44px] rounded-xl border border-dashed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isTranscribingAudio
             ? t(locale, "transcribingAudio")
@@ -645,9 +736,14 @@ export function InputComposer({
         />
         <button
           type="button"
-          disabled={isTranscribingImage}
+          disabled={isTranscribingImage || simulateOutage || isOffline}
           onClick={() => screenshotInputRef.current?.click()}
-          className="min-h-[44px] rounded-xl border border-dashed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)] disabled:opacity-60"
+          title={
+            simulateOutage || isOffline
+              ? "Offline/Outage mode active — screenshot OCR paused"
+              : "Upload chat screenshot (PNG, JPEG, WebP · max 4 MB)"
+          }
+          className="min-h-[44px] rounded-xl border border-dashed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isTranscribingImage
             ? t(locale, "transcribingScreenshot")
@@ -655,10 +751,119 @@ export function InputComposer({
         </button>
       </div>
 
-      {simulateOutage && (
-        <p className="mt-2 text-[11px] font-medium text-[var(--status-unclear-fg)]">
+      <p className="mt-2 text-[11px] font-medium text-[var(--ink-muted)]">
+        Voice notes &amp; screenshots: Sent to Gemini unmasked — crop or remove phone/email/UPI first.
+      </p>
+
+      {(simulateOutage || isOffline) && (
+        <p className="mt-1.5 text-[11px] font-medium text-[var(--status-unclear-fg)]">
           Offline/Outage mode active: voice-note upload &amp; screenshot OCR are paused — paste text, import WhatsApp .txt, or use live mic dictation.
         </p>
+      )}
+
+      {(screenshotPreview || audioPreview) && (
+        <div
+          aria-label="Uploaded media session receipts"
+          className="mt-3 space-y-2 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-3 text-xs"
+        >
+          {screenshotPreview && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setScreenshotLightboxOpen(true)}
+                  className="overflow-hidden rounded-lg border border-[var(--glass-border-subtle)] focus:outline-none focus:ring-2 focus:ring-[#2B4FE0]"
+                  aria-label="Expand screenshot preview"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={screenshotPreview.url}
+                    alt={`Uploaded screenshot ${screenshotPreview.name}`}
+                    className="h-12 w-12 object-cover"
+                  />
+                </button>
+                <div>
+                  <p className="font-semibold text-[var(--ink-navy)]">
+                    Screenshot receipt: {screenshotPreview.name}
+                  </p>
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    {Math.max(1, Math.round(screenshotPreview.sizeBytes / 1024))} KB · Session-only local preview
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setScreenshotLightboxOpen(true)}
+                  className="min-h-[34px] rounded-lg border border-[var(--glass-border-subtle)] px-2.5 text-[11px] font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+                >
+                  Expand
+                </button>
+                <button
+                  type="button"
+                  onClick={clearScreenshotPreview}
+                  className="min-h-[34px] rounded-lg border border-[var(--glass-border-subtle)] px-2.5 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink-navy)]"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
+
+          {audioPreview && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--ink-navy)]">
+                  Voice note receipt: {audioPreview.name} (
+                  {Math.max(1, Math.round(audioPreview.sizeBytes / 1024))} KB)
+                </span>
+                <button
+                  type="button"
+                  onClick={clearAudioPreview}
+                  className="min-h-[34px] rounded-lg border border-[var(--glass-border-subtle)] px-2.5 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink-navy)]"
+                >
+                  Clear
+                </button>
+              </div>
+              <audio
+                controls
+                src={audioPreview.url}
+                className="h-9 w-full"
+                aria-label={`Play uploaded voice note ${audioPreview.name}`}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {screenshotLightboxOpen && screenshotPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Screenshot preview"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+        >
+          <div className="max-h-[90vh] max-w-3xl space-y-3 rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-[var(--ink-navy)]">
+                {screenshotPreview.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => setScreenshotLightboxOpen(false)}
+                className="min-h-[36px] rounded-full border border-[var(--glass-border-subtle)] px-3 text-xs font-semibold text-[var(--ink-navy)]"
+              >
+                Close
+              </button>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={screenshotPreview.url}
+              alt={`Full screenshot preview ${screenshotPreview.name}`}
+              className="max-h-[75vh] w-auto rounded-xl object-contain"
+            />
+          </div>
+        </div>
       )}
 
       {ocrNotice && (
@@ -739,7 +944,7 @@ export function InputComposer({
         </p>
       )}
 
-      {/* Controls row: Project Type + Simulate Outage + Analyze */}
+      {/* Controls row: Project Type + Analyze */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <div
           className="flex flex-wrap items-center gap-1"
@@ -777,26 +982,6 @@ export function InputComposer({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            role="switch"
-            aria-checked={simulateOutage}
-            data-tour="outage-fallback"
-            onClick={() => onToggleOutage(!simulateOutage)}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-xs font-medium ${
-              simulateOutage
-                ? "border-amber-400 bg-[var(--status-unclear-bg)] text-[var(--status-unclear-fg)]"
-                : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
-            }`}
-          >
-            <span
-              className={`inline-block h-2.5 w-2.5 rounded-full ${
-                simulateOutage ? "bg-amber-500" : "bg-slate-300"
-              }`}
-            />
-            <span>{t(locale, "simulateOutage")}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={onAnalyze}
             disabled={!canSubmit}
             className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none"
@@ -812,9 +997,9 @@ export function InputComposer({
 
       {/* Honest Privacy Badge */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2 text-xs text-[var(--ink-muted)]">
-        <div className="flex items-center gap-2">
+        <div className="flex items-start gap-2">
           <svg
-            className="h-4 w-4 shrink-0 text-emerald-700"
+            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
             viewBox="0 0 16 16"
             fill="none"
             aria-hidden="true"
@@ -826,10 +1011,11 @@ export function InputComposer({
             />
           </svg>
           <span>
-            <strong>Pre-AI Privacy Shield:</strong>{" "}
+            <strong>Privacy:</strong>{" "}
             {piiSummary.total > 0
-              ? `${piiSummary.total} PII item(s) masked locally (${piiSummary.breakdown}) before API call.`
-              : "Phones, emails, UPI IDs, URLs, and IDs are masked locally before any API call."}
+              ? `Pasted text: ${piiSummary.total} PII item(s) masked locally (${piiSummary.breakdown}) & re-masked server-side before Gemini.`
+              : "Pasted text is PII-masked locally & re-masked server-side before Gemini."}{" "}
+            Uploaded screenshots &amp; voice notes go directly to Gemini unmasked (redact first). Raw text stays in browser localStorage until Clear Saved Data.
           </span>
         </div>
         <span
@@ -846,7 +1032,7 @@ export function InputComposer({
             ? "Offline Rules Mode (0 bytes sent)"
             : isPaidTier
               ? "Gemini Paid Tier (prompts not used to train)"
-              : "Gemini Free Tier (masked prompts only; toggle Outage for offline)"}
+              : "Gemini Free Tier (masked text only; toggle Outage in Demo / Tools)"}
         </span>
       </div>
     </section>

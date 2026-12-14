@@ -1,6 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  computeScopeReceiptSha256,
+  formatShortFingerprint,
+} from "@/lib/client/receiptHash";
 import {
   composeMilestoneInvoiceDraft,
   computeMilestonePlan,
@@ -8,7 +12,10 @@ import {
   type MilestonePresetId,
 } from "@/lib/core/milestones";
 import { maskWithOffsetMap } from "@/lib/core/privacy";
-import { composeSignOff } from "@/lib/core/signoff";
+import {
+  buildCanonicalScopeReceipt,
+  composeSignOff,
+} from "@/lib/core/signoff";
 import type { ScopeLedger, UserDraft } from "@/lib/schemas";
 import type { SignOffPreferences } from "@/lib/storage/drafts";
 
@@ -52,6 +59,42 @@ export function SignOffPanel({
     () => (maskPii ? maskWithOffsetMap(signOffText).maskedText : signOffText),
     [signOffText, maskPii]
   );
+
+  const canonicalReceipt = useMemo(
+    () =>
+      buildCanonicalScopeReceipt(
+        ledger,
+        draftFields ? { fields: draftFields } : null,
+        {
+          includeExcluded: options.includeExcluded,
+          includeRevisions: options.includeRevisions,
+          revisionsCount: options.revisionsCount,
+          projectTitle: options.projectTitle,
+          maskPii,
+        }
+      ),
+    [ledger, draftFields, options, maskPii]
+  );
+
+  const [receiptHash, setReceiptHash] = useState<string>("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void computeScopeReceiptSha256(canonicalReceipt.canonicalText)
+      .then((hash) => {
+        if (!cancelled) setReceiptHash(hash);
+      })
+      .catch(() => {
+        if (!cancelled) setReceiptHash("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canonicalReceipt.canonicalText]);
+
+  const shortFingerprint = receiptHash
+    ? formatShortFingerprint(receiptHash)
+    : "computing…";
 
   const milestonePreset: MilestonePresetId = options.milestonePreset ?? "50_50";
   const paidMilestoneIds = useMemo(
@@ -230,9 +273,47 @@ export function SignOffPanel({
         </div>
       </div>
 
-      <pre className="whitespace-pre-wrap rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 font-mono text-xs leading-relaxed text-[var(--ink-navy)]">
+      <pre className="print-receipt-body whitespace-pre-wrap rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 font-mono text-xs leading-relaxed text-[var(--ink-navy)]">
         {displaySignOffText}
       </pre>
+
+      {/* Deterministic SHA-256 Scope Receipt Fingerprint */}
+      <div
+        aria-label="Verifiable Scope Receipt Fingerprint"
+        className="print-receipt-card rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[var(--ink-navy)]">
+              Verifiable Scope Receipt (SHA-256)
+            </span>
+            <span className="rounded-full border border-[var(--status-confirmed-fg)]/35 bg-[var(--status-confirmed-bg)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--status-confirmed-fg)]">
+              {shortFingerprint}
+            </span>
+          </div>
+          {receiptHash && (
+            <button
+              type="button"
+              onClick={() => onCopy(receiptHash)}
+              className="print-hide min-h-[36px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 text-[11px] font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+            >
+              Copy Receipt Hash
+            </button>
+          )}
+        </div>
+        <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
+          Snapshot: {canonicalReceipt.metadata.turnCount} turn(s) ·{" "}
+          {canonicalReceipt.metadata.confirmedCount} confirmed ·{" "}
+          {canonicalReceipt.metadata.excludedCount} excluded ·{" "}
+          {canonicalReceipt.metadata.editedCount} added by you ·{" "}
+          {canonicalReceipt.metadata.tbcCount} to be confirmed
+        </p>
+        {receiptHash && (
+          <code className="mt-2 block break-all rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink-navy)]">
+            {receiptHash}
+          </code>
+        )}
+      </div>
 
       {onOpenScopeCreepCheck && (
         <div className="print-hide flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-950">

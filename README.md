@@ -10,7 +10,7 @@ Paste a messy client request. Get a scope brief that separates **confirmed facts
 2. **0:10–0:25 — Inspect the audit.** Show the left-hand verbatim source and the right-hand **Audit** tab. Click a status chip / `verifier_trace[]` entry to show why an item is `Confirmed`, `Excluded`, `Unclear`, or `Needs Review`.
 3. **0:25–0:35 — Edit one field.** Change a brief field in the **Brief** tab. It becomes **Edited by you** and is protected from later model updates.
 4. **0:35–0:50 — Run the reply loop.** Open the reply modal, paste a short client reply that changes one confirmed fact, and preview the diff. Show `PROMOTE`, `SUPERSEDE`, or `CONFLICT_LOCK`. Resolve a conflict in one click.
-5. **0:50–0:57 — Prove the fallback.** Toggle **Simulate API Outage** and re-run. Track A still returns an auditable brief in milliseconds, with PII masked locally.
+5. **0:50–0:57 — Prove the fallback.** Open **Demo / Tools** in the header, toggle **Simulate API Outage**, and re-run. Track A still returns an auditable brief in milliseconds, with PII masked locally.
 6. **0:57–1:00 — Show the evidence.** Open `eval/REPORT.md` for the generated 3-way results and `docs/USER_FEEDBACK.md` for the real-session template. Point at the honest **What Still Fails** section.
 
 ## What is built (Round 2)
@@ -47,7 +47,9 @@ Paste a messy client request. Get a scope brief that separates **confirmed facts
 - **Multi-Brief drawer + JSON export/import:** Manage multiple client briefs locally in versioned `localStorage` (`src/lib/storage/drafts.ts`), create/switch/rename/delete briefs, and export/import portable JSON snapshots.
 - **Deterministic Milestones / Invoice draft:** Sign-Off tab includes deterministic milestone split & invoice schedule previews built strictly from confirmed scope/budget facts (never invented figures).
 - **60-second interactive workspace tour (`/workspace?tour=1`):** Auto-loads a sample brief & deterministic preview if the workspace is empty and walks through Verbatim Trace, Added by you, Reply Loop diff, Quote Draft audit, and Outage fallback (`60s Tour` header button or `/workspace?tour=1`).
-- **Voice dictation, Voice-Note Upload & Screenshot OCR intake:** `InputComposer` supports browser Web Speech API voice dictation (`Dictate`), WhatsApp voice-note upload (`.ogg`, `.opus`, `.m4a`, `.mp3`, `.wav`, `.webm` ≤4 MB via `/api/intake-audio`, 10s timeout, offline fallback to paste/dictation), and screenshot upload via `/api/intake-image` (4 MB / PNG-JPEG-WEBP validated, 7s timeout, capped at 8,000 chars, graceful offline fallback).
+- **Voice dictation, Voice-Note Upload & Screenshot OCR intake:** `InputComposer` supports browser Web Speech API voice dictation (`Dictate`), WhatsApp voice-note upload (`.ogg`, `.opus`, `.m4a`, `.mp3`, `.wav`, `.webm` ≤4 MB via `/api/intake-audio`, 10s timeout, offline pre-check & fallback to paste/dictation), and screenshot upload via `/api/intake-image` (4 MB / PNG-JPEG-WEBP validated, 7s timeout, capped at 8,000 chars, graceful offline fallback), with session-only local media previews (`blob:` URLs revoked on clear/replace/unmount).
+- **Privacy & storage model:** Pasted text is PII-masked locally (and re-masked server-side) before reaching Gemini. Uploaded screenshots and voice notes are sent directly to Gemini unmasked — crop or redact phone numbers, emails, and UPI IDs first. Raw text stays stored locally in browser `localStorage` until **Clear Saved Data** is clicked.
+- **Deterministic PDF & SHA-256 Scope Receipt (`v3.0` shipped):** `SignOffPanel` computes a deterministic canonical receipt (`buildCanonicalScopeReceipt()`) and client-side WebCrypto SHA-256 fingerprint (`computeScopeReceiptSha256()`) with print-ready `@media print` PDF formatting.
 - **EN / Hinglish locale switcher:** `EN` and `हिंदी/Hinglish` toggle in the workspace header translates workspace controls, `InputComposer`, `AuditTabs` tabs/headings, and `/r#` links (`src/lib/core/i18n.ts`), defaulting to `"en"`.
 - **Fault-injection & crash recovery E2E (`e2e/faults-and-r3.spec.ts`):** When `ALLOW_E2E_FAULT_INJECTION=1` (never enabled in production), `x-e2e-gemini-fault` tests real `/api/analyze` fallback on `429`, `503`, `timeout`, `malformed_twice`, and 1-retry recovery on `malformed_then_ok`, plus `?__e2e_crash=1` tests `ErrorBoundary` recovery and axe compliance.
 
@@ -184,8 +186,8 @@ Only items **not yet built** are listed below (real peer sessions 3–5 also rem
 
 | Target Date | Milestone | Measurable Target |
 | --- | --- | --- |
+| **Shipped in v3.0** | Deterministic PDF & SHA-256 scope receipt | Client-side print-to-PDF and WebCrypto SHA-256 scope-snapshot receipt (`buildCanonicalScopeReceipt()` + `computeScopeReceiptSha256()`) with zero server storage |
 | **Q1 2027 (2027-02-15)** | Field validation & expanded Indic Hinglish corpus | Log Sessions 3–5 in `docs/USER_FEEDBACK.md` with consent-checked notes; expand eval corpus by +20 real-pattern anonymized dev cases keeping `FCR === 0.0%` in `eval/REPORT.md` |
-| **Q2 2027 (2027-05-15)** | Deterministic PDF / signed-hash SOW export | Client-side print-to-PDF and SHA-256 scope-snapshot receipt with zero server storage and 0 axe-core critical/serious regressions |
 | **Q3 2027 (2027-08-15)** | Optional encrypted cloud sync & multi-device brief vault | End-to-end client-encrypted brief sync (passkey/BYO-storage opt-in) with 100% offline localStorage parity and zero plaintext PII on wire |
 | **Q4 2027 (2027-11-15)** | Read-only client sign-off acknowledgement & webhook adapters | Stateless signed-hash client approval receipt and optional Slack/Linear/Notion export adapters preserving the zero-IO `src/lib/core` boundary |
 

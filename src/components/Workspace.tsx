@@ -17,6 +17,7 @@ import { DECISION_RUBRIC } from "@/lib/core/rubric";
 import { analyzeDeterministic } from "@/lib/core/trackA";
 import type { BlockedProposalEntry } from "@/lib/core/verifier";
 import type { WhatsAppCleanResult } from "@/lib/core/whatsapp";
+import { formatFallbackBadgeText } from "@/lib/displayLabels";
 import type {
   DecisionKey,
   DraftQuestion,
@@ -224,9 +225,23 @@ export function Workspace() {
 
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
+  const [demoToolsOpen, setDemoToolsOpen] = useState(false);
+  const [mobileComposerExpanded, setMobileComposerExpanded] = useState(true);
+  const [clearMediaToken, setClearMediaToken] = useState(0);
 
   const analyzeSeqRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!demoToolsOpen || tourOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDemoToolsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [demoToolsOpen, tourOpen]);
 
   const applyDraftSnapshot = useCallback((d: StoredWorkspaceDraft) => {
     setRawText(d.rawText);
@@ -332,12 +347,19 @@ export function Workspace() {
     if (nextStep === 0) {
       setMobileShowOriginal(true);
       setActiveTab("audit");
+      setDemoToolsOpen(false);
     } else if (nextStep === 1) {
       setMobileShowOriginal(false);
       setActiveTab("brief");
+      setDemoToolsOpen(false);
+    } else if (nextStep === 4) {
+      setMobileShowOriginal(false);
+      setActiveTab("audit");
+      setDemoToolsOpen(true);
     } else {
       setMobileShowOriginal(false);
       setActiveTab("audit");
+      setDemoToolsOpen(false);
     }
   }, []);
 
@@ -355,6 +377,7 @@ export function Workspace() {
   const handleDismissTour = useCallback(() => {
     setTourOpen(false);
     setMobileShowOriginal(false);
+    setDemoToolsOpen(false);
     try {
       window.sessionStorage.setItem(TOUR_DISMISSED_KEY, "1");
     } catch {
@@ -555,6 +578,8 @@ export function Workspace() {
     applyDraftSnapshot(getActiveBrief(fresh.index).snapshot);
     setCorruptRecovered(false);
     setImportError(null);
+    setMobileComposerExpanded(true);
+    setClearMediaToken((n) => n + 1);
     showToast("Saved data cleared");
   };
 
@@ -707,6 +732,7 @@ export function Workspace() {
     setCheckedChecklistIds([]);
     setRemovedChecklistIds([]);
     setClientRelay(null);
+    setMobileComposerExpanded(false);
 
     // 2. Call /api/analyze with PII-masked text and merge verified hybrid result
     setIsAnalyzing(true);
@@ -1075,6 +1101,16 @@ export function Workspace() {
     ? Math.max(...ledger.turns.map((t) => t.turn_id), 0) + 1
     : 1;
 
+  const activeBriefEntry = briefIndex
+    ? (briefIndex.briefs.find((b) => b.id === briefIndex.activeId) ?? null)
+    : null;
+
+  const workflowStep: 1 | 2 | 3 = !ledger
+    ? 1
+    : activeTab === "signoff"
+      ? 3
+      : 2;
+
   return (
     <div className="bg-arch-grid min-h-screen text-[var(--ink-navy)]">
       {/* Top Bar */}
@@ -1091,6 +1127,11 @@ export function Workspace() {
                 </h1>
                 {analysisMode !== "idle" && (
                   <span
+                    data-fallback-reason={
+                      analysisMode === "deterministic_fallback"
+                        ? (fallbackReason ?? "offline")
+                        : undefined
+                    }
                     className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                       analysisMode === "hybrid_verified"
                         ? "border-emerald-300 bg-emerald-50 text-emerald-800"
@@ -1103,7 +1144,10 @@ export function Workspace() {
                       ? t(locale, "hybridVerified")
                       : analysisMode === "trackA_only"
                         ? t(locale, "instantTrackA")
-                        : `${t(locale, "fallbackRules")} (${fallbackReason ?? "offline"})`}
+                        : formatFallbackBadgeText(
+                            fallbackReason,
+                            t(locale, "fallbackRules")
+                          )}
                   </span>
                 )}
                 {isAnalyzing && (
@@ -1117,6 +1161,15 @@ export function Workspace() {
               </p>
             </div>
           </div>
+
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            aria-label="Import brief JSON file"
+            onChange={handleImportBriefFile}
+            className="hidden"
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             {ledger && (
@@ -1163,6 +1216,7 @@ export function Workspace() {
                 aria-haspopup="dialog"
                 onClick={() => {
                   setBriefsDrawerOpen((v) => !v);
+                  setDemoToolsOpen(false);
                   setImportError(null);
                 }}
                 className="glass-surface-solid min-h-[44px] rounded-full px-3.5 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
@@ -1204,15 +1258,6 @@ export function Workspace() {
                       </button>
                     </div>
                   </div>
-
-                  <input
-                    ref={importInputRef}
-                    type="file"
-                    accept=".json,application/json"
-                    aria-label="Import brief JSON file"
-                    onChange={handleImportBriefFile}
-                    className="hidden"
-                  />
 
                   {importError && (
                     <p
@@ -1321,6 +1366,101 @@ export function Workspace() {
               )}
             </div>
 
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={demoToolsOpen}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setDemoToolsOpen((v) => !v);
+                  setBriefsDrawerOpen(false);
+                }}
+                className={`glass-surface-solid min-h-[44px] rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                  simulateOutage
+                    ? "border-amber-400 text-[var(--status-unclear-fg)]"
+                    : "text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+                }`}
+              >
+                Demo / Tools{simulateOutage ? " (Offline)" : ""}
+              </button>
+
+              {demoToolsOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Demo and developer tools"
+                  className="glass-surface-solid fixed right-4 top-16 z-40 w-[300px] max-w-[calc(100vw-2rem)] space-y-3 p-3.5 shadow-2xl"
+                >
+                  <div className="flex items-center justify-between border-b border-[var(--glass-border-subtle)] pb-2">
+                    <span className="text-xs font-semibold text-[var(--ink-navy)]">
+                      Demo / Tools
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDemoToolsOpen(false)}
+                      className="min-h-[34px] rounded-full border border-[var(--glass-border-subtle)] px-2.5 text-[11px] font-medium text-[var(--ink-muted)]"
+                    >
+                      Close
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={simulateOutage}
+                      data-tour="outage-fallback"
+                      onClick={() => setSimulateOutage(!simulateOutage)}
+                      className={`inline-flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 text-xs font-medium ${
+                        simulateOutage
+                          ? "border-amber-400 bg-[var(--status-unclear-bg)] text-[var(--status-unclear-fg)]"
+                          : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span
+                          className={`inline-block h-2.5 w-2.5 rounded-full ${
+                            simulateOutage ? "bg-amber-500" : "bg-slate-300"
+                          }`}
+                        />
+                        <span>{t(locale, "simulateOutage")}</span>
+                      </span>
+                      <span className="font-mono text-[10px] font-bold uppercase">
+                        {simulateOutage ? "ON" : "OFF"}
+                      </span>
+                    </button>
+                    <p className="text-[11px] text-[var(--ink-muted)]">
+                      Runs 100% locally on deterministic rules with zero network requests.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 border-t border-[var(--glass-border-subtle)] pt-2.5">
+                    {activeBriefEntry && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleExportBriefJson(activeBriefEntry);
+                          setDemoToolsOpen(false);
+                        }}
+                        className="min-h-[40px] flex-1 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+                      >
+                        Export JSON
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDemoToolsOpen(false);
+                        importInputRef.current?.click();
+                      }}
+                      className="min-h-[40px] flex-1 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+                    >
+                      Import JSON
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div
               role="group"
               aria-label="Language"
@@ -1383,6 +1523,63 @@ export function Workspace() {
       </header>
 
       <main id="main-content" className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+        {/* Compact 3-Step Workflow Cue Bar */}
+        <nav
+          aria-label="Scope workflow steps"
+          className="print-hide mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2 text-xs"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setMobileComposerExpanded(true);
+              setMobileShowOriginal(false);
+            }}
+            className={`inline-flex min-h-[36px] items-center rounded-full px-3 font-semibold transition-colors ${
+              workflowStep === 1
+                ? "bg-[#2B4FE0] text-white"
+                : "text-[var(--ink-navy)] hover:bg-[var(--ink-blue)]/10"
+            }`}
+          >
+            1. Paste &amp; Audit
+          </button>
+          <span aria-hidden="true" className="text-[var(--ink-muted)]">
+            →
+          </span>
+          <button
+            type="button"
+            disabled={!ledger}
+            onClick={() => {
+              setActiveTab("questions");
+              setMobileShowOriginal(false);
+            }}
+            className={`inline-flex min-h-[36px] items-center rounded-full px-3 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              workflowStep === 2
+                ? "bg-[#2B4FE0] text-white"
+                : "text-[var(--ink-navy)] hover:bg-[var(--ink-blue)]/10"
+            }`}
+          >
+            2. Ask Client
+          </button>
+          <span aria-hidden="true" className="text-[var(--ink-muted)]">
+            →
+          </span>
+          <button
+            type="button"
+            disabled={!ledger}
+            onClick={() => {
+              setActiveTab("signoff");
+              setMobileShowOriginal(false);
+            }}
+            className={`inline-flex min-h-[36px] items-center rounded-full px-3 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              workflowStep === 3
+                ? "bg-[#2B4FE0] text-white"
+                : "text-[var(--ink-navy)] hover:bg-[var(--ink-blue)]/10"
+            }`}
+          >
+            3. Sign-Off
+          </button>
+        </nav>
+
         {/* Client Answers Loaded From #reply= Link Banner */}
         {replyLoadedFromLink && (
           <div
@@ -1500,25 +1697,54 @@ export function Workspace() {
 
         {/* Desktop Split-Screen / Mobile Stacked Grid */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start print:block">
-          {/* Left Pane: Input Composer + Verbatim Source */}
+          {/* Left Pane: Collapsible Mobile Source Toggle + Input Composer + Verbatim Source */}
           <div
             className={`print-hide space-y-5 lg:col-span-5 ${
               mobileShowOriginal ? "block" : "block"
             }`}
           >
-            <InputComposer
-              rawText={rawText}
-              onChangeRawText={setRawText}
-              projectTypeChoice={projectTypeChoice}
-              onChangeProjectType={setProjectTypeChoice}
-              simulateOutage={simulateOutage}
-              onToggleOutage={setSimulateOutage}
-              onAnalyze={handleAnalyze}
-              onCleanWhatsApp={handleCleanWhatsApp}
-              isAnalyzing={isAnalyzing}
-              hasResult={ledger !== null}
-              locale={locale}
-            />
+            <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
+              <button
+                type="button"
+                aria-expanded={mobileComposerExpanded}
+                onClick={() => setMobileComposerExpanded((v) => !v)}
+                className="glass-surface-solid inline-flex min-h-[44px] flex-1 items-center justify-between gap-2 rounded-xl px-3.5 text-xs font-semibold text-[var(--ink-navy)]"
+              >
+                <span>
+                  {mobileComposerExpanded ? "▾" : "▸"} Source Message
+                  {rawText.trim() ? ` (${rawText.length} chars)` : ""}
+                </span>
+                <span className="text-[var(--ink-blue)]">
+                  {mobileComposerExpanded ? "Collapse" : "Edit"}
+                </span>
+              </button>
+              {!mobileComposerExpanded && ledger && (
+                <button
+                  type="button"
+                  disabled={!rawText.trim() || rawText.length > 8000 || isAnalyzing}
+                  onClick={handleAnalyze}
+                  className="cta-blue-pill min-h-[44px] rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
+                >
+                  {isAnalyzing ? t(locale, "auditing") : t(locale, "reAuditScope")}
+                </button>
+              )}
+            </div>
+
+            <div className={mobileComposerExpanded ? "block" : "hidden lg:block"}>
+              <InputComposer
+                rawText={rawText}
+                onChangeRawText={setRawText}
+                projectTypeChoice={projectTypeChoice}
+                onChangeProjectType={setProjectTypeChoice}
+                simulateOutage={simulateOutage}
+                onAnalyze={handleAnalyze}
+                onCleanWhatsApp={handleCleanWhatsApp}
+                isAnalyzing={isAnalyzing}
+                hasResult={ledger !== null}
+                clearMediaToken={clearMediaToken}
+                locale={locale}
+              />
+            </div>
 
             <div className={mobileShowOriginal ? "block" : "hidden lg:block"}>
               <VerbatimPane
