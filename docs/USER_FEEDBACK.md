@@ -1,6 +1,6 @@
-# User Feedback Log — BriefReady v2.0
+# User Feedback Log — BriefReady v3.0
 
-**Status: 2 real in-person sessions completed for Round 2; Sessions 3–5 planned for Round 3.** No invented quotes, invented participants, or invented outcomes appear in this log. All entries below were recorded from real walkthroughs with participant consent, anonymized by role, and stripped of any contact or payment identifiers.
+**Status: 2 real in-person sessions completed for Round 2; Sessions 3–5 PENDING for Round 3.** No invented quotes, invented participants, or invented outcomes appear in this log. All entries below were recorded from real walkthroughs with participant consent, anonymized by role, and stripped of any contact or payment identifiers.
 
 ## Consent and privacy rules
 
@@ -15,9 +15,9 @@
 | :---: | --- | --- | --- | --- |
 | 1 | Freelance developer (3 yrs exp, college senior) | 2026-12-08 | 10 min | **Completed** |
 | 2 | Graphic designer (1 yr exp) | 2026-12-09 | 15 min | **Completed** |
-| 3 | Peer / freelancer | — | — | **Pending — planned for Round 3** |
-| 4 (optional) | Peer / freelancer | — | — | **Pending — planned for Round 3** |
-| 5 (optional) | Peer / freelancer | — | — | **Pending — planned for Round 3** |
+| 3 | Peer / freelancer | — | — | **PENDING — real session needed** |
+| 4 (optional) | Peer / freelancer | — | — | **PENDING — real session needed** |
+| 5 (optional) | Peer / freelancer | — | — | **PENDING — real session needed** |
 
 Target: 2 real sessions completed before Round 2 freeze; expanding to 5–10 builders in Round 3.
 
@@ -55,7 +55,62 @@ Target: 2 real sessions completed before Round 2 freeze; expanding to 5–10 bui
 - **Change made in response:** No layout overhaul in Round 2 — visual UI redesign and split-screen polish are scheduled for Round 3 so Round 2 stays stable on verified core functionality.
 - **Follow-up needed:** Yes — redesign the workspace visual polish in Round 3 and re-test with this participant.
 
-## Session template (for Round 3 sessions)
+## Pending Round 3 session scaffolds
+
+Leave every field blank or `PENDING` until a real human session takes place. Never fabricate quotes, participants, or timings.
+
+### Session 3 — [role only, PENDING]
+
+- **Status:** PENDING
+- **Date:**
+- **Participant context:**
+- **Session type:**
+- **Consent to quote:**
+- **Task given:**
+- **What worked without explanation:**
+- **Where they hesitated or got confused:**
+- **What they expected but did not find:**
+- **Verbatim quote(s), with permission:**
+  - PENDING
+- **Observed severity:**
+- **Change made in response:**
+- **Follow-up needed:**
+
+### Session 4 — [role only, PENDING]
+
+- **Status:** PENDING
+- **Date:**
+- **Participant context:**
+- **Session type:**
+- **Consent to quote:**
+- **Task given:**
+- **What worked without explanation:**
+- **Where they hesitated or got confused:**
+- **What they expected but did not find:**
+- **Verbatim quote(s), with permission:**
+  - PENDING
+- **Observed severity:**
+- **Change made in response:**
+- **Follow-up needed:**
+
+### Session 5 — [role only, PENDING]
+
+- **Status:** PENDING
+- **Date:**
+- **Participant context:**
+- **Session type:**
+- **Consent to quote:**
+- **Task given:**
+- **What worked without explanation:**
+- **Where they hesitated or got confused:**
+- **What they expected but did not find:**
+- **Verbatim quote(s), with permission:**
+  - PENDING
+- **Observed severity:**
+- **Change made in response:**
+- **Follow-up needed:**
+
+## Session template (for additional Round 3 sessions)
 
 Copy this block once per real session. Leave every field blank or marked `Pending` until the session happens.
 

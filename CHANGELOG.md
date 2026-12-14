@@ -1,28 +1,29 @@
 # Changelog
 
 All notable changes to BriefReady ("JyoScope") are documented in this file.
-Round 3 items not yet implemented in this workspace are explicitly marked **`planned`**.
 
-## [3.0.0-dev] — Round 3 (In Progress)
+## [3.0.0] — Round 3
 
 ### P1 — Docs & Onboarding (Implemented)
 - **Root environment template**: `.env.example` (`GEMINI_API_KEY`, `GEMINI_MODEL`, `NEXT_PUBLIC_GEMINI_TIER`).
-- **Project README**: `README.md` — updated title to `BriefReady v3.0`, added **What Changed in Round 3**, fixed client-side masking location (`BriefEditor.tsx` / client components before `/api/analyze`), added `.env.local` + Vercel setup steps, added measured eval summary from `eval/REPORT.md`, and added dated post-Round-3 roadmap.
+- **Project README**: `README.md` — updated title to `BriefReady v3.0`, added **What Changed in Round 3**, fixed client-side masking location (`BriefEditor.tsx` / client components before `/api/analyze`), added `.env.local` + Vercel setup steps, added measured eval summary from `eval/REPORT.md`, and added post-Round-3 roadmap.
 - **Changelog & R1→R3 migration notes**: `CHANGELOG.md`, `docs/CHANGES_FROM_R1.md`.
 - **Dynamic eval case count in report**: `eval/run.ts` (`${dataset.cases.length}` instead of hardcoded `20 synthetic cases`).
 
-### P2 — Server-Side Privacy & Security Hardening (`planned`)
-- Server-side PII masking in `/api/analyze` and `/api/reconcile-reply` (`src/app/api/analyze/route.ts`, `src/app/api/reconcile-reply/route.ts`, `src/lib/core/privacy.ts`) — `planned`.
-- Architecture diagram update in `README.md` once server-side masking lands — `planned`.
+### P2 — Server-Side Privacy & Security Hardening (Implemented)
+- Server-side PII masking in `/api/analyze` and `/api/reconcile-reply` (`src/app/api/analyze/route.ts`, `src/app/api/reconcile-reply/route.ts`, `src/lib/core/privacy.ts`) — re-masks untrusted client payloads before Track B.
+- Amortized rate-limiter map pruning in `src/lib/security/guard.ts` and updated architecture diagram in `README.md`.
 
-### P3 — Core Reliability & Guard Expansion (`planned`)
-- Expanded deterministic guards, Edge-case regression tests, and invariant hardening (`src/lib/core/trackA.ts`, `src/lib/core/verifier.ts`, `src/lib/core/invariants.ts`, `tests/`) — `planned`.
+### P3 — Core Reliability, Recall & v3.0 Modules (Implemented)
+- General Track A recall & guard hardening (`src/lib/core/trackA.ts`, `src/lib/core/aligner.ts`, `src/lib/core/verifier.ts`, `src/lib/core/segmenter.ts`) for business-noun deliverables, explicit revision caps, and ordinal-date canonicalization/guards.
+- Added v3.0 core modules (`src/lib/core/whatsapp.ts`, `src/lib/core/riskRadar.ts`, `src/lib/core/tension.ts`, `src/lib/core/scopeCreep.ts`) and regression suites (`tests/p2-tracka-recall.test.ts`, `tests/p2-v3-modules.test.ts`, `tests/recall-rules.test.ts`).
 
-### P4 — Usability & Accessibility Polish (`planned`)
-- Workspace UX refinements, keyboard/ARIA accessibility, and export/copy ergonomics (`src/components/`) — `planned`.
+### P4 — Usability, Client Links & Accessibility Polish (Implemented)
+- Workspace UX & accessibility polish: dark mode toggle (`ThemeToggle.tsx`, `src/lib/theme.ts`), `AutoSizeTextarea.tsx`, plain-language `displayLabels.ts`, `QuestionsPanel.tsx` cleanup, and `AuditTabs.tsx` collapsible Risk Radar / Tension drawers.
+- Zero-DB client answer links (`src/lib/core/clientLink.ts`, `src/app/r/page.tsx`) and Playwright + `@axe-core/playwright` suites (`e2e/smoke.spec.ts`, `e2e/real-api.spec.ts`).
 
-### P5 — Blind Held-Out Eval & Release Verification (`planned`)
-- Locked blind held-out eval dataset (`eval/blind.json`) and final v3.0 verification report (`eval/run.ts`, `eval/REPORT.md`) — `planned`.
+### P5 — Blind Held-Out Eval & Release Verification (Implemented)
+- Multi-dataset eval runner (`--dataset dev|blind|all`) with LF-normalized SHA-256 verification on `eval/blind.json` (`eval/run.ts`), raw run logs in `eval/logs/`, and updated `eval/REPORT.md` + `README.md`.
 
 ## [2.0.0] — Round 2
 

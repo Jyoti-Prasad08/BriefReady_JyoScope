@@ -159,19 +159,7 @@ export function QuestionsPanel({
         <ol className="space-y-2.5">
           {questions.map((q, idx) => {
             const isP0 = getDecisionPriority(q.decision, projectType) === "P0";
-            const handleGenerateClientLink = () => {
-    if (!clientLinkResult.fragment) {
-      setLinkWarning(clientLinkResult.warning);
-      return;
-    }
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "";
-    const url = `${origin}/r#${clientLinkResult.fragment}`;
-    setLinkWarning(clientLinkResult.warning);
-    onCopy(url);
-  };
-
-  return (
+            return (
               <li
                 key={q.id}
                 className={`rounded-xl border p-3 ${

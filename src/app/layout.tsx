@@ -21,7 +21,7 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  title: "BriefReady v2.0 — Clarity before commitment.",
+  title: "BriefReady v3.0 — Clarity before commitment.",
   description:
     "Zero-assumption scope firewall for freelancers. Messy WhatsApp, Hinglish, or email requests become a brief where every line is a verbatim client quote, Added by you, or To be confirmed.",
 };

@@ -5,6 +5,7 @@ import type { DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { TBC } from "@/lib/core/briefText";
 import { findUncoveredClauses } from "@/lib/core/coverage";
 import { explainTrace } from "@/lib/core/explainTrace";
+import { formatRequirementSource } from "@/lib/displayLabels";
 import { detectCommercialRisks } from "@/lib/core/riskRadar";
 import {
   DECISION_ORDER,
@@ -141,6 +142,8 @@ export function AuditTabs({
   const [secondaryDrawerOpen, setSecondaryDrawerOpen] = useState(false);
   const [blockedPanelOpen, setBlockedPanelOpen] = useState(false);
   const [coverageOpen, setCoverageOpen] = useState(false);
+  const [riskRadarOpen, setRiskRadarOpen] = useState(false);
+  const [tensionOpen, setTensionOpen] = useState(false);
 
   const uncoveredClauses = useMemo(
     () => (ledger ? findUncoveredClauses(ledger) : []),
@@ -390,120 +393,6 @@ export function AuditTabs({
               </p>
             </div>
 
-            {/* Commercial Risk Radar */}
-            <section
-              aria-label="Commercial Risk Radar"
-              className="glass-surface-solid p-4 space-y-2.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
-                  Commercial Risk Radar ({commercialRisks.length})
-                </h3>
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                    commercialRisks.some((r) => r.severity === "high")
-                      ? "border-rose-300 bg-rose-50 text-rose-800"
-                      : commercialRisks.some((r) => r.severity === "medium")
-                        ? "border-amber-300 bg-amber-50 text-amber-900"
-                        : "border-emerald-300 bg-emerald-50 text-emerald-800"
-                  }`}
-                >
-                  {commercialRisks.some((r) => r.severity === "high")
-                    ? "High-Risk Terms Flagged"
-                    : commercialRisks.some((r) => r.severity === "medium")
-                      ? "Medium Risk"
-                      : "0 High/Medium Traps"}
-                </span>
-              </div>
-              {commercialRisks.length === 0 ? (
-                <p className="text-xs text-[var(--ink-muted)]">
-                  No commercial traps detected.
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {commercialRisks.map((risk) => (
-                    <li
-                      key={risk.id}
-                      className={`rounded-xl border p-3 text-xs ${
-                        risk.severity === "high"
-                          ? "border-rose-300 bg-rose-50/80 text-rose-950"
-                          : risk.severity === "medium"
-                            ? "border-amber-300 bg-amber-50/80 text-amber-950"
-                            : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 text-[var(--ink-navy)]"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">{risk.title}</span>
-                        <span className="rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
-                          {risk.severity}
-                          {risk.turnId !== null ? ` · Turn ${risk.turnId}` : ""}
-                        </span>
-                      </div>
-                      {risk.quote && (
-                        <p className="mt-1 font-medium">
-                          Client quote: &ldquo;{risk.quote}&rdquo;
-                        </p>
-                      )}
-                      <p className="mt-1 opacity-90">{risk.recommendation}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {/* Cross-Clause Schedule & Scope Tension Engine */}
-            <section
-              aria-label="Schedule and Scope Tension Engine"
-              className="glass-surface-solid p-4 space-y-2.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
-                  Schedule &amp; Scope Tension Engine ({scopeTensions.length})
-                </h3>
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                    scopeTensions.length > 0
-                      ? "border-amber-300 bg-amber-50 text-amber-900"
-                      : "border-emerald-300 bg-emerald-50 text-emerald-800"
-                  }`}
-                >
-                  {scopeTensions.length > 0
-                    ? `${scopeTensions.length} Cross-Clause Tension(s)`
-                    : "No Cross-Clause Tensions"}
-                </span>
-              </div>
-              {scopeTensions.length === 0 ? (
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Timeline, asset handoffs, budget ceiling, and exclusions align without cross-clause strain.
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {scopeTensions.map((tension) => (
-                    <li
-                      key={tension.id}
-                      className={`rounded-xl border p-3 text-xs ${
-                        tension.severity === "high"
-                          ? "border-rose-300 bg-rose-50/80 text-rose-950"
-                          : "border-amber-300 bg-amber-50/80 text-amber-950"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">{tension.title}</span>
-                        <span className="rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
-                          {tension.kind}
-                        </span>
-                      </div>
-                      <p className="mt-1">
-                        <span className="font-semibold">Clause A:</span> &ldquo;{tension.clauseAQuote}&rdquo; ·{" "}
-                        <span className="font-semibold">Clause B:</span> &ldquo;{tension.clauseBQuote}&rdquo;
-                      </p>
-                      <p className="mt-1 opacity-90">{tension.explanation}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
             {/* Active Conflict Cards */}
             {unresolvedConflicts.length > 0 && (
               <div className="space-y-3">
@@ -563,7 +452,7 @@ export function AuditTabs({
                             <StatusBadge variant={req.final_status} />
                           </div>
                           <span className="font-mono text-[11px] text-[var(--ink-muted)]">
-                            Turn {req.origin_turn_id} · {req.source}
+                            Turn {req.origin_turn_id} · {formatRequirementSource(req.source)}
                           </span>
                         </div>
                         <p className="text-sm text-[var(--ink-navy)]">{mainLine}</p>
@@ -658,6 +547,148 @@ export function AuditTabs({
                 </div>
               )}
             </div>
+
+            {/* Collapsible Commercial Risk Radar */}
+            <section
+              aria-label="Commercial Risk Radar"
+              className="glass-surface-solid overflow-hidden"
+            >
+              <button
+                type="button"
+                aria-expanded={riskRadarOpen}
+                onClick={() => setRiskRadarOpen((v) => !v)}
+                className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-surface)]/70"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
+                    Commercial Risk Radar ({commercialRisks.length})
+                  </h3>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      commercialRisks.some((r) => r.severity === "high")
+                        ? "border-rose-300 bg-rose-50 text-rose-800"
+                        : commercialRisks.some((r) => r.severity === "medium")
+                          ? "border-amber-300 bg-amber-50 text-amber-900"
+                          : "border-emerald-300 bg-emerald-50 text-emerald-800"
+                    }`}
+                  >
+                    {commercialRisks.some((r) => r.severity === "high")
+                      ? "High-Risk Terms Flagged"
+                      : commercialRisks.some((r) => r.severity === "medium")
+                        ? "Medium Risk"
+                        : "0 High/Medium Traps"}
+                  </span>
+                </div>
+                <span className="shrink-0 font-mono text-[11px] text-[var(--ink-muted)]">
+                  {riskRadarOpen ? "Hide" : "Show"}
+                </span>
+              </button>
+              {riskRadarOpen && (
+                <div className="border-t border-[var(--glass-border-subtle)] px-4 py-3">
+                  {commercialRisks.length === 0 ? (
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      No commercial traps detected.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {commercialRisks.map((risk) => (
+                        <li
+                          key={risk.id}
+                          className={`rounded-xl border p-3 text-xs ${
+                            risk.severity === "high"
+                              ? "border-rose-300 bg-rose-50/80 text-rose-950"
+                              : risk.severity === "medium"
+                                ? "border-amber-300 bg-amber-50/80 text-amber-950"
+                                : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 text-[var(--ink-navy)]"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold">{risk.title}</span>
+                            <span className="rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
+                              {risk.severity}
+                              {risk.turnId !== null ? ` · Turn ${risk.turnId}` : ""}
+                            </span>
+                          </div>
+                          {risk.quote && (
+                            <p className="mt-1 font-medium">
+                              Client quote: &ldquo;{risk.quote}&rdquo;
+                            </p>
+                          )}
+                          <p className="mt-1 opacity-90">{risk.recommendation}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* Collapsible Schedule & Scope Tension Engine */}
+            <section
+              aria-label="Schedule and Scope Tension Engine"
+              className="glass-surface-solid overflow-hidden"
+            >
+              <button
+                type="button"
+                aria-expanded={tensionOpen}
+                onClick={() => setTensionOpen((v) => !v)}
+                className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-surface)]/70"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
+                    Schedule &amp; Scope Tension Engine ({scopeTensions.length})
+                  </h3>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      scopeTensions.length > 0
+                        ? "border-amber-300 bg-amber-50 text-amber-900"
+                        : "border-emerald-300 bg-emerald-50 text-emerald-800"
+                    }`}
+                  >
+                    {scopeTensions.length > 0
+                      ? `${scopeTensions.length} Cross-Clause Tension(s)`
+                      : "No Cross-Clause Tensions"}
+                  </span>
+                </div>
+                <span className="shrink-0 font-mono text-[11px] text-[var(--ink-muted)]">
+                  {tensionOpen ? "Hide" : "Show"}
+                </span>
+              </button>
+              {tensionOpen && (
+                <div className="border-t border-[var(--glass-border-subtle)] px-4 py-3">
+                  {scopeTensions.length === 0 ? (
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      Timeline, asset handoffs, budget ceiling, and exclusions align without cross-clause strain.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {scopeTensions.map((tension) => (
+                        <li
+                          key={tension.id}
+                          className={`rounded-xl border p-3 text-xs ${
+                            tension.severity === "high"
+                              ? "border-rose-300 bg-rose-50/80 text-rose-950"
+                              : "border-amber-300 bg-amber-50/80 text-amber-950"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold">{tension.title}</span>
+                            <span className="rounded-full border border-current/25 px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
+                              {tension.kind}
+                            </span>
+                          </div>
+                          <p className="mt-1">
+                            <span className="font-semibold">Clause A:</span> &ldquo;{tension.clauseAQuote}&rdquo; ·{" "}
+                            <span className="font-semibold">Clause B:</span> &ldquo;{tension.clauseBQuote}&rdquo;
+                          </p>
+                          <p className="mt-1 opacity-90">{tension.explanation}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
 
             {uncoveredClauses.length > 0 && (
               <div className="rounded-xl border border-amber-300 bg-amber-50/70">

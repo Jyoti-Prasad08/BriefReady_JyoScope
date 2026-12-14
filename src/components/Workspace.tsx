@@ -785,7 +785,7 @@ export function Workspace() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-xl tracking-tight text-[var(--ink-navy)]">
-                  BriefReady v2.0
+                  BriefReady v3.0
                 </h1>
                 {analysisMode !== "idle" && (
                   <span
