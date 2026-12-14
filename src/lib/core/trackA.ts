@@ -116,13 +116,15 @@ const DELIVERABLE_PRE_VERB_RE =
   /\b(?:looking\s+(?:for|to)|need(?:ed|s)?|want(?:s|ed)?|would\s+like|'d\s+like|build(?:ing)?|make|making|creat(?:e|ing)|design(?:ing)?|develop(?:ing)?|requir(?:e|ed|es|ing)|launch(?:ing)?|redesign(?:ing)?|revamp(?:ing)?|rebuild(?:ing)?|set\s*up|setting\s+up|add(?:ing)?|plan(?:ning)?\s+to)\b/i;
 const DELIVERABLE_POST_VERB_RE =
   /\b(?:chahiye|chahie|banao|banana\s+hai|banwani\s+hai|banwana\s+hai|karwana\s+hai|karwani\s+hai|needed|required)\b/i;
-const DELIVERABLE_NOUN_RE =
-  /\b(?:portfolio\s+(?:web\s*site|website|site)|web\s*site|website|(?:landing|careers|sales|product|campaign|event|promo|service|services|pricing|registration)\s+page|mobile\s+app|web\s+app|brand\s+identity|site|portfolio|store|shop|app|brochure|logo|poster|packaging|dashboard|branding|portal|platform|redesign)\b/i;
+const DELIVERABLE_PRIMARY_NOUN_RE =
+  /\b(?:portfolio\s+(?:web\s*site|website|site)|web\s*site|website|mobile\s+app|web\s+app|brand\s+identity|site|portfolio|store|shop|app|brochure|logo|poster|packaging|dashboard|branding|portal|platform|redesign)\b/i;
+const DELIVERABLE_SUBPAGE_NOUN_RE =
+  /\b(?:(?:landing|careers|sales|product|campaign|event|promo|service|services|pricing|registration)\s+page)\b/i;
 const DELIVERABLE_SPECIFIC_PAGE_RE = /\b(?:careers|landing)\s+page\b/i;
 const DELIVERABLE_SKIP_PREFIX_RE =
-  /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|the|some|my|our|your|their|his|her|we|i|you|they|need|needed|needs|want|wants|wanted|would|like|build|building|make|making|create|creating|design|designing|develop|developing|require|required|requires|looking|for|mujhe|hume|can|could|will|u|please|kindly|modern|clean|sleek|stylish|attractive|nice|good|great|best|premium|luxury|professional|fresh|catchy|minimal|minimalist|simple|basic|complete|full|custom|dedicated|separate|new|internal|to|of|in|on|at|by|from|with|and|or|as|is|are|was|were|be|being|been|has|have|had|do|does|did|get|getting|having|also|plus|just|only|really|very|updating|update|launching|launch|redesigning|redesign|revamping|revamp|rebuilding|rebuild|setting|setup|set|up|plan|planning)$/i;
+  /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|the|this|that|these|those|some|my|our|your|their|his|her|we|i|you|they|need|needed|needs|want|wants|wanted|would|like|build|building|make|making|create|creating|design|designing|develop|developing|require|required|requires|looking|for|mujhe|hume|can|could|will|u|please|kindly|modern|clean|sleek|stylish|attractive|nice|good|great|best|premium|luxury|professional|fresh|catchy|minimal|minimalist|simple|basic|complete|full|custom|dedicated|separate|new|internal|to|of|in|on|at|by|from|with|and|or|as|is|are|was|were|be|being|been|has|have|had|do|does|did|get|getting|having|also|plus|just|only|really|very|updating|update|launching|launch|redesigning|redesign|revamping|revamp|rebuilding|rebuild|setting|setup|set|up|plan|planning)$/i;
 const DELIVERABLE_LEADING_FILLER_RE =
-  /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|please|kindly)\b[,\s]*/i;
+  /^(?:bhaiya|bhai|sir|hi|hello|hey|ek|a|an|this|that|please|kindly)\b[,\s]*/i;
 const DELIVERABLE_TRAIL_STOP_RE =
   /\b(?:and|or|but|with|aur|lekin|par|magar|while|which|that|because|since|launching|launch|starting|due|by|before|after|on|in|to|from|banwani|karwana|chahiye|banao)\b/i;
 const DELIVERABLE_PRONOUN_OBJ_RE = /^(?:me|us|you|him|her|them)$/i;
@@ -166,6 +168,11 @@ function collectDomainPrefixStart(before: string, nounStart: number): number {
   return quoteStart;
 }
 
+const DELIVERABLE_SUBJECT_VERB_RE =
+  /\b(?:needs?|requir(?:e|es|ed)|wants?|should\s+have|must\s+have|will\s+(?:have|need|include))\b/i;
+const DELIVERABLE_CONTEXT_PREFIX_RE =
+  /\b(?:old|existing|current|previous|competitor|rival|reference|sample|already|currently)\b/i;
+
 function extractDeliverableQuote(clause: Clause): string | null {
   if (
     clause.role === "context" ||
@@ -201,19 +208,51 @@ function extractDeliverableQuote(clause: Clause): string | null {
   let searchEnd = !preVerb && postVerb ? postVerb.index : clauseText.length;
   let nounMatch: RegExpExecArray | null = null;
 
+  // 1. Primary project deliverable noun after a requirement verb (e.g. "Need a salon website with a pricing page")
   if (preVerb) {
     const afterPreStart = preVerb.index + preVerb[0].length;
-    const afterPreMatch = DELIVERABLE_NOUN_RE.exec(clauseText.slice(afterPreStart));
-    if (afterPreMatch) {
+    const afterPrePrimary = DELIVERABLE_PRIMARY_NOUN_RE.exec(clauseText.slice(afterPreStart));
+    if (afterPrePrimary) {
       searchStart = afterPreStart;
       searchEnd = clauseText.length;
-      nounMatch = afterPreMatch;
+      nounMatch = afterPrePrimary;
+    }
+  }
+
+  // 2. Subject-position primary deliverable noun before a subject verb (e.g. "The salon website needs a pricing page")
+  if (!nounMatch && preVerb && DELIVERABLE_SUBJECT_VERB_RE.test(preVerb[0])) {
+    const beforePre = clauseText.slice(0, preVerb.index);
+    const subjPrimary = DELIVERABLE_PRIMARY_NOUN_RE.exec(beforePre);
+    if (subjPrimary && !DELIVERABLE_CONTEXT_PREFIX_RE.test(beforePre.slice(0, subjPrimary.index))) {
+      searchStart = 0;
+      searchEnd = preVerb.index;
+      nounMatch = subjPrimary;
+    }
+  }
+
+  // 3. Primary deliverable noun in general clause span (e.g. Hinglish post-verb "Salon website chahiye")
+  if (!nounMatch && !preVerb) {
+    searchStart = 0;
+    searchEnd = postVerb ? postVerb.index : clauseText.length;
+    nounMatch = DELIVERABLE_PRIMARY_NOUN_RE.exec(clauseText.slice(searchStart, searchEnd));
+  }
+
+  // 4. Fallback to sub-page deliverable nouns (e.g. "careers page", "landing page") after preVerb or in clause
+  if (!nounMatch && preVerb) {
+    const afterPreStart = preVerb.index + preVerb[0].length;
+    const afterPreSub = DELIVERABLE_SUBPAGE_NOUN_RE.exec(clauseText.slice(afterPreStart));
+    if (afterPreSub) {
+      searchStart = afterPreStart;
+      searchEnd = clauseText.length;
+      nounMatch = afterPreSub;
     }
   }
   if (!nounMatch) {
     searchStart = 0;
     searchEnd = !preVerb && postVerb ? postVerb.index : clauseText.length;
-    nounMatch = DELIVERABLE_NOUN_RE.exec(clauseText.slice(searchStart, searchEnd));
+    nounMatch =
+      DELIVERABLE_PRIMARY_NOUN_RE.exec(clauseText.slice(searchStart, searchEnd)) ??
+      DELIVERABLE_SUBPAGE_NOUN_RE.exec(clauseText.slice(searchStart, searchEnd));
   }
   if (!nounMatch) {
     return null;
@@ -289,8 +328,21 @@ const FEATURE_COMBINED_GLOBAL_RE = new RegExp(
 const DEADLINE_HINT_RE =
   /\d|\b(?:asap|quickly|urgently|immediately|jaldi|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 
-const DEADLINE_CONCRETE_GLOBAL_RE =
-  /(?:\b(?:by|before|on|deadline(?:\s+is)?|launching(?:\s+(?:by|on))?|launch(?:\s+date)?(?:\s+(?:is|by|on))?|go\s+live(?:\s+date)?(?:\s+(?:is|by|on))?|(?:target|delivery|completion|due)\s+date(?:\s+is)?|within|in)\s+(?:\d{1,2}(?:st|nd|rd|th)?(?:\s+of)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d+\s*(?:[-–]\s*\d+\s*)?(?:days?|weeks?|months?))|~?\d+\s*(?:days?|weeks?|months?)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:asap|quickly|urgently|immediately|jaldi)\b)/gi;
+const DEADLINE_PRE_CUE_PATTERN =
+  "(?:by|before|on|until|till|deadline(?:\\s+is)?|launching(?:\\s+(?:by|on))?|launch(?:\\s+date)?(?:\\s+(?:is|by|on))?|go\\s+live(?:\\s+date)?(?:\\s+(?:is|by|on))?|live(?:\\s+(?:by|on))?|(?:target|delivery|completion|due)(?:\\s+date)?(?:\\s+is)?|within|in)";
+
+const CALENDAR_DATE_PATTERN =
+  "(?:\\d{1,2}(?:st|nd|rd|th)?(?:\\s+of)?\\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:,?\\s+\\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|\\d{1,2}[/-]\\d{1,2}(?:[/-]\\d{2,4})?)";
+
+const DEADLINE_CONCRETE_GLOBAL_RE = new RegExp(
+  `(?:\\b${DEADLINE_PRE_CUE_PATTERN}\\s+(?:the\\s+)?(?:${CALENDAR_DATE_PATTERN}|\\d+\\s*(?:[-–]\\s*\\d+\\s*)?(?:days?|weeks?|months?))|~?\\d+\\s*(?:days?|weeks?|months?)\\b|\\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:asap|quickly|urgently|immediately|jaldi)\\b)`,
+  "gi"
+);
+
+const DEADLINE_CLAUSE_CONTEXT_RE =
+  /\b(?:by|before|until|till|deadline|launch(?:ing)?|go\s+live|live|deliver(?:y|ed)?|due|target|completion|complete|finish|ready|ship)\b/i;
+
+const CALENDAR_DATE_ONLY_GLOBAL_RE = new RegExp(`\\b${CALENDAR_DATE_PATTERN}\\b`, "gi");
 
 const VAGUE_FESTIVAL_DEADLINE_RE =
   /\b(?:(?:before|by|after)\s+(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)|(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)\s+(?:se\s+pehle|ke\s+pehle|ke\s+baad|tak))\b/i;
@@ -318,8 +370,11 @@ const PLATFORM_RE =
 const HOSTING_RE =
   /\b(?:godaddy|cloudflare|vercel|aws|cpanel|hosting|domain\s+setup|ssl|dns)\b/i;
 
+const REVISION_CAP_RE =
+  /\b(?:(?:max(?:imum)?|up\s*to|at\s+most|no\s+more\s+than|only|limit(?:ed)?(?:\s+to)?)\s+\d+\s+(?:revision\s+)?(?:rounds?|revisions?|iterations?)(?:\s+of\s+(?:revisions?|changes?))?|\d+\s*(?:[-–]\s*\d+\s*)?(?:rounds?|iterations?)\s+of\s+(?:revisions?|changes?)|\d+\s*(?:[-–]\s*\d+\s*)?(?:revision\s+)?(?:rounds?|revisions?|iterations?))\b/i;
+
 const TERMS_RE =
-  /\b(?:(?:max(?:imum)?|up\s*to)\s+\d+\s+(?:revision\s+)?rounds?(?:\s+of\s+revisions?)?|\d+\s+(?:revision\s+)?rounds?(?:\s+of\s+revisions?)?|revisions?|milestone|advance|deposit|sign-?off|warranty)\b/i;
+  /\b(?:revisions?|milestone|advance|deposit|sign-?off|warranty)\b/i;
 const UNLIMITED_REVISIONS_GUARD_RE =
   /\b(?:unlimited|endless|infinite)\s+(?:\w+\s+){0,2}revisions?\b/i;
 
@@ -607,12 +662,17 @@ export function extractTrackARequirements(
     // 6. Deadline (blocked inside handoff clauses; capture all occurrences)
     if (!clause.isHandoff && !isHandoffClause(text)) {
       let matchedConcreteDl = false;
+      const matchedDeadlineRanges: Array<{ start: number; end: number }> = [];
       if (DEADLINE_HINT_RE.test(text)) {
         DEADLINE_CONCRETE_GLOBAL_RE.lastIndex = 0;
         let dlMatch: RegExpExecArray | null;
         while ((dlMatch = DEADLINE_CONCRETE_GLOBAL_RE.exec(text)) !== null) {
           matchedConcreteDl = true;
           matchedCategories++;
+          matchedDeadlineRanges.push({
+            start: dlMatch.index,
+            end: dlMatch.index + dlMatch[0].length,
+          });
           const hasDeadline = seenKeys.has("deadline:target_deadline:Confirmed");
           const slotKey = hasDeadline
             ? `target_deadline_${clause.index}_${seq}`
@@ -635,6 +695,46 @@ export function extractTrackARequirements(
             seq++,
             clause
           );
+        }
+
+        // Catch standalone or secondary calendar dates in deadline-cued clauses
+        // (e.g. "Target: 1 March 2027" or second date in "launching on 12 July 2026 or 29 July 2026")
+        if (matchedConcreteDl || DEADLINE_CLAUSE_CONTEXT_RE.test(text)) {
+          CALENDAR_DATE_ONLY_GLOBAL_RE.lastIndex = 0;
+          let dateMatch: RegExpExecArray | null;
+          while ((dateMatch = CALENDAR_DATE_ONLY_GLOBAL_RE.exec(text)) !== null) {
+            const dStart = dateMatch.index;
+            const dEnd = dStart + dateMatch[0].length;
+            const alreadyCovered = matchedDeadlineRanges.some(
+              (r) => dStart < r.end && dEnd > r.start
+            );
+            if (alreadyCovered) continue;
+            matchedConcreteDl = true;
+            matchedCategories++;
+            matchedDeadlineRanges.push({ start: dStart, end: dEnd });
+            const hasDeadline = seenKeys.has("deadline:target_deadline:Confirmed");
+            const slotKey = hasDeadline
+              ? `target_deadline_${clause.index}_${seq}`
+              : "target_deadline";
+            pushVerified(
+              results,
+              seenKeys,
+              rawSource,
+              {
+                decision: "deadline",
+                slot_key: slotKey,
+                proposed_status: "Confirmed",
+                facet: "constraint",
+                summary: dateMatch[0].trim(),
+                evidence_quote: dateMatch[0].trim(),
+                contradicts_slot_key: null,
+              },
+              clauses,
+              turnId,
+              seq++,
+              clause
+            );
+          }
         }
       }
       if (!matchedConcreteDl) {
@@ -814,8 +914,8 @@ export function extractTrackARequirements(
       );
     }
 
-    // 12. Terms & Acceptance
-    const termsMatch = TERMS_RE.exec(text);
+    // 12. Terms & Acceptance (match specific revision caps before generic terms words)
+    const termsMatch = REVISION_CAP_RE.exec(text) ?? TERMS_RE.exec(text);
     if (
       termsMatch &&
       !(

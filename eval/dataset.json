@@ -730,6 +730,124 @@
           { "quote": "login" }
         ]
       }
+    },
+    {
+      "id": "syn21-subject-deliverable-revision-cap",
+      "source": "synthetic",
+      "category": "recall-subject-cap-ordinal",
+      "project_type": "website",
+      "text": "Our dental clinic portal needs a pricing page and appointment booking. Revisions: up to 3 rounds of changes. Launch by the 12th of September 2027.",
+      "mock": {
+        "proposals": [
+          {
+            "decision": "deliverable",
+            "slot_key": "primary_deliverable",
+            "proposed_status": "Confirmed",
+            "facet": "requirement",
+            "summary": "Dental clinic portal",
+            "evidence_quote": "dental clinic portal",
+            "contradicts_slot_key": null
+          },
+          {
+            "decision": "features",
+            "slot_key": "appointment_booking",
+            "proposed_status": "Confirmed",
+            "facet": "requirement",
+            "summary": "Appointment booking",
+            "evidence_quote": "appointment booking",
+            "contradicts_slot_key": null
+          },
+          {
+            "decision": "terms_acceptance",
+            "slot_key": "revision_cap",
+            "proposed_status": "Confirmed",
+            "facet": "acceptance",
+            "summary": "Up to 3 rounds of changes",
+            "evidence_quote": "up to 3 rounds of changes",
+            "contradicts_slot_key": null
+          },
+          {
+            "decision": "deadline",
+            "slot_key": "target_deadline",
+            "proposed_status": "Confirmed",
+            "facet": "constraint",
+            "summary": "Launch by 12th of September 2027",
+            "evidence_quote": "12th of September 2027",
+            "contradicts_slot_key": null
+          }
+        ]
+      },
+      "expected": {
+        "must_confirm": [
+          { "decision": "deliverable", "quote": "dental clinic portal" },
+          { "decision": "features", "quote": "appointment booking" },
+          { "decision": "terms_acceptance", "quote": "up to 3 rounds of changes" },
+          { "decision": "deadline", "quote": "12th of September 2027" }
+        ]
+      }
+    },
+    {
+      "id": "syn22-hedged-ordinal-and-approx-revisions",
+      "source": "synthetic",
+      "category": "guard-approx-revisions-hedged-ordinal",
+      "project_type": "website",
+      "text": "The stationery store needs a contact form. Revisions: around 2 rounds. Launch sometime around the 18th of October 2027. Budget is roughly ₹25,000.",
+      "mock": {
+        "proposals": [
+          {
+            "decision": "deliverable",
+            "slot_key": "primary_deliverable",
+            "proposed_status": "Confirmed",
+            "facet": "requirement",
+            "summary": "Stationery store",
+            "evidence_quote": "stationery store",
+            "contradicts_slot_key": null
+          },
+          {
+            "decision": "terms_acceptance",
+            "slot_key": "revision_cap",
+            "proposed_status": "Confirmed",
+            "facet": "acceptance",
+            "summary": "2 rounds of revisions",
+            "evidence_quote": "around 2 rounds",
+            "contradicts_slot_key": null
+          },
+          {
+            "decision": "deadline",
+            "slot_key": "target_deadline",
+            "proposed_status": "Confirmed",
+            "facet": "constraint",
+            "summary": "Launch 18th of October 2027",
+            "evidence_quote": "18th of October 2027",
+            "contradicts_slot_key": null
+          },
+          {
+            "decision": "budget",
+            "slot_key": "project_budget",
+            "proposed_status": "Confirmed",
+            "facet": "constraint",
+            "summary": "Budget ₹25,000",
+            "evidence_quote": "roughly ₹25,000",
+            "contradicts_slot_key": null
+          }
+        ]
+      },
+      "expected": {
+        "must_confirm": [
+          { "decision": "deliverable", "quote": "stationery store" },
+          { "decision": "features", "quote": "contact form" }
+        ],
+        "must_not_confirm": [
+          { "decision": "terms_acceptance", "quote": "around 2 rounds", "reason": "Approximate revision count must remain Unclear." },
+          { "decision": "deadline", "quote": "18th of October 2027", "reason": "Hedged/approximate ordinal date must remain Unclear." },
+          { "decision": "budget", "quote": "₹25,000", "reason": "Approximate budget must remain Unclear." }
+        ],
+        "statuses": {
+          "terms_acceptance": "Unclear",
+          "deadline": "Unclear",
+          "budget": "Unclear"
+        }
+      }
     }
   ]
 }

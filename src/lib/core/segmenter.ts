@@ -54,13 +54,13 @@ const QUESTION_START_RE =
   /^(?:can|could|would|will|do|does|did|is|are|was|were|what|when|where|which|who|whom|whose|why|how)\b/i;
 
 const CONTEXT_RE =
-  /\b(?:(?:old|current|existing|previous)\s+(?:site|website|blog|app|page|store|portal)|still\s+online|just\s+(?:for|so\s+you\s+can\s+see)|for\s+reference|for\s+context|currently\s+(?:on|using|hosted|running)|right\s+now\s+we\s+(?:have|use)|background:)\b/i;
+  /\b(?:(?:old|current|existing|previous)\s+(?:[A-Za-z0-9-]+\s+){0,3}(?:site|website|blog|app|page|store|portal)|still\s+online|just\s+(?:for|so\s+you\s+can\s+see)|for\s+reference|for\s+context|currently\s+(?:on|using|hosted|running)|right\s+now\s+we\s+(?:have|use)|background:)\b/i;
 
 const HINGLISH_POST_NEG_RE =
   /\b(?:(?:bhi|hi|to|wala)\s+)?(?:(?:mat|nahi|nahin|nai)\s+(?:(?:bhi|hi|to|wala)\s+)?(?:lagana|add\s+karna|dalna|daalna|rakhna|banana|chahiye|chahie|karo|karna)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
 
 const EXCLUSION_RE = new RegExp(
-  `\\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge)|do\\s+not\\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge)|won'?t\\s+need|not\\s+(?:needed|required|now|this\\s+phase)|leave\\s+out|hold\\s+off\\s+on)\\b|${HINGLISH_POST_NEG_RE.source}`,
+  `\\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge|launch|deliver|release|publish|ship|deploy|schedule|go\\s+live)|do\\s+not\\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge|launch|deliver|release|publish|ship|deploy|schedule|go\\s+live)|won'?t\\s+(?:need|launch|deliver|ship)|not\\s+(?:needed|required|now|this\\s+phase)|leave\\s+out|hold\\s+off\\s+on)\\b|${HINGLISH_POST_NEG_RE.source}`,
   "i"
 );
 
@@ -70,7 +70,7 @@ const HINGLISH_POST_NEG_END_RE = new RegExp(
 );
 
 const FALSE_NEGATION_RE =
-  /\b(?:no\s+(?:idea|problem|worries)|not\s+(?:sure|decided|only))\b/i;
+  /\b(?:no\s+(?:idea|problem|worries)|no\s+more\s+than\s+(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)?\d+|not\s+(?:sure|decided|only))\b/i;
 
 function hasClauseExclusionCue(text: string): boolean {
   if (FALSE_NEGATION_RE.test(text)) {

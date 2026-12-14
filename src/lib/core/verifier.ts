@@ -41,18 +41,19 @@ export interface BlockedProposalEntry {
 }
 
 const NEGATION_PRE_RE =
-  /\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge)|do\s+not\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge)|won'?t\s+need|not\s+(?:needed|required|now|this\s+phase)|leave\s+out|hold\s+off\s+on|never)\b/i;
+  /\b(?:no|skip|exclude|without|drop|omit|remove|avoid|don'?t\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge|launch|deliver|release|publish|ship|deploy|schedule|go\s+live)|do\s+not\s+(?:need|want|include|add|build|put|collect|store|save|track|share|show|use|enable|require|support|send|integrate|display|fetch|access|accept|charge|launch|deliver|release|publish|ship|deploy|schedule|go\s+live)|won'?t\s+(?:need|launch|deliver|ship)|not\s+(?:needed|required|now|this\s+phase)|leave\s+out|hold\s+off\s+on|never)\b/i;
 
 const NEGATION_POST_RE =
   /\b(?:(?:bhi|hi|to|wala)\s+)?(?:(?:mat|nahi|nahin|nai)\s+(?:(?:bhi|hi|to|wala)\s+)?(?:lagana|add\s+karna|dalna|daalna|rakhna|banana|chahiye|chahie|karo|karna)|band\s+(?:rakho|rakhna|karo)|hata\s+(?:do|dena))\b/i;
 
-const FALSE_NEGATION_RE = /\b(?:no\s+(?:idea|problem|worries)|not\s+(?:sure|decided|only))\b/i;
+const FALSE_NEGATION_RE =
+  /\b(?:no\s+(?:idea|problem|worries)|no\s+more\s+than\s+(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)?\d+|not\s+(?:sure|decided|only))\b/i;
 
 const DEFERRAL_RE =
   /\b(?:phase\s*(?:2|two)|v\s*2|version\s*2|later|next\s+phase|after\s+launch|eventually|down\s+the\s+line|baad\s+mein|hold\s+off)\b/i;
 
 const HEDGE_RE =
-  /\b(?:maybe|perhaps|possibly|might|ideally|if\s+possible|if\s+budget\s+allows|could\s+be|not\s+sure|not\s+decided|unsure|still\s+deciding|thinking\s+about|let'?s\s+see|tbd|to\s+be\s+decided|hopefully|probably|shayad|dekh\s+lenge)\b/i;
+  /\b(?:maybe|perhaps|possibly|might|ideally|if\s+possible|if\s+budget\s+allows|could\s+be|not\s+sure|not\s+decided|unsure|still\s+deciding|thinking\s+about|let'?s\s+see|tbd|to\s+be\s+decided|hopefully|probably|sometime|shayad|dekh\s+lenge)\b/i;
 
 const HANDOFF_VERB_RE =
   /\b(?:will\s+(?:send|email|share|upload|provide|deliver|forward|hand\s+over|give)|can\s+send|sending|sharing|to\s+provide|will\s+get\s+you)\b/i;
@@ -70,7 +71,12 @@ const VAGUE_FESTIVAL_DEADLINE_RE =
   /\b(?:(?:before|by|after)\s+(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)|(?:diwali|holi|eid|christmas|new\s+year|navratri|puja|pongal|onam)\s+(?:se\s+pehle|ke\s+pehle|ke\s+baad|tak))\b/i;
 
 const APPROX_NUM_RE =
-  /(?:~|±|\baround\b|\bapprox(?:imately)?\b|\broughly\b|\bballpark\b|\babout\b|\bnearly\b|\balmost\b|\blagbhag\b|\bkareeb\b|\bqareeb\b|\bsomewhere\s+around\b|\bup\s*to\b|\bupto\b|\bor\s+so\b|\d+\s*\+|\d+(?:\.\d+)?\s*(?:k|lakh|lakhs|lac|lacs|crore|cr)?\s*[-–]\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)?\d+|\b\d+\s+to\s+\d+\b)/i;
+  /(?:~|±|\baround\b|\bapprox(?:imately)?\b|\broughly\b|\bballpark\b|\babout\b|\bnearly\b|\balmost\b|\blagbhag\b|\bkareeb\b|\bqareeb\b|\bsomewhere\s+around\b|\bup\s*to\b|\bupto\b|\bor\s+so\b|\d+\s*\+|\d+(?:\.\d+)?\s*(?:k|hazaar|hajar|lakh|lakhs|lac|lacs|crore|cr)?\s*[-–]\s*(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*)?\d+|\b\d+\s+to\s+\d+\b)/i;
+
+// Approximate-number guard for terms_acceptance allows explicit "up to N rounds" caps
+// while still downgrading hedged/range counts like "around 2 rounds" or "2-3 rounds".
+const TERMS_APPROX_NUM_RE =
+  /(?:~|±|\baround\b|\bapprox(?:imately)?\b|\broughly\b|\bballpark\b|\babout\b|\bnearly\b|\balmost\b|\blagbhag\b|\bkareeb\b|\bqareeb\b|\bsomewhere\s+around\b|\bor\s+so\b|\d+\s*\+|\d+(?:\.\d+)?\s*[-–]\s*\d+|\b\d+\s+to\s+\d+\b)/i;
 
 const BUDGET_CEILING_RE =
   /\b(?:tak|up\s*to|upto|at\s+most|under|below|less\s+than|no\s+more\s+than|max(?:imum)?)\b/i;
@@ -517,16 +523,19 @@ export function verifyRequirement(
     trace.push("BLOCK_NON_BUDGET_CURRENCY");
     status = "Unclear";
   } else if (
-    ["budget", "deadline", "pages_scope"].includes(proposal.decision) &&
-    (hasApproxNumCue(clause.text) ||
-      (proposal.decision === "budget" && BUDGET_CEILING_RE.test(clause.text)) ||
-      (proposal.decision === "deadline" && hasBareWeekdayWithoutDate(clause.text))) &&
-    status === "Confirmed"
+    (["budget", "deadline", "pages_scope"].includes(proposal.decision) &&
+      (hasApproxNumCue(clause.text) ||
+        (proposal.decision === "budget" && BUDGET_CEILING_RE.test(clause.text)) ||
+        (proposal.decision === "deadline" && hasBareWeekdayWithoutDate(clause.text))) &&
+      status === "Confirmed") ||
+    (proposal.decision === "terms_acceptance" &&
+      TERMS_APPROX_NUM_RE.test(clause.text) &&
+      status === "Confirmed")
   ) {
     trace.push("DOWNGRADE_APPROX_NUMBER_GUARD");
     status = "Unclear";
   } else if (
-    ["budget", "pages_scope", "deadline"].includes(proposal.decision) &&
+    ["budget", "pages_scope", "deadline", "terms_acceptance"].includes(proposal.decision) &&
     status === "Confirmed" &&
     TRUNCATED_QUANTITY_PREFIX_RE.test(
       rawSource.slice(

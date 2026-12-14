@@ -23,7 +23,7 @@ export type AlignmentResult =
 
 const PLACEHOLDER_RE = /\[(?:EMAIL|PHONE|UPI|URL|ID)_\d+\]/g;
 const CURRENCY_NUMBER_RE =
-  /(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?(\d+(?:,\d+)*(?:\.\d+)?)(?:\s*(k|hazaar|hazar|lakh|lakhs|lac|lacs|crore|crores|cr))?\b/gi;
+  /(?:[₹$€£]|Rs\.?\s*|INR\s*|USD\s*|EUR\s*|GBP\s*)?(\d+(?:,\d+)*(?:\.\d+)?)(?:(?:st|nd|rd|th)\b|\s*(k|hazaar|hazar|lakh|lakhs|lac|lacs|crore|crores|cr)\b)?\b/gi;
 
 const MULTIPLIERS: Record<string, number> = {
   k: 1_000,
@@ -67,7 +67,7 @@ export function canonicalizeNumbers(text: string): Set<string> {
 }
 
 const TOKEN_RE =
-  /[₹$€£]|\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:k|hazaar|hazar|lakh|lakhs|lac|lacs|crore|crores|cr))?\b|[A-Za-z]+(?:'[A-Za-z]+)?/gi;
+  /[₹$€£]|\d+(?:,\d+)*(?:\.\d+)?(?:(?:st|nd|rd|th)\b|\s*(?:k|hazaar|hazar|lakh|lakhs|lac|lacs|crore|crores|cr)\b)?\b|[A-Za-z]+(?:'[A-Za-z]+)?/gi;
 
 function normalizeToken(raw: string): {
   normalized: string;
@@ -79,7 +79,7 @@ function normalizeToken(raw: string): {
   }
 
   const numMatch =
-    /^(\d+(?:,\d+)*(?:\.\d+)?)(?:\s*(k|hazaar|hazar|lakh|lakhs|lac|lacs|crore|crores|cr))?$/i.exec(
+    /^(\d+(?:,\d+)*(?:\.\d+)?)(?:(?:st|nd|rd|th)|\s*(k|hazaar|hazar|lakh|lakhs|lac|lacs|crore|crores|cr))?$/i.exec(
       raw
     );
   if (numMatch) {
