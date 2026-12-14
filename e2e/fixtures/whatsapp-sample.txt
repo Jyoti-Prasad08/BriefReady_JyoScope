@@ -1,0 +1,5 @@
+12/08/2026, 10:14 am - Messages and calls are end-to-end encrypted. No one outside of this chat, not even WhatsApp, can read or listen to them.
+12/08/2026, 10:15 am - You: Hey Neha, send over your bakery site requirements whenever ready.
+12/08/2026, 10:16 am - Neha: Need a 4-page bakery website with order inquiry form by 15 August 2026. Budget is ₹42,000. Exclude blog.
+12/08/2026, 10:17 am - Neha: Call +91 98222 11009 or email neha.bakehouse@example.org. UPI id neha.bakery@okaxis.
+12/08/2026, 10:18 am - You: Thanks, I will ignore my own rough estimate of ₹90,000 and audit yours.
