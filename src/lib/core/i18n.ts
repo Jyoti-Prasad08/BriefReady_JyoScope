@@ -1,0 +1,158 @@
+export type Locale = "en" | "hi";
+
+export const DEFAULT_LOCALE: Locale = "en";
+
+export const I18N_DICT = {
+  en: {
+    appTitle: "BriefReady v3.0",
+    appSubtitle:
+      'Zero-assumption scope firewall · Verbatim client quotes, "Added by you", or "To be confirmed" — never AI-invented text',
+    hybridVerified: "Hybrid Verified",
+    instantTrackA: "Instant Track A...",
+    fallbackRules: "Fallback Rules",
+    aiCheckRunning: "AI check running...",
+    pasteClientReply: "Paste Client Reply",
+    scopeCreepCheck: "Scope-Creep Check",
+    checkMyQuoteDraft: "Check My Quote Draft",
+    briefs: "Briefs",
+    undo: "Undo",
+    clearSavedData: "Clear Saved Data",
+    auditAndBrief: "Audit & Brief",
+    viewOriginal: "View Original",
+    reAuditNow: "Re-Audit Now",
+    staleWarningTitle: "Stale Results:",
+    staleWarningBody:
+      "You edited the client message after the last audit. Re-audit to update highlights and scope fields.",
+    tabAudit: "Audit",
+    tabBrief: "Brief",
+    tabChecklist: "Checklist",
+    tabQuestions: "Questions",
+    tabSignOff: "Sign-Off",
+    statusConfirmed: "Confirmed",
+    statusExcluded: "Excluded",
+    statusNeedsReview: "Needs Review",
+    statusMissing: "Missing",
+    statusConflictLocked: "Conflict Locked",
+    clientRequestTitle: "Client Request (Turn 0)",
+    clientRequestHint:
+      "Paste a WhatsApp, email, or Slack message. Press Ctrl+Enter to audit.",
+    importWhatsApp: "Import WhatsApp .txt",
+    importScreenshot: "Import Screenshot",
+    transcribingScreenshot: "Transcribing...",
+    dictate: "Dictate",
+    listening: "Listening...",
+    voiceUnsupportedTitle: "Voice input not supported in this browser",
+    auditScope: "Audit Scope",
+    reAuditScope: "Re-Audit Scope",
+    auditing: "Auditing...",
+    simulateOutage: "Simulate API Outage",
+    rTitle: "Quick Scope Questions",
+    rSubtitle: "No login required · Tap answers and copy your reply code",
+    rLoading: "Loading questions...",
+    rInvalidTitle: "Unable to open question link",
+    rInvalidDefault: "This question link is invalid or incomplete.",
+    rInvalidHint:
+      "Ask the sender to generate a fresh link, or reply directly in chat.",
+    rGoHome: "Go to BriefReady",
+    rIntroPrefix: "Tap your choices below",
+    rAnsweredWord: "answered",
+    rIntroSuffix:
+      "Nothing is stored online — copy the reply code at the bottom and paste it back into your chat.",
+    rNeededForQuote: "Needed for quote",
+    rNeededBeforeKickoff: "Needed before kickoff",
+    rDescribeOptional: "Please describe (optional)",
+    rTypePreference: "Type your preference...",
+    rTypeAnswer: "Type your answer...",
+    rYourReplyCode: "Your Reply Code",
+    rReplyPlaceholder: "Select options or enter answers above...",
+    rCopiedHint: "Copied! Paste this reply code back in your chat.",
+    rDefaultHint:
+      "Copy, send via WhatsApp, or return answers directly to the workspace.",
+    rCopyReplyCode: "Copy reply code",
+    rCopiedReplyCode: "Copied reply code",
+    rSendWhatsApp: "Send via WhatsApp",
+    rReturnToWorkspace: "Return Answers to Workspace",
+    rManualCopyTitle: "Copy Your Reply Code",
+  },
+  hi: {
+    appTitle: "BriefReady v3.0",
+    appSubtitle:
+      'Zero-assumption scope firewall · Sirf client ke exact shabd, "Added by you", ya "To be confirmed" — AI ka andaza nahi',
+    hybridVerified: "Hybrid Verified",
+    instantTrackA: "Instant Track A...",
+    fallbackRules: "Fallback Rules",
+    aiCheckRunning: "AI check chal raha hai...",
+    pasteClientReply: "Client Reply Paste Karein",
+    scopeCreepCheck: "Scope-Creep Check",
+    checkMyQuoteDraft: "Quote Draft Check Karein",
+    briefs: "Briefs",
+    undo: "Undo",
+    clearSavedData: "Saved Data Hatayein",
+    auditAndBrief: "Audit aur Brief",
+    viewOriginal: "Original Dekhein",
+    reAuditNow: "Abhi Re-Audit Karein",
+    staleWarningTitle: "Purana Result:",
+    staleWarningBody:
+      "Aapne last audit ke baad client message badla hai. Highlights aur scope update karne ke liye re-audit karein.",
+    tabAudit: "Audit",
+    tabBrief: "Brief",
+    tabChecklist: "Checklist",
+    tabQuestions: "Sawal",
+    tabSignOff: "Sign-Off",
+    statusConfirmed: "Confirmed (Pakka)",
+    statusExcluded: "Excluded (Bahar)",
+    statusNeedsReview: "Needs Review (Jaanch)",
+    statusMissing: "Missing (Baki)",
+    statusConflictLocked: "Conflict Locked",
+    clientRequestTitle: "Client Request (Turn 0)",
+    clientRequestHint:
+      "WhatsApp, email, ya Slack message paste karein. Audit ke liye Ctrl+Enter dabayein.",
+    importWhatsApp: "WhatsApp .txt Laayein",
+    importScreenshot: "Screenshot Laayein",
+    transcribingScreenshot: "Padha ja raha hai...",
+    dictate: "Bolein",
+    listening: "Sun raha hai...",
+    voiceUnsupportedTitle: "Is browser mein voice input support nahi hai",
+    auditScope: "Scope Audit Karein",
+    reAuditScope: "Dobara Audit Karein",
+    auditing: "Audit ho raha hai...",
+    simulateOutage: "API Outage Simulate Karein",
+    rTitle: "Quick Scope Sawal",
+    rSubtitle: "Login ki zaroorat nahi · Jawab chunein aur reply code copy karein",
+    rLoading: "Sawal load ho rahe hain...",
+    rInvalidTitle: "Sawal ka link nahi khul saka",
+    rInvalidDefault: "Yeh sawal link galat ya adhoora hai.",
+    rInvalidHint:
+      "Sender se naya link maangein, ya seedha chat mein jawab dein.",
+    rGoHome: "BriefReady par jaayein",
+    rIntroPrefix: "Neeche apne jawab chunein",
+    rAnsweredWord: "jawab diye",
+    rIntroSuffix:
+      "Kuch bhi online save nahi hota — neeche reply code copy karke chat mein paste karein.",
+    rNeededForQuote: "Quote ke liye zaroori",
+    rNeededBeforeKickoff: "Kaam shuru karne se pehle",
+    rDescribeOptional: "Kripya batayein (optional)",
+    rTypePreference: "Apni pasand likhein...",
+    rTypeAnswer: "Apna jawab likhein...",
+    rYourReplyCode: "Aapka Reply Code",
+    rReplyPlaceholder: "Upar options chunein ya jawab likhein...",
+    rCopiedHint: "Copy ho gaya! Is reply code ko chat mein paste karein.",
+    rDefaultHint:
+      "Copy karein, WhatsApp par bhejein, ya seedha workspace mein wapas bhejein.",
+    rCopyReplyCode: "Reply code copy karein",
+    rCopiedReplyCode: "Reply code copy ho gaya",
+    rSendWhatsApp: "WhatsApp par bhejein",
+    rReturnToWorkspace: "Jawab Workspace mein bhejein",
+    rManualCopyTitle: "Apna Reply Code Copy Karein",
+  },
+} as const satisfies Record<Locale, Record<string, string>>;
+
+export type I18nKey = keyof (typeof I18N_DICT)["en"];
+
+export function isLocale(value: unknown): value is Locale {
+  return value === "en" || value === "hi";
+}
+
+export function t(locale: Locale, key: I18nKey): string {
+  return I18N_DICT[locale][key];
+}

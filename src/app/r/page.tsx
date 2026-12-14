@@ -9,25 +9,51 @@ import {
   type ClientAnswerInput,
   type DecodeClientLinkResult,
 } from "@/lib/core/clientLink";
+import { DEFAULT_LOCALE, isLocale, t, type Locale } from "@/lib/core/i18n";
 import { copyWithFallback, ManualCopyModal } from "@/components/ManualCopyModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
+
+const LOCALE_STORAGE_KEY = "briefready:v3:locale";
 
 export default function ClientAnswerPage() {
   const [hashReady, setHashReady] = useState(false);
   const [decoded, setDecoded] = useState<DecodeClientLinkResult | null>(null);
+  const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [answers, setAnswers] = useState<Record<number, ClientAnswerInput>>({});
   const [copied, setCopied] = useState(false);
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
 
   useEffect(() => {
     const syncFromHash = () => {
-      setDecoded(decodeClientLinkFragment(window.location.hash));
+      const res = decodeClientLinkFragment(window.location.hash);
+      setDecoded(res);
+      if (res.ok && res.payload.lang) {
+        setLocale(res.payload.lang);
+      } else {
+        try {
+          const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+          if (isLocale(saved)) {
+            setLocale(saved);
+          }
+        } catch {
+          // Ignore storage errors
+        }
+      }
       setHashReady(true);
     };
     syncFromHash();
     window.addEventListener("hashchange", syncFromHash);
     return () => window.removeEventListener("hashchange", syncFromHash);
   }, []);
+
+  const handleChangeLocale = (nextLocale: Locale) => {
+    setLocale(nextLocale);
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, nextLocale);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const questions = useMemo(
     () => (decoded?.ok ? decoded.payload.q : []),
@@ -106,48 +132,79 @@ export default function ClientAnswerPage() {
             </div>
             <div>
               <h1 className="font-display text-lg leading-tight tracking-tight text-[var(--ink-navy)]">
-                Quick Scope Questions
+                {t(locale, "rTitle")}
               </h1>
               <p className="text-[11px] text-[var(--ink-muted)]">
-                No login required · Tap answers and copy your reply code
+                {t(locale, "rSubtitle")}
               </p>
             </div>
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Language"
+              className="glass-surface-solid inline-flex min-h-[40px] items-center rounded-full p-0.5 text-xs font-semibold"
+            >
+              <button
+                type="button"
+                aria-pressed={locale === "en"}
+                onClick={() => handleChangeLocale("en")}
+                className={`min-h-[34px] rounded-full px-2.5 transition-colors ${
+                  locale === "en"
+                    ? "bg-[#2B4FE0] text-white"
+                    : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                aria-pressed={locale === "hi"}
+                onClick={() => handleChangeLocale("hi")}
+                className={`min-h-[34px] rounded-full px-2.5 transition-colors ${
+                  locale === "hi"
+                    ? "bg-[#2B4FE0] text-white"
+                    : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+                }`}
+              >
+                हिंदी/Hinglish
+              </button>
+            </div>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
       <main id="main-content" className="mx-auto max-w-2xl px-4 py-6 pb-28">
         {!hashReady ? (
           <div className="glass-surface-solid p-6 text-center text-sm text-[var(--ink-muted)]">
-            Loading questions...
+            {t(locale, "rLoading")}
           </div>
         ) : !decoded || !decoded.ok ? (
           <div className="glass-surface-solid space-y-3 p-6">
             <h2 className="text-base font-semibold text-[var(--ink-navy)]">
-              Unable to open question link
+              {t(locale, "rInvalidTitle")}
             </h2>
             <p className="text-sm text-[var(--ink-muted)]">
-              {decoded?.error ?? "This question link is invalid or incomplete."}
+              {decoded?.error ?? t(locale, "rInvalidDefault")}
             </p>
             <p className="text-xs text-[var(--ink-muted)]">
-              Ask the sender to generate a fresh link, or reply directly in chat.
+              {t(locale, "rInvalidHint")}
             </p>
             <div className="pt-2">
               <Link
                 href="/"
                 className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
               >
-                Go to BriefReady
+                {t(locale, "rGoHome")}
               </Link>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
             <div className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-xs text-[var(--ink-muted)]">
-              Tap your choices below ({answeredCount} of {questions.length}{" "}
-              answered). Nothing is stored online — copy the reply code at the
-              bottom and paste it back into your chat.
+              {t(locale, "rIntroPrefix")} ({answeredCount} of {questions.length}{" "}
+              {t(locale, "rAnsweredWord")}). {t(locale, "rIntroSuffix")}
             </div>
 
             <ol className="space-y-4">
@@ -175,7 +232,9 @@ export default function ClientAnswerPage() {
                             : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-muted)]"
                         }`}
                       >
-                        {q.p === "P0" ? "Needed for quote" : "Needed before kickoff"}
+                        {q.p === "P0"
+                          ? t(locale, "rNeededForQuote")
+                          : t(locale, "rNeededBeforeKickoff")}
                       </span>
                     </div>
 
@@ -220,7 +279,7 @@ export default function ClientAnswerPage() {
                               htmlFor={`q-note-${q.n}`}
                               className="block text-xs font-medium text-[var(--ink-muted)]"
                             >
-                              Please describe (optional)
+                              {t(locale, "rDescribeOptional")}
                             </label>
                             <input
                               id={`q-note-${q.n}`}
@@ -229,7 +288,7 @@ export default function ClientAnswerPage() {
                               onChange={(e) =>
                                 handleTextChange(q.n, e.target.value)
                               }
-                              placeholder="Type your preference..."
+                              placeholder={t(locale, "rTypePreference")}
                               className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-navy)] focus:border-[var(--ink-blue)] focus:outline-none"
                             />
                           </div>
@@ -250,7 +309,7 @@ export default function ClientAnswerPage() {
                           onChange={(e) =>
                             handleTextChange(q.n, e.target.value)
                           }
-                          placeholder="Type your answer..."
+                          placeholder={t(locale, "rTypeAnswer")}
                           className="w-full rounded-xl border border-slate-300 bg-[var(--bg-surface)] p-3 text-sm text-[var(--ink-navy)] focus:border-[var(--ink-blue)] focus:outline-none"
                         />
                       </div>
@@ -264,22 +323,20 @@ export default function ClientAnswerPage() {
             <section className="glass-surface-solid space-y-3 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[var(--ink-navy)]">
-                  Your Reply Code
+                  {t(locale, "rYourReplyCode")}
                 </h2>
                 <span className="text-xs text-[var(--ink-muted)]">
-                  {answeredCount} / {questions.length} answered
+                  {answeredCount} / {questions.length} {t(locale, "rAnsweredWord")}
                 </span>
               </div>
 
               <pre className="min-h-[48px] whitespace-pre-wrap rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-3 font-mono text-xs text-[var(--ink-navy)]">
-                {replyCode || "Select options or enter answers above..."}
+                {replyCode || t(locale, "rReplyPlaceholder")}
               </pre>
 
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-[var(--ink-muted)]">
-                  {copied
-                    ? "Copied! Paste this reply code back in your chat."
-                    : "Copy, send via WhatsApp, or return answers directly to the workspace."}
+                  {copied ? t(locale, "rCopiedHint") : t(locale, "rDefaultHint")}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -288,7 +345,13 @@ export default function ClientAnswerPage() {
                     onClick={handleCopyReplyCode}
                     className="min-h-[48px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)] disabled:opacity-40"
                   >
-                    {copied ? "Copied reply code" : "Copy reply code"}
+                    {locale === "en"
+                      ? copied
+                        ? "Copied reply code"
+                        : "Copy reply code"
+                      : copied
+                        ? t(locale, "rCopiedReplyCode")
+                        : t(locale, "rCopyReplyCode")}
                   </button>
                   {replyCode ? (
                     <a
@@ -297,7 +360,7 @@ export default function ClientAnswerPage() {
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-emerald-500/50 bg-emerald-600/10 px-5 text-sm font-semibold text-emerald-700 hover:bg-emerald-600/20 dark:text-emerald-300"
                     >
-                      Send via WhatsApp
+                      {t(locale, "rSendWhatsApp")}
                     </a>
                   ) : (
                     <button
@@ -305,7 +368,7 @@ export default function ClientAnswerPage() {
                       disabled
                       className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-muted)] opacity-40"
                     >
-                      Send via WhatsApp
+                      {t(locale, "rSendWhatsApp")}
                     </button>
                   )}
                   {replyFragment ? (
@@ -313,7 +376,7 @@ export default function ClientAnswerPage() {
                       href={workspaceReturnHref}
                       className="cta-blue-pill inline-flex min-h-[48px] items-center justify-center rounded-full px-5 text-sm font-semibold"
                     >
-                      Return Answers to Workspace
+                      {t(locale, "rReturnToWorkspace")}
                     </Link>
                   ) : (
                     <button
@@ -321,7 +384,7 @@ export default function ClientAnswerPage() {
                       disabled
                       className="cta-blue-pill inline-flex min-h-[48px] items-center justify-center rounded-full px-5 text-sm font-semibold opacity-40"
                     >
-                      Return Answers to Workspace
+                      {t(locale, "rReturnToWorkspace")}
                     </button>
                   )}
                 </div>
@@ -333,7 +396,7 @@ export default function ClientAnswerPage() {
 
       <ManualCopyModal
         text={manualCopyText}
-        title="Copy Your Reply Code"
+        title={t(locale, "rManualCopyTitle")}
         onClose={() => setManualCopyText(null)}
       />
     </div>

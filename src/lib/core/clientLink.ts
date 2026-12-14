@@ -1,4 +1,5 @@
 import type { DraftQuestion, OptionLetter, ProjectType } from "../schemas";
+import { isLocale, type Locale } from "./i18n";
 import { DECISION_RUBRIC, getDecisionPriority } from "./rubric";
 
 export const MAX_CLIENT_LINK_FRAGMENT_CHARS = 1800;
@@ -31,6 +32,7 @@ export interface ClientLinkQuestion {
 export interface ClientLinkPayload {
   v: 1;
   pt?: ProjectType;
+  lang?: Locale;
   q: ClientLinkQuestion[];
 }
 
@@ -131,8 +133,10 @@ function encodePayloadToBase64Url(payload: ClientLinkPayload): string {
 export function encodeClientLinkPayload(
   questions: DraftQuestion[],
   projectType: ProjectType = "general",
-  maxFragmentChars: number = MAX_CLIENT_LINK_FRAGMENT_CHARS
+  maxFragmentChars: number = MAX_CLIENT_LINK_FRAGMENT_CHARS,
+  lang?: Locale
 ): EncodeClientLinkResult {
+  const langPatch = lang && isLocale(lang) ? { lang } : {};
   const eligible: ClientLinkQuestion[] = [];
 
   for (let i = 0; i < questions.length; i++) {
@@ -163,7 +167,12 @@ export function encodeClientLinkPayload(
   }
 
   if (eligible.length === 0) {
-    const emptyPayload: ClientLinkPayload = { v: 1, pt: projectType, q: [] };
+    const emptyPayload: ClientLinkPayload = {
+      v: 1,
+      pt: projectType,
+      ...langPatch,
+      q: [],
+    };
     return {
       fragment: "",
       payload: emptyPayload,
@@ -175,7 +184,12 @@ export function encodeClientLinkPayload(
   }
 
   const current = eligible.map((item) => ({ ...item }));
-  let payload: ClientLinkPayload = { v: 1, pt: projectType, q: current };
+  let payload: ClientLinkPayload = {
+    v: 1,
+    pt: projectType,
+    ...langPatch,
+    q: current,
+  };
   let fragment = encodePayloadToBase64Url(payload);
   let truncated = false;
 
@@ -186,7 +200,7 @@ export function encodeClientLinkPayload(
     for (let i = current.length - 1; i >= 0 && current.length > 1; i--) {
       if (current[i].p === "P1") {
         current.splice(i, 1);
-        payload = { v: 1, pt: projectType, q: current };
+        payload = { v: 1, pt: projectType, ...langPatch, q: current };
         fragment = encodePayloadToBase64Url(payload);
         if (fragment.length <= maxFragmentChars) break;
       }
@@ -195,7 +209,7 @@ export function encodeClientLinkPayload(
     // Drop trailing questions if still over the limit
     while (current.length > 1 && fragment.length > maxFragmentChars) {
       current.pop();
-      payload = { v: 1, pt: projectType, q: current };
+      payload = { v: 1, pt: projectType, ...langPatch, q: current };
       fragment = encodePayloadToBase64Url(payload);
     }
 
@@ -216,6 +230,7 @@ export function encodeClientLinkPayload(
         const candidateFrag = encodePayloadToBase64Url({
           v: 1,
           pt: projectType,
+          ...langPatch,
           q: current,
         });
         if (candidateFrag.length <= maxFragmentChars) {
@@ -227,7 +242,7 @@ export function encodeClientLinkPayload(
       }
 
       current[0] = { ...current[0], t: best };
-      payload = { v: 1, pt: projectType, q: current };
+      payload = { v: 1, pt: projectType, ...langPatch, q: current };
       fragment = encodePayloadToBase64Url(payload);
     }
   }
@@ -355,6 +370,7 @@ export function decodeClientLinkFragment(
     payload: {
       v: 1,
       ...(isProjectType(obj.pt) ? { pt: obj.pt } : {}),
+      ...(isLocale(obj.lang) ? { lang: obj.lang } : {}),
       q: validatedQuestions,
     },
   };

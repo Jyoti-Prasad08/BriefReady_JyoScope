@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_LOCALE, t, type Locale } from "@/lib/core/i18n";
 import { maskWithOffsetMap } from "@/lib/core/privacy";
 import {
   cleanWhatsAppExport,
@@ -66,6 +67,58 @@ export const SAMPLE_PRESETS: readonly SamplePreset[] = [
 ];
 
 const MAX_INPUT_CHARS = 8000;
+const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+]);
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
+  if (typeof window === "undefined") return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
 
 export function InputComposer({
   rawText,
@@ -78,6 +131,7 @@ export function InputComposer({
   onCleanWhatsApp,
   isAnalyzing,
   hasResult,
+  locale = DEFAULT_LOCALE,
 }: {
   rawText: string;
   onChangeRawText: (text: string) => void;
@@ -89,11 +143,37 @@ export function InputComposer({
   onCleanWhatsApp?: (result: WhatsAppCleanResult) => void;
   isAnalyzing: boolean;
   hasResult: boolean;
+  locale?: Locale;
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const screenshotInputRef = useRef<HTMLInputElement | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const rawTextRef = useRef(rawText);
+  rawTextRef.current = rawText;
+
   const [speakerOverrides, setSpeakerOverrides] = useState<
     Record<string, boolean>
   >({});
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const [speechLang, setSpeechLang] = useState<"en-IN" | "hi-IN">("en-IN");
+  const [isListening, setIsListening] = useState(false);
+  const [isTranscribingImage, setIsTranscribingImage] = useState(false);
+  const [ocrNotice, setOcrNotice] = useState<{
+    kind: "success" | "warning";
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setSpeechSupported(getSpeechRecognitionCtor() !== null);
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore cleanup errors from inactive recognition instances
+      }
+      recognitionRef.current = null;
+    };
+  }, []);
 
   const charCount = rawText.length;
   const overLimit = charCount > MAX_INPUT_CHARS;
@@ -140,7 +220,129 @@ export function InputComposer({
     const text = await file.text();
     onChangeRawText(text);
     setSpeakerOverrides({});
+    setOcrNotice(null);
     e.target.value = "";
+  };
+
+  const handleToggleDictate = () => {
+    if (!speechSupported) return;
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      setIsListening(false);
+      return;
+    }
+
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+
+    try {
+      const recognition = new Ctor();
+      recognition.lang = speechLang;
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.onresult = (event) => {
+        const finals: string[] = [];
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const item = event.results[i];
+          if (item?.isFinal && item[0]?.transcript) {
+            finals.push(item[0].transcript.trim());
+          }
+        }
+        const addition = finals.filter(Boolean).join(" ").trim();
+        if (!addition) return;
+        const current = rawTextRef.current;
+        const next = current.trim()
+          ? `${current.replace(/\s+$/, "")} ${addition}`
+          : addition;
+        onChangeRawText(next.slice(0, MAX_INPUT_CHARS));
+      };
+      recognition.onerror = () => {
+        setIsListening(false);
+      };
+      recognition.onend = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+      };
+      recognitionRef.current = recognition;
+      recognition.start();
+      setIsListening(true);
+    } catch {
+      setIsListening(false);
+      recognitionRef.current = null;
+    }
+  };
+
+  const handleScreenshotUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    const mimeType = file.type.toLowerCase();
+    if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+      setOcrNotice({
+        kind: "warning",
+        message: "Unsupported image type. Please choose a PNG, JPEG, or WebP screenshot.",
+      });
+      return;
+    }
+    if (file.size > MAX_SCREENSHOT_BYTES) {
+      setOcrNotice({
+        kind: "warning",
+        message: "Screenshot exceeds the 4 MB size limit. Please crop or compress it first.",
+      });
+      return;
+    }
+
+    setIsTranscribingImage(true);
+    setOcrNotice(null);
+    try {
+      const buffer = await file.arrayBuffer();
+      const imageBase64 = arrayBufferToBase64(buffer);
+      const response = await fetch("/api/intake-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageBase64,
+          mimeType,
+          simulateOutage,
+        }),
+      });
+      const json = (await response.json()) as {
+        ok?: boolean;
+        text?: string;
+        error?: string;
+      };
+      if (response.ok && json.ok && typeof json.text === "string") {
+        onChangeRawText(json.text.slice(0, MAX_INPUT_CHARS));
+        setSpeakerOverrides({});
+        setOcrNotice({
+          kind: "success",
+          message:
+            "Transcribed from screenshot — review before auditing (PII shield + firewall still apply).",
+        });
+      } else {
+        setOcrNotice({
+          kind: "warning",
+          message:
+            json.error ??
+            "Screenshot OCR failed. Please paste text or WhatsApp .txt instead.",
+        });
+      }
+    } catch {
+      setOcrNotice({
+        kind: "warning",
+        message:
+          "Could not transcribe screenshot. Please paste text or WhatsApp .txt instead.",
+      });
+    } finally {
+      setIsTranscribingImage(false);
+    }
   };
 
   const piiSummary = useMemo(() => {
@@ -179,10 +381,10 @@ export function InputComposer({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-[var(--ink-navy)]">
-            Client Request (Turn 0)
+            {t(locale, "clientRequestTitle")}
           </h2>
           <p className="text-xs text-[var(--ink-muted)]">
-            Paste a WhatsApp, email, or Slack message. Press Ctrl+Enter to audit.
+            {t(locale, "clientRequestHint")}
           </p>
         </div>
         <span
@@ -229,9 +431,109 @@ export function InputComposer({
           onClick={() => fileInputRef.current?.click()}
           className="min-h-[44px] rounded-xl border border-dashed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)]"
         >
-          Import WhatsApp .txt
+          {t(locale, "importWhatsApp")}
+        </button>
+
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            disabled={!speechSupported}
+            aria-pressed={isListening}
+            title={
+              speechSupported
+                ? `Voice dictation (${speechLang})`
+                : t(locale, "voiceUnsupportedTitle")
+            }
+            onClick={handleToggleDictate}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              !speechSupported
+                ? "cursor-not-allowed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-muted)] opacity-60"
+                : isListening
+                  ? "border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                  : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)] hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)]"
+            }`}
+          >
+            <svg
+              className="h-3.5 w-3.5 shrink-0"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <rect
+                x="5.5"
+                y="1.5"
+                width="5"
+                height="8"
+                rx="2.5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              />
+              <path
+                d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5M5.5 14.5h5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{isListening ? t(locale, "listening") : t(locale, "dictate")}</span>
+          </button>
+          <button
+            type="button"
+            disabled={!speechSupported || isListening}
+            aria-label="Dictation language"
+            title={
+              speechSupported
+                ? "Toggle voice dictation language (en-IN / hi-IN)"
+                : t(locale, "voiceUnsupportedTitle")
+            }
+            onClick={() =>
+              setSpeechLang((prev) => (prev === "en-IN" ? "hi-IN" : "en-IN"))
+            }
+            className="min-h-[44px] rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 font-mono text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-navy)] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {speechLang}
+          </button>
+        </div>
+
+        <input
+          ref={screenshotInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={handleScreenshotUpload}
+          className="hidden"
+          aria-label="Upload chat screenshot image"
+        />
+        <button
+          type="button"
+          disabled={isTranscribingImage}
+          onClick={() => screenshotInputRef.current?.click()}
+          className="min-h-[44px] rounded-xl border border-dashed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)] disabled:opacity-60"
+        >
+          {isTranscribingImage
+            ? t(locale, "transcribingScreenshot")
+            : t(locale, "importScreenshot")}
         </button>
       </div>
+
+      {ocrNotice && (
+        <div
+          role="status"
+          className={`mt-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+            ocrNotice.kind === "success"
+              ? "border-sky-300 bg-sky-50/90 text-sky-950"
+              : "border-amber-300 bg-amber-50/90 text-amber-950"
+          }`}
+        >
+          <span>{ocrNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setOcrNotice(null)}
+            className="shrink-0 rounded-lg border border-current/20 px-2 py-1 text-[11px] font-semibold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {waParsed && waParsed.speakers.length > 0 && (
         <div
@@ -343,7 +645,7 @@ export function InputComposer({
                 simulateOutage ? "bg-amber-500" : "bg-slate-300"
               }`}
             />
-            <span>Simulate API Outage</span>
+            <span>{t(locale, "simulateOutage")}</span>
           </button>
 
           <button
@@ -352,7 +654,11 @@ export function InputComposer({
             disabled={!canSubmit}
             className="cta-blue-pill min-h-[44px] rounded-full px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none"
           >
-            {isAnalyzing ? "Auditing..." : hasResult ? "Re-Audit Scope" : "Audit Scope"}
+            {isAnalyzing
+              ? t(locale, "auditing")
+              : hasResult
+                ? t(locale, "reAuditScope")
+                : t(locale, "auditScope")}
           </button>
         </div>
       </div>

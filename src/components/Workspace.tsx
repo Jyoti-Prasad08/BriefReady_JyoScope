@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { buildBrief, type DeliverablesChecklist } from "@/lib/core/briefBuilder";
 import { normalizeFieldEdit, TBC } from "@/lib/core/briefText";
 import { decodeClientReplyFragment } from "@/lib/core/clientLink";
+import { DEFAULT_LOCALE, isLocale, t, type Locale } from "@/lib/core/i18n";
 import { applyOptionPick } from "@/lib/core/optionReply";
 import { assertSafetyInvariants } from "@/lib/core/invariants";
 import { resolveConflictAction } from "@/lib/core/ledger";
@@ -86,6 +87,7 @@ const DEFAULT_SIGNOFF_OPTIONS: SignOffPreferences = {
 };
 
 const MAX_UNDO_STEPS = 10;
+const LOCALE_STORAGE_KEY = "briefready:v3:locale";
 
 function restoreRawPlaceholdersInSummary(
   summary: string,
@@ -155,6 +157,7 @@ function projectInitialServerLedgerToRaw(
 export function Workspace() {
   const [hydrated, setHydrated] = useState(false);
   const [corruptRecovered, setCorruptRecovered] = useState(false);
+  const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
 
   const [rawText, setRawText] = useState("");
   const [analyzedRawText, setAnalyzedRawText] = useState<string | null>(null);
@@ -272,6 +275,14 @@ export function Workspace() {
       setBriefIndex(loaded.index);
       const active = getActiveBrief(loaded.index);
       applyDraftSnapshot(active.snapshot);
+      try {
+        const storedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+        if (isLocale(storedLocale)) {
+          setLocale(storedLocale);
+        }
+      } catch {
+        // Ignore storage errors
+      }
       setHydrated(true);
       if (window.location.hash.startsWith("#reply=")) {
         consumeReplyHash(window.location.hash);
@@ -394,6 +405,15 @@ export function Workspace() {
     setSignOffOptions(prev.signOffOptions);
     setSelectedRequirementId(null);
     showToast("Reverted last change");
+  };
+
+  const handleChangeLocale = (nextLocale: Locale) => {
+    setLocale(nextLocale);
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, nextLocale);
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const handleClearSavedData = () => {
@@ -935,7 +955,7 @@ export function Workspace() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-xl tracking-tight text-[var(--ink-navy)]">
-                  BriefReady v3.0
+                  {t(locale, "appTitle")}
                 </h1>
                 {analysisMode !== "idle" && (
                   <span
@@ -948,20 +968,20 @@ export function Workspace() {
                     }`}
                   >
                     {analysisMode === "hybrid_verified"
-                      ? "Hybrid Verified"
+                      ? t(locale, "hybridVerified")
                       : analysisMode === "trackA_only"
-                        ? "Instant Track A..."
-                        : `Fallback Rules (${fallbackReason ?? "offline"})`}
+                        ? t(locale, "instantTrackA")
+                        : `${t(locale, "fallbackRules")} (${fallbackReason ?? "offline"})`}
                   </span>
                 )}
                 {isAnalyzing && (
                   <span className="text-[11px] font-medium text-[var(--ink-muted)]">
-                    AI check running...
+                    {t(locale, "aiCheckRunning")}
                   </span>
                 )}
               </div>
               <p className="text-xs text-[var(--ink-muted)]">
-                Zero-assumption scope firewall · Verbatim client quotes, &ldquo;Added by you&rdquo;, or &ldquo;To be confirmed&rdquo; — never AI-invented text
+                {t(locale, "appSubtitle")}
               </p>
             </div>
           </div>
@@ -977,7 +997,7 @@ export function Workspace() {
                   }}
                   className="cta-blue-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
                 >
-                  <span>Paste Client Reply</span>
+                  <span>{t(locale, "pasteClientReply")}</span>
                   <span className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                     Turn {nextTurn}
                   </span>
@@ -990,14 +1010,14 @@ export function Workspace() {
                   }}
                   className="glass-surface-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
                 >
-                  Scope-Creep Check
+                  {t(locale, "scopeCreepCheck")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setQuoteModalOpen(true)}
                   className="glass-surface-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
                 >
-                  Check My Quote Draft
+                  {t(locale, "checkMyQuoteDraft")}
                 </button>
               </>
             )}
@@ -1013,7 +1033,7 @@ export function Workspace() {
                 }}
                 className="glass-surface-solid min-h-[44px] rounded-full px-3.5 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
               >
-                Briefs ({briefIndex?.briefs.length ?? 1})
+                {t(locale, "briefs")} ({briefIndex?.briefs.length ?? 1})
               </button>
 
               {briefsDrawerOpen && briefIndex && (
@@ -1167,6 +1187,37 @@ export function Workspace() {
               )}
             </div>
 
+            <div
+              role="group"
+              aria-label="Language"
+              className="glass-surface-solid inline-flex min-h-[44px] items-center rounded-full p-0.5 text-xs font-semibold"
+            >
+              <button
+                type="button"
+                aria-pressed={locale === "en"}
+                onClick={() => handleChangeLocale("en")}
+                className={`min-h-[36px] rounded-full px-2.5 transition-colors ${
+                  locale === "en"
+                    ? "bg-[#2B4FE0] text-white"
+                    : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                aria-pressed={locale === "hi"}
+                onClick={() => handleChangeLocale("hi")}
+                className={`min-h-[36px] rounded-full px-2.5 transition-colors ${
+                  locale === "hi"
+                    ? "bg-[#2B4FE0] text-white"
+                    : "text-[var(--ink-navy)] hover:text-[var(--ink-blue)]"
+                }`}
+              >
+                हिंदी/Hinglish
+              </button>
+            </div>
+
             <ThemeToggle />
 
             <button
@@ -1175,7 +1226,7 @@ export function Workspace() {
               onClick={handleUndo}
               className="glass-surface-solid min-h-[44px] rounded-full px-3.5 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)] disabled:opacity-40"
             >
-              Undo ({undoStack.length})
+              {t(locale, "undo")} ({undoStack.length})
             </button>
 
             <button
@@ -1183,7 +1234,7 @@ export function Workspace() {
               onClick={handleClearSavedData}
               className="min-h-[44px] rounded-full border border-rose-300/80 bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--status-conflict-fg)] hover:opacity-90"
             >
-              Clear Saved Data
+              {t(locale, "clearSavedData")}
             </button>
           </div>
         </div>
@@ -1263,7 +1314,8 @@ export function Workspace() {
             className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm"
           >
             <span>
-              <strong>Stale Results:</strong> You edited the client message after the last audit. Re-audit to update highlights and scope fields.
+              <strong>{t(locale, "staleWarningTitle")}</strong>{" "}
+              {t(locale, "staleWarningBody")}
             </span>
             <button
               type="button"
@@ -1271,7 +1323,7 @@ export function Workspace() {
               disabled={isAnalyzing || rawText.length > 8000 || !rawText.trim()}
               className="min-h-[44px] rounded-lg bg-amber-900 px-4 text-xs font-semibold text-white hover:bg-amber-950"
             >
-              Re-Audit Now
+              {t(locale, "reAuditNow")}
             </button>
           </div>
         )}
@@ -1288,7 +1340,7 @@ export function Workspace() {
                 : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)]"
             }`}
           >
-            Audit & Brief
+            {t(locale, "auditAndBrief")}
           </button>
           <button
             type="button"
@@ -1300,7 +1352,7 @@ export function Workspace() {
                 : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-navy)]"
             }`}
           >
-            View Original
+            {t(locale, "viewOriginal")}
           </button>
         </div>
 
@@ -1323,6 +1375,7 @@ export function Workspace() {
               onCleanWhatsApp={handleCleanWhatsApp}
               isAnalyzing={isAnalyzing}
               hasResult={ledger !== null}
+              locale={locale}
             />
 
             <div className={mobileShowOriginal ? "block" : "hidden lg:block"}>
