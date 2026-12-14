@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { DIFF_ACTION_DISPLAY_LABELS } from "@/lib/displayLabels";
 import type { DiffActionType, RequirementStatus } from "@/lib/schemas";
 
 type BadgeVariant =
@@ -58,25 +59,25 @@ const BADGE_STYLES: Record<BadgeVariant, BadgeStyle> = {
     bg: "bg-emerald-50",
     text: "text-emerald-800",
     border: "border-emerald-300",
-    label: "PROMOTE",
+    label: DIFF_ACTION_DISPLAY_LABELS.PROMOTE,
   },
   SUPERSEDE: {
     bg: "bg-sky-50",
     text: "text-sky-800",
     border: "border-sky-300",
-    label: "SUPERSEDE",
+    label: DIFF_ACTION_DISPLAY_LABELS.SUPERSEDE,
   },
   CONFLICT_LOCK: {
     bg: "bg-rose-50",
     text: "text-rose-800",
     border: "border-rose-300",
-    label: "CONFLICT_LOCK",
+    label: DIFF_ACTION_DISPLAY_LABELS.CONFLICT_LOCK,
   },
   PROTECTED_DIFF: {
     bg: "bg-amber-50",
     text: "text-amber-900",
     border: "border-amber-300",
-    label: "PROTECTED_DIFF",
+    label: DIFF_ACTION_DISPLAY_LABELS.PROTECTED_DIFF,
   },
   "Edited by you": {
     bg: "bg-indigo-50",

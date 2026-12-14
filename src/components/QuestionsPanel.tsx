@@ -146,7 +146,7 @@ export function QuestionsPanel({
                 className={`rounded-xl border p-3 ${
                   q.answered
                     ? "border-emerald-200 bg-emerald-50/40"
-                    : "border-slate-200 bg-white"
+                    : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -154,14 +154,14 @@ export function QuestionsPanel({
                     <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
                       {idx + 1}
                     </span>
-                    <span className="text-xs font-semibold text-slate-700">
+                    <span className="text-xs font-semibold text-[var(--ink-muted)]">
                       {DECISION_RUBRIC[q.decision].label}
                     </span>
                     <span
                       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                         isP0
                           ? "border-amber-300 bg-amber-50 text-amber-800"
-                          : "border-slate-200 bg-slate-100 text-slate-600"
+                          : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-muted)]"
                       }`}
                     >
                       {isP0 ? "Ask before quoting" : "Ask before kickoff"}
@@ -186,7 +186,7 @@ export function QuestionsPanel({
                     disabled={idx === 0}
                     onClick={() => handleMove(idx, -1)}
                     aria-label={`Move question ${idx + 1} up`}
-                    className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                    className="min-h-[44px] min-w-[44px] rounded-lg border border-[var(--glass-border-subtle)] px-2 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80 disabled:opacity-40"
                   >
                     Up
                   </button>
@@ -195,14 +195,14 @@ export function QuestionsPanel({
                     disabled={idx === questions.length - 1}
                     onClick={() => handleMove(idx, 1)}
                     aria-label={`Move question ${idx + 1} down`}
-                    className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                    className="min-h-[44px] min-w-[44px] rounded-lg border border-[var(--glass-border-subtle)] px-2 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80 disabled:opacity-40"
                   >
                     Down
                   </button>
                   <button
                     type="button"
                     onClick={() => handleToggleAnswered(q.id)}
-                    className="min-h-[44px] rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    className="min-h-[44px] rounded-lg border border-[var(--glass-border-subtle)] px-3 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
                   >
                     {q.answered ? "Reopen" : "Mark Answered"}
                   </button>
@@ -214,7 +214,7 @@ export function QuestionsPanel({
                 onChange={(e) => handleEditQuestion(q.id, e.target.value)}
                 rows={q.options && q.options.length > 0 ? 5 : 2}
                 aria-label={`Question ${idx + 1} text`}
-                className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="mt-2 w-full rounded-lg border border-slate-300 bg-[var(--bg-surface)] p-2.5 text-sm text-[var(--ink-navy)] focus:border-[var(--ink-blue)] focus:outline-none"
               />
                 {q.options && q.options.length > 0 && (
                   <p className="mt-1 text-[11px] text-slate-500">
@@ -228,12 +228,12 @@ export function QuestionsPanel({
       )}
 
       {/* Optional Names + Formatted Copy Preview */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+      <div className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label
               htmlFor="q-client-name"
-              className="block text-xs font-medium text-slate-700"
+              className="block text-xs font-medium text-[var(--ink-muted)]"
             >
               Client Name (optional)
             </label>
@@ -243,14 +243,14 @@ export function QuestionsPanel({
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
               placeholder="e.g. Rohan"
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-navy)]"
             />
           </div>
           {tone === "email" && (
             <div>
               <label
                 htmlFor="q-sender-name"
-                className="block text-xs font-medium text-slate-700"
+                className="block text-xs font-medium text-[var(--ink-muted)]"
               >
                 Your Name (optional)
               </label>
@@ -260,23 +260,23 @@ export function QuestionsPanel({
                 value={senderName}
                 onChange={(e) => setSenderName(e.target.value)}
                 placeholder="e.g. Priya"
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-navy)]"
               />
             </div>
           )}
         </div>
 
-        <pre className="mt-3 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-3 font-sans text-xs leading-relaxed text-slate-800">
+        <pre className="mt-3 whitespace-pre-wrap rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-3 font-sans text-xs leading-relaxed text-[var(--ink-navy)]">
           {formattedMessage}
         </pre>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ink-muted)]">
             <input
               type="checkbox"
               checked={includeOptionCodes}
               onChange={(e) => setIncludeOptionCodes(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-slate-900"
+              className="h-4 w-4 rounded border-slate-300 text-[var(--ink-navy)]"
             />
             Include option codes (1A, 1B...)
           </label>

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { DIFF_ACTION_DISPLAY_LABELS } from "@/lib/displayLabels";
 import { parseOptionReply, type OptionPick } from "@/lib/core/optionReply";
 import {
   maskWithOffsetMap,
@@ -59,21 +60,29 @@ export function ReplyLoopModal({
   questions: DraftQuestion[];
   simulateOutage: boolean;
   onClose: () => void;
-  onApply: (payload: ReconcilePreviewPayload) => void;
+  onApply: (payload: ReconcilePreviewPayload) => void | Promise<void>;
   onCopy?: (text: string) => void;
 }) {
   const [modeOverride, setModeOverride] = useState<ReplyModalMode | null>(null);
   const modalMode = modeOverride ?? initialMode;
   const [replyText, setReplyText] = useState("");
   const [loading, setLoading] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
+  const applyingRef = useRef(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [preview, setPreview] = useState<ReconcilePreviewPayload | null>(null);
   const [creepReport, setCreepReport] = useState<ScopeCreepReport | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      applyingRef.current = false;
+      setIsApplying(false);
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        applyingRef.current = false;
+        setIsApplying(false);
         setModeOverride(null);
         setPreview(null);
         setCreepReport(null);
@@ -215,6 +224,8 @@ export function ReplyLoopModal({
   };
 
   const handleResetAndClose = () => {
+    applyingRef.current = false;
+    setIsApplying(false);
     setModeOverride(null);
     setPreview(null);
     setCreepReport(null);
@@ -243,7 +254,7 @@ export function ReplyLoopModal({
             <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
               {modalMode === "creep"
                 ? "Check a post-sign-off follow-up against your locked baseline without modifying the signed-off scope."
-                : "Paste the client's WhatsApp or email reply to preview PROMOTE, SUPERSEDE, CONFLICT_LOCK, and manual-edit protections before applying."}
+                : `Paste the client's WhatsApp or email reply to preview ${DIFF_ACTION_DISPLAY_LABELS.PROMOTE}, ${DIFF_ACTION_DISPLAY_LABELS.SUPERSEDE}, ${DIFF_ACTION_DISPLAY_LABELS.CONFLICT_LOCK}, and ${DIFF_ACTION_DISPLAY_LABELS.PROTECTED_DIFF} updates before applying.`}
             </p>
           </div>
           <button
@@ -314,7 +325,7 @@ export function ReplyLoopModal({
             </div>
 
             {creepReport.findings.length === 0 ? (
-              <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+              <p className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--ink-muted)]">
                 No new scope additions or baseline changes detected in this follow-up.
               </p>
             ) : (
@@ -354,7 +365,7 @@ export function ReplyLoopModal({
               </ul>
             )}
 
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="space-y-2 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-800">
                   Deterministic Change-Order Reply
@@ -378,14 +389,14 @@ export function ReplyLoopModal({
               <button
                 type="button"
                 onClick={() => setCreepReport(null)}
-                className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
               >
                 Check Another Follow-Up
               </button>
               <button
                 type="button"
                 onClick={handleResetAndClose}
-                className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
               >
                 Done
               </button>
@@ -414,7 +425,7 @@ export function ReplyLoopModal({
               rows={7}
               placeholder="Paste the client's reply here (e.g., 'Actually make it 5 pages, budget is ₹35,000, launch by 20 March 2026')..."
               aria-label="Client reply text"
-              className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-[var(--bg-surface)] p-3 text-sm text-[var(--ink-navy)] focus:border-[var(--ink-blue)] focus:outline-none"
             />
 
             {errorMsg && (
@@ -427,7 +438,7 @@ export function ReplyLoopModal({
               <button
                 type="button"
                 onClick={handleResetAndClose}
-                className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
               >
                 Cancel
               </button>
@@ -447,7 +458,7 @@ export function ReplyLoopModal({
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--ink-muted)]">
               <span>
                 Mode:{" "}
                 <strong>
@@ -473,7 +484,7 @@ export function ReplyLoopModal({
             )}
 
             {preview.diff.length === 0 && preview.optionPicks.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+              <div className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-4 text-sm text-[var(--ink-muted)]">
                 No new confirmed, superseded, or conflicting scope updates were detected in this reply. You can still apply to record Turn {preview.nextTurnId} verbatim.
               </div>
             ) : (
@@ -490,9 +501,9 @@ export function ReplyLoopModal({
                         <div className="flex flex-wrap items-center gap-2">
                           <StatusBadge
                             variant="Edited by you"
-                            customLabel="OPTION_PICKED"
+                            customLabel="Option picked"
                           />
-                          <span className="text-sm font-semibold text-slate-900">
+                          <span className="text-sm font-semibold text-[var(--ink-navy)]">
                             {meta.label}
                           </span>
                         </div>
@@ -525,7 +536,7 @@ export function ReplyLoopModal({
                             className={`min-h-[44px] rounded-lg border px-3 text-xs font-semibold ${
                               accepted
                                 ? "border-indigo-700 bg-indigo-700 text-white"
-                                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                                : "border-slate-300 bg-[var(--bg-surface)] text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
                             }`}
                           >
                             {accepted ? "Accepted" : "Accept"}
@@ -549,30 +560,30 @@ export function ReplyLoopModal({
                   return (
                     <li
                       key={action.id}
-                      className="rounded-xl border border-slate-200 bg-white p-3.5"
+                      className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] p-3.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <StatusBadge variant={action.action} />
-                          <span className="text-sm font-semibold text-slate-900">
+                          <span className="text-sm font-semibold text-[var(--ink-navy)]">
                             {meta.label}
                           </span>
                         </div>
                         {action.note && (
-                          <span className="text-xs text-slate-500">
+                          <span className="text-xs text-[var(--ink-muted)]">
                             {action.note}
                           </span>
                         )}
                       </div>
 
                       {existing && (
-                        <p className="mt-2 text-xs text-slate-600">
+                        <p className="mt-2 text-xs text-[var(--ink-muted)]">
                           <span className="font-semibold">Previous:</span>{" "}
                           {existing.summary}
                         </p>
                       )}
                       {incoming && (
-                        <p className="mt-1 text-xs text-slate-900">
+                        <p className="mt-1 text-xs text-[var(--ink-navy)]">
                           <span className="font-semibold">Client Reply:</span>{" "}
                           {incoming.summary}
                         </p>
@@ -599,7 +610,7 @@ export function ReplyLoopModal({
                               preview.protectedChoices[action.id] !==
                               "replace_with_incoming"
                                 ? "border-indigo-700 bg-indigo-700 text-white"
-                                : "border-slate-300 bg-white text-slate-700"
+                                : "border-slate-300 bg-[var(--bg-surface)] text-[var(--ink-muted)]"
                             }`}
                           >
                             Keep Manual Edit
@@ -623,7 +634,7 @@ export function ReplyLoopModal({
                               preview.protectedChoices[action.id] ===
                               "replace_with_incoming"
                                 ? "border-slate-900 bg-slate-900 text-white"
-                                : "border-slate-300 bg-white text-slate-700"
+                                : "border-slate-300 bg-[var(--bg-surface)] text-[var(--ink-muted)]"
                             }`}
                           >
                             Replace with Client Reply
@@ -636,11 +647,11 @@ export function ReplyLoopModal({
               </ul>
             )}
 
-            <div className="flex flex-wrap justify-between gap-3 border-t border-slate-100 pt-3">
+            <div className="flex flex-wrap justify-between gap-3 border-t border-[var(--glass-border-subtle)] pt-3">
               <button
                 type="button"
                 onClick={() => setPreview(null)}
-                className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
               >
                 Back to Edit Reply
               </button>
@@ -648,20 +659,29 @@ export function ReplyLoopModal({
                 <button
                   type="button"
                   onClick={handleResetAndClose}
-                  className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                  className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    onApply(preview);
-                    setPreview(null);
-                    setReplyText("");
+                  disabled={isApplying}
+                  onClick={async () => {
+                    if (applyingRef.current || isApplying) return;
+                    applyingRef.current = true;
+                    setIsApplying(true);
+                    try {
+                      await Promise.resolve(onApply(preview));
+                      setPreview(null);
+                      setReplyText("");
+                    } catch {
+                      applyingRef.current = false;
+                      setIsApplying(false);
+                    }
                   }}
-                  className="min-h-[44px] rounded-lg bg-emerald-700 px-5 text-sm font-semibold text-white hover:bg-emerald-800"
+                  className="min-h-[44px] rounded-lg bg-emerald-700 px-5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Apply Updates
+                  {isApplying ? "Applying..." : "Apply Updates"}
                 </button>
               </div>
             </div>

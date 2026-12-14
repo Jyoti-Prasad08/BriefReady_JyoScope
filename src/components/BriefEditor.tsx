@@ -16,6 +16,7 @@ import type {
   ScopeLedger,
   UserDraft,
 } from "@/lib/schemas";
+import { AutoSizeTextarea } from "./AutoSizeTextarea";
 import { StatusBadge } from "./StatusBadge";
 
 export function BriefEditor({
@@ -73,7 +74,7 @@ export function BriefEditor({
         </div>
       </div>
 
-      <pre className="hidden whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-900 print:block">
+      <pre className="hidden whitespace-pre-wrap font-sans text-sm leading-relaxed text-[var(--ink-navy)] print:block print:text-black">
         {exportBriefText}
       </pre>
 
@@ -147,16 +148,15 @@ export function BriefEditor({
                   <button
                     type="button"
                     onClick={() => onResetField(decision)}
-                    className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    className="min-h-[44px] rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
                   >
                     Reset
                   </button>
                 )}
               </div>
 
-              <input
+              <AutoSizeTextarea
                 id={`brief-field-${decision}`}
-                type="text"
                 value={fieldInputValue(displayValue)}
                 onChange={(e) => onEditField(decision, e.target.value)}
                 onBlur={(e) => {

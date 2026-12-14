@@ -121,7 +121,7 @@ export function QuoteAuditModal({
               <button
                 type="button"
                 onClick={handleLoadSample}
-                className="min-h-[44px] rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="min-h-[44px] rounded-lg border border-slate-300 bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
               >
                 Load Sample Risky Quote
               </button>
@@ -132,7 +132,7 @@ export function QuoteAuditModal({
               value={quoteText}
               onChange={(e) => setQuoteText(e.target.value)}
               placeholder="Paste your draft quote, proposal, or WhatsApp reply before sending..."
-              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="w-full rounded-xl border border-slate-300 bg-[var(--bg-surface)] p-3 text-sm text-[var(--ink-navy)] placeholder:text-slate-400 focus:border-[var(--ink-blue)] focus:outline-none focus:ring-1 focus:ring-[var(--ink-blue)]"
             />
           </div>
 
@@ -151,7 +151,7 @@ export function QuoteAuditModal({
           </div>
 
           {result && (
-            <div className="space-y-4 border-t border-slate-200 pt-4">
+            <div className="space-y-4 border-t border-[var(--glass-border-subtle)] pt-4">
               {/* Summary Pills */}
               <div className="flex flex-wrap gap-2">
                 <span className="inline-flex items-center rounded-full border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800">
@@ -170,7 +170,7 @@ export function QuoteAuditModal({
 
               {/* Finding Cards */}
               {result.findings.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-600">
+                <p className="rounded-xl border border-dashed border-slate-300 bg-[var(--bg-surface)] p-4 text-xs text-[var(--ink-muted)]">
                   No specific deliverable, feature, budget, page count, or timeline claims were detected in this quote draft.
                 </p>
               ) : (

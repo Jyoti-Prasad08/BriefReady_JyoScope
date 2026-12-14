@@ -3,6 +3,10 @@
 import React, { useMemo } from "react";
 import { explainTrace } from "@/lib/core/explainTrace";
 import { DECISION_RUBRIC } from "@/lib/core/rubric";
+import {
+  formatRequirementSource,
+  formatVerificationStatus,
+} from "@/lib/displayLabels";
 import type {
   RequirementStatus,
   ScopeLedger,
@@ -279,8 +283,9 @@ export function VerbatimPane({
           <div className="mt-3 grid gap-2 rounded-lg bg-slate-800/80 p-3 text-xs sm:grid-cols-2">
             <div>
               <span className="text-slate-400">Source & Method:</span>{" "}
-              <span className="font-mono text-slate-100">
-                {selectedReq.source} / {selectedReq.verification_status}
+              <span className="text-slate-100">
+                {formatRequirementSource(selectedReq.source)} /{" "}
+                {formatVerificationStatus(selectedReq.verification_status)}
               </span>
             </div>
             <div>

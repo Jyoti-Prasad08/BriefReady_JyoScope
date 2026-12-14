@@ -429,7 +429,7 @@ export function AuditTabs({
                           ? "border-rose-300 bg-rose-50/80 text-rose-950"
                           : risk.severity === "medium"
                             ? "border-amber-300 bg-amber-50/80 text-amber-950"
-                            : "border-slate-200 bg-slate-50/80 text-slate-800"
+                            : "border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/80 text-[var(--ink-navy)]"
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -585,7 +585,7 @@ export function AuditTabs({
 
             {/* Top 5-7 Missing Blockers */}
             <div className="space-y-2.5">
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-[var(--ink-navy)]">
                 Top Missing & Open Blockers ({topBlockers.length})
               </h3>
               {topBlockers.length === 0 ? (
@@ -600,10 +600,10 @@ export function AuditTabs({
                     return (
                       <li
                         key={decision}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)]/70 px-3 py-2.5"
                       >
                         <div>
-                          <span className="text-sm font-medium text-slate-900">
+                          <span className="text-sm font-medium text-[var(--ink-navy)]">
                             {meta.label}
                           </span>
                           <p className="text-xs text-slate-500">
@@ -624,7 +624,7 @@ export function AuditTabs({
                     type="button"
                     aria-expanded={secondaryDrawerOpen}
                     onClick={() => setSecondaryDrawerOpen((v) => !v)}
-                    className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-white px-3 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="min-h-[44px] w-full rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 text-left text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--bg-surface)]/80"
                   >
                     {secondaryDrawerOpen ? "Hide" : "Show"} secondary open decisions (
                     {readinessStats.secondaryMissing.length})
@@ -639,7 +639,7 @@ export function AuditTabs({
                         return (
                           <li
                             key={decision}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5"
                           >
                             <div>
                               <span className="text-sm font-medium text-slate-800">
@@ -681,10 +681,10 @@ export function AuditTabs({
                     {uncoveredClauses.map((clause) => (
                       <li
                         key={`${clause.turnId}_${clause.startChar}_${clause.endChar}`}
-                        className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-amber-200/80 bg-white px-2.5 py-2 text-xs text-slate-800"
+                        className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-amber-200/80 bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--ink-navy)]"
                       >
                         <span className="flex-1">{clause.text}</span>
-                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                        <span className="shrink-0 rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-muted)]">
                           Turn {clause.turnId}
                         </span>
                       </li>

@@ -34,6 +34,7 @@ import { AuditTabs, type AuditTabId } from "./AuditTabs";
 import { InputComposer, type ProjectTypeChoice } from "./InputComposer";
 import { copyWithFallback, ManualCopyModal } from "./ManualCopyModal";
 import { QuoteAuditModal } from "./QuoteAuditModal";
+import { ThemeToggle } from "./ThemeToggle";
 import {
   ReplyLoopModal,
   type ReconcilePreviewPayload,
@@ -850,6 +851,8 @@ export function Workspace() {
                 </button>
               </>
             )}
+
+            <ThemeToggle />
 
             <button
               type="button"
