@@ -20,7 +20,7 @@ Live-call delay: 4500 ms between requests.
 
 - File: `eval/dataset.json` (32 cases, source: **synthetic**)
 - SHA-256 (LF-normalized): `B6C189EA9DEA237559703EB93CE80BB6882328D97054FB9546B6F5C0F9A78870`
-- Note: All 20 cases below were written for BriefReady and do not copy any external repository example. Text, businesses, dates, and prices are fictional.
+- Note: All 32 cases below were written for BriefReady and do not copy any external repository example. Text, businesses, dates, and prices are fictional.
 
 ### Aggregate results (dev)
 

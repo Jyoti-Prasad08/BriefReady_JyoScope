@@ -10,6 +10,7 @@ import {
   type DecodeClientLinkResult,
 } from "@/lib/core/clientLink";
 import { DEFAULT_LOCALE, isLocale, t, type Locale } from "@/lib/core/i18n";
+import { encryptRelayReply } from "@/lib/client/relayCrypto";
 import { copyWithFallback, ManualCopyModal } from "@/components/ManualCopyModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -22,11 +23,15 @@ export default function ClientAnswerPage() {
   const [answers, setAnswers] = useState<Record<number, ClientAnswerInput>>({});
   const [copied, setCopied] = useState(false);
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
+  const [relayStatus, setRelayStatus] = useState<
+    "idle" | "sending" | "sent" | "fallback"
+  >("idle");
 
   useEffect(() => {
     const syncFromHash = () => {
       const res = decodeClientLinkFragment(window.location.hash);
       setDecoded(res);
+      setRelayStatus("idle");
       if (res.ok && res.payload.lang) {
         setLocale(res.payload.lang);
       } else {
@@ -91,6 +96,7 @@ export default function ClientAnswerPage() {
 
   const handleSelectOption = (n: number, letter: "A" | "B" | "C" | "D") => {
     setCopied(false);
+    setRelayStatus("idle");
     setAnswers((prev) => {
       const current = prev[n];
       if (current?.letter === letter) {
@@ -107,6 +113,7 @@ export default function ClientAnswerPage() {
 
   const handleTextChange = (n: number, text: string) => {
     setCopied(false);
+    setRelayStatus("idle");
     setAnswers((prev) => ({
       ...prev,
       [n]: { ...prev[n], text },
@@ -120,6 +127,31 @@ export default function ClientAnswerPage() {
       () => setCopied(true),
       (blocked) => setManualCopyText(blocked)
     );
+  };
+
+  const relayCreds =
+    decoded?.ok && decoded.payload.rid && decoded.payload.rk
+      ? { rid: decoded.payload.rid, rk: decoded.payload.rk }
+      : null;
+
+  const handleSendEncrypted = async () => {
+    if (!replyCode || !relayCreds) return;
+    setRelayStatus("sending");
+    try {
+      const { iv, ct } = await encryptRelayReply(replyCode, relayCreds.rk);
+      const res = await fetch("/api/relay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: relayCreds.rid, iv, ct }),
+      });
+      if (!res.ok) {
+        setRelayStatus("fallback");
+        return;
+      }
+      setRelayStatus("sent");
+    } catch {
+      setRelayStatus("fallback");
+    }
   };
 
   return (
@@ -339,6 +371,18 @@ export default function ClientAnswerPage() {
                   {copied ? t(locale, "rCopiedHint") : t(locale, "rDefaultHint")}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
+                  {relayCreds && (
+                    <button
+                      type="button"
+                      disabled={!replyCode || relayStatus === "sending"}
+                      onClick={() => void handleSendEncrypted()}
+                      className="cta-blue-pill min-h-[48px] rounded-full px-5 text-sm font-semibold disabled:opacity-40"
+                    >
+                      {relayStatus === "sending"
+                        ? t(locale, "rSendingEncrypted")
+                        : t(locale, "rSendEncrypted")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={!replyCode}
@@ -374,7 +418,7 @@ export default function ClientAnswerPage() {
                   {replyFragment ? (
                     <Link
                       href={workspaceReturnHref}
-                      className="cta-blue-pill inline-flex min-h-[48px] items-center justify-center rounded-full px-5 text-sm font-semibold"
+                      className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
                     >
                       {t(locale, "rReturnToWorkspace")}
                     </Link>
@@ -382,13 +426,31 @@ export default function ClientAnswerPage() {
                     <button
                       type="button"
                       disabled
-                      className="cta-blue-pill inline-flex min-h-[48px] items-center justify-center rounded-full px-5 text-sm font-semibold opacity-40"
+                      className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-muted)] opacity-40"
                     >
                       {t(locale, "rReturnToWorkspace")}
                     </button>
                   )}
                 </div>
               </div>
+
+              {relayStatus === "sent" && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/50 dark:text-emerald-200"
+                >
+                  {t(locale, "rEncryptedSent")}
+                </div>
+              )}
+
+              {relayStatus === "fallback" && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-200"
+                >
+                  {t(locale, "rRelayFallbackNotice")}
+                </div>
+              )}
             </section>
           </div>
         )}

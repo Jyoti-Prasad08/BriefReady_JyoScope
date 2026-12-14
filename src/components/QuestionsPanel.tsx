@@ -5,7 +5,12 @@ import {
   formatQuestionsAsChat,
   formatQuestionsAsEmail,
 } from "@/lib/core/briefBuilder";
-import { encodeClientLinkPayload } from "@/lib/core/clientLink";
+import { generateRelayCredentials } from "@/lib/client/relayCrypto";
+import {
+  encodeClientLinkPayload,
+  MAX_CLIENT_LINK_FRAGMENT_CHARS,
+} from "@/lib/core/clientLink";
+import type { ClientRelayCredentials } from "@/lib/storage/drafts";
 import { DECISION_RUBRIC, getDecisionPriority } from "@/lib/core/rubric";
 import type { DraftQuestion, ProjectType } from "@/lib/schemas";
 import { StatusBadge } from "./StatusBadge";
@@ -17,6 +22,8 @@ export function QuestionsPanel({
   onChangeTone,
   onChangeQuestions,
   onCopy,
+  clientRelay,
+  onUpdateClientRelay,
 }: {
   questions: DraftQuestion[];
   projectType: ProjectType;
@@ -24,6 +31,8 @@ export function QuestionsPanel({
   onChangeTone: (tone: "chat" | "email") => void;
   onChangeQuestions: (next: DraftQuestion[]) => void;
   onCopy: (text: string) => void;
+  clientRelay?: ClientRelayCredentials | null;
+  onUpdateClientRelay?: (relay: ClientRelayCredentials) => void;
 }) {
   const [clientName, setClientName] = useState("");
   const [senderName, setSenderName] = useState("");
@@ -31,8 +40,15 @@ export function QuestionsPanel({
   const [linkWarning, setLinkWarning] = useState<string | null>(null);
 
   const clientLinkResult = useMemo(
-    () => encodeClientLinkPayload(questions, projectType),
-    [questions, projectType]
+    () =>
+      encodeClientLinkPayload(
+        questions,
+        projectType,
+        MAX_CLIENT_LINK_FRAGMENT_CHARS,
+        undefined,
+        clientRelay ?? undefined
+      ),
+    [questions, projectType, clientRelay]
   );
 
   const activeQuestions = useMemo(
@@ -90,22 +106,58 @@ export function QuestionsPanel({
     onChangeQuestions(copy);
   };
 
+  const ensureRelayCredentials = (): ClientRelayCredentials | undefined => {
+    if (clientRelay) return clientRelay;
+    try {
+      const next = generateRelayCredentials();
+      onUpdateClientRelay?.(next);
+      return next;
+    } catch {
+      return undefined;
+    }
+  };
+
   const handleGenerateClientLink = () => {
-    if (!clientLinkResult.fragment) {
+    if (clientLinkResult.includedCount === 0) {
       setLinkWarning(clientLinkResult.warning);
+      return;
+    }
+    const activeRelay = ensureRelayCredentials();
+    const encoded = activeRelay
+      ? encodeClientLinkPayload(
+          questions,
+          projectType,
+          MAX_CLIENT_LINK_FRAGMENT_CHARS,
+          undefined,
+          activeRelay
+        )
+      : clientLinkResult;
+    if (!encoded.fragment) {
+      setLinkWarning(encoded.warning);
       return;
     }
     const origin =
       typeof window !== "undefined" ? window.location.origin : "";
-    const url = `${origin}/r#${clientLinkResult.fragment}`;
-    setLinkWarning(clientLinkResult.warning);
+    const url = `${origin}/r#${encoded.fragment}`;
+    setLinkWarning(encoded.warning);
     onCopy(url);
   };
 
   const handleShareWhatsApp = () => {
     if (typeof window === "undefined") return;
-    const linkPart = clientLinkResult.fragment
-      ? `\n\nTap to answer quickly: ${window.location.origin}/r#${clientLinkResult.fragment}`
+    const activeRelay =
+      clientLinkResult.includedCount > 0 ? ensureRelayCredentials() : undefined;
+    const encoded = activeRelay
+      ? encodeClientLinkPayload(
+          questions,
+          projectType,
+          MAX_CLIENT_LINK_FRAGMENT_CHARS,
+          undefined,
+          activeRelay
+        )
+      : clientLinkResult;
+    const linkPart = encoded.fragment
+      ? `\n\nTap to answer quickly: ${window.location.origin}/r#${encoded.fragment}`
       : "";
     const shareText = `${formattedMessage}${linkPart}`;
     window.open(

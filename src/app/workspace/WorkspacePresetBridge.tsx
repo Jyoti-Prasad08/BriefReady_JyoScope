@@ -46,10 +46,16 @@ export function WorkspacePresetBridge({
             revisionsCount: 2,
             projectTitle: "",
           },
+          clientRelay: null,
         });
       }
       if (typeof window !== "undefined") {
-        window.history.replaceState(null, "", "/workspace");
+        const keepTour = searchParams.get("tour") === "1";
+        window.history.replaceState(
+          null,
+          "",
+          keepTour ? "/workspace?tour=1" : "/workspace"
+        );
       }
     }
     const frame = window.requestAnimationFrame(() => {

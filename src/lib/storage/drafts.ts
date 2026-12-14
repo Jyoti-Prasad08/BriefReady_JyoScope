@@ -21,6 +21,11 @@ export const CustomChecklistItemSchema = z.object({
 
 export const MilestonePresetSchema = z.enum(["50_50", "40_30_30", "100"]);
 
+export const ClientRelayCredentialsSchema = z.object({
+  rid: z.string().min(1),
+  rk: z.string().min(1),
+});
+
 export const SignOffPreferencesSchema = z.object({
   includeExcluded: z.boolean().default(true),
   includeRevisions: z.boolean().default(false),
@@ -58,6 +63,7 @@ export const StoredWorkspaceDraftSchema = z.object({
     revisionsCount: 2,
     projectTitle: "",
   }),
+  clientRelay: ClientRelayCredentialsSchema.nullable().optional().default(null),
 });
 
 export const StoredBriefEntrySchema = z.object({
@@ -80,6 +86,7 @@ export const BriefExportPayloadSchema = z.object({
 });
 
 export type CustomChecklistItem = z.infer<typeof CustomChecklistItemSchema>;
+export type ClientRelayCredentials = z.infer<typeof ClientRelayCredentialsSchema>;
 export type SignOffPreferences = z.infer<typeof SignOffPreferencesSchema>;
 export type StoredWorkspaceDraft = z.infer<typeof StoredWorkspaceDraftSchema>;
 export type StoredBriefEntry = z.infer<typeof StoredBriefEntrySchema>;
@@ -140,6 +147,7 @@ export function createEmptyWorkspaceDraft(): StoredWorkspaceDraft {
       revisionsCount: 2,
       projectTitle: "",
     },
+    clientRelay: null,
   };
 }
 

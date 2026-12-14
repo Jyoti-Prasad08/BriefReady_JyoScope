@@ -60,6 +60,7 @@ export default async function winWebServerSetup(): Promise<() => Promise<void>> 
       ...process.env,
       // Explicitly override any .env.local key so real-API E2E runs deterministically offline.
       GEMINI_API_KEY: "",
+      ALLOW_E2E_FAULT_INJECTION: "1",
     },
     stdio: "ignore",
     windowsHide: true,

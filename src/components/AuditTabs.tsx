@@ -31,6 +31,7 @@ import type {
   VerifiedRequirement,
 } from "@/lib/schemas";
 import type {
+  ClientRelayCredentials,
   CustomChecklistItem,
   SignOffPreferences,
 } from "@/lib/storage/drafts";
@@ -112,6 +113,8 @@ export function AuditTabs({
   scopeLocked = false,
   onToggleScopeLock,
   onOpenScopeCreepCheck,
+  clientRelay,
+  onUpdateClientRelay,
   locale = DEFAULT_LOCALE,
 }: {
   activeTab: AuditTabId;
@@ -147,6 +150,8 @@ export function AuditTabs({
   scopeLocked?: boolean;
   onToggleScopeLock?: () => void;
   onOpenScopeCreepCheck?: () => void;
+  clientRelay?: ClientRelayCredentials | null;
+  onUpdateClientRelay?: (relay: ClientRelayCredentials) => void;
   locale?: Locale;
 }) {
   const [secondaryDrawerOpen, setSecondaryDrawerOpen] = useState(false);
@@ -826,6 +831,8 @@ export function AuditTabs({
               onChangeTone={onChangeQuestionTone}
               onChangeQuestions={onChangeQuestions}
               onCopy={onCopy}
+              clientRelay={clientRelay}
+              onUpdateClientRelay={onUpdateClientRelay}
             />
           </div>
         )}

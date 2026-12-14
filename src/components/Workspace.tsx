@@ -38,13 +38,18 @@ import {
   switchActiveBrief,
   updateActiveBriefSnapshot,
   type BriefIndex,
+  type ClientRelayCredentials,
   type CustomChecklistItem,
   type SignOffPreferences,
   type StoredBriefEntry,
   type StoredWorkspaceDraft,
 } from "@/lib/storage/drafts";
 import { AuditTabs, type AuditTabId } from "./AuditTabs";
-import { InputComposer, type ProjectTypeChoice } from "./InputComposer";
+import {
+  InputComposer,
+  SAMPLE_PRESETS,
+  type ProjectTypeChoice,
+} from "./InputComposer";
 import { copyWithFallback, ManualCopyModal } from "./ManualCopyModal";
 import { QuoteAuditModal } from "./QuoteAuditModal";
 import { ThemeToggle } from "./ThemeToggle";
@@ -54,6 +59,7 @@ import {
   type ReplyModalMode,
 } from "./ReplyLoopModal";
 import { VerbatimPane } from "./VerbatimPane";
+import { WorkspaceTour } from "./WorkspaceTour";
 
 type AnalysisMode =
   | "idle"
@@ -88,6 +94,7 @@ const DEFAULT_SIGNOFF_OPTIONS: SignOffPreferences = {
 
 const MAX_UNDO_STEPS = 10;
 const LOCALE_STORAGE_KEY = "briefready:v3:locale";
+const TOUR_DISMISSED_KEY = "briefready:v3:tour_dismissed";
 
 function restoreRawPlaceholdersInSummary(
   summary: string,
@@ -185,6 +192,9 @@ export function Workspace() {
   const [signOffOptions, setSignOffOptions] = useState<SignOffPreferences>(
     DEFAULT_SIGNOFF_OPTIONS
   );
+  const [clientRelay, setClientRelay] = useState<ClientRelayCredentials | null>(
+    null
+  );
 
   const [activeTab, setActiveTab] = useState<AuditTabId>("audit");
   const [selectedRequirementId, setSelectedRequirementId] = useState<
@@ -212,6 +222,9 @@ export function Workspace() {
   const [importError, setImportError] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
+
   const analyzeSeqRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -231,6 +244,7 @@ export function Workspace() {
     setRemovedChecklistIds(d.removedChecklistIds);
     setCustomChecklistItems(d.customChecklistItems);
     setSignOffOptions(d.signOffOptions);
+    setClientRelay(d.clientRelay ?? null);
     setSelectedRequirementId(null);
     setUndoStack([]);
     setBlockedByCode([]);
@@ -264,7 +278,91 @@ export function Workspace() {
     [showToast]
   );
 
-  // Rehydrate versioned multi-brief localStorage safely on mount + handle #reply= hash
+  const ensureTourPreviewContent = useCallback(
+    (
+      currentRaw: string,
+      currentType: ProjectTypeChoice,
+      currentLedger: ScopeLedger | null
+    ) => {
+      if (currentLedger) return;
+      const sample = SAMPLE_PRESETS[1];
+      const targetRaw = currentRaw.trim() ? currentRaw : sample.text;
+      const targetTypeChoice = currentRaw.trim()
+        ? currentType
+        : sample.projectType;
+      const overrideType =
+        targetTypeChoice === "auto" ? undefined : targetTypeChoice;
+
+      const maskRes = maskWithOffsetMap(targetRaw);
+      const localTrackA = analyzeDeterministic(targetRaw, {
+        projectType: overrideType,
+        maskedSource: maskRes.maskedText,
+      });
+      const maskedTrackA = analyzeDeterministic(maskRes.maskedText, {
+        projectType: overrideType,
+        maskedSource: maskRes.maskedText,
+      });
+      const localBuilt = buildBrief(localTrackA.ledger);
+      assertSafetyInvariants(localTrackA.ledger, localBuilt.draft);
+
+      const firstSpannedReq = localTrackA.ledger.requirements.find(
+        (r) => r.span !== null
+      );
+
+      setRawText(targetRaw);
+      setProjectTypeChoice(targetTypeChoice);
+      setLedger(localTrackA.ledger);
+      setApiLedger(maskedTrackA.ledger);
+      setDraft(localBuilt.draft);
+      setAnalyzedRawText(targetRaw);
+      setAnalysisMode("deterministic_fallback");
+      setFallbackReason("tour_preview");
+      setPromptInjectionDetected(false);
+      setBlockedByCode([]);
+      setSelectedRequirementId(firstSpannedReq?.id ?? null);
+      setCheckedChecklistIds([]);
+      setRemovedChecklistIds([]);
+      setClientRelay(null);
+    },
+    []
+  );
+
+  const handleTourStepChange = useCallback((nextStep: number) => {
+    setTourStep(nextStep);
+    if (nextStep === 0) {
+      setMobileShowOriginal(true);
+      setActiveTab("audit");
+    } else if (nextStep === 1) {
+      setMobileShowOriginal(false);
+      setActiveTab("brief");
+    } else {
+      setMobileShowOriginal(false);
+      setActiveTab("audit");
+    }
+  }, []);
+
+  const handleStartTour = useCallback(() => {
+    try {
+      window.sessionStorage.removeItem(TOUR_DISMISSED_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    ensureTourPreviewContent(rawText, projectTypeChoice, ledger);
+    handleTourStepChange(0);
+    setTourOpen(true);
+  }, [ensureTourPreviewContent, handleTourStepChange, ledger, projectTypeChoice, rawText]);
+
+  const handleDismissTour = useCallback(() => {
+    setTourOpen(false);
+    setMobileShowOriginal(false);
+    try {
+      window.sessionStorage.setItem(TOUR_DISMISSED_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  // Rehydrate versioned multi-brief localStorage safely on mount + handle #reply= hash + ?tour=1
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const loaded = loadBriefIndex();
@@ -284,12 +382,43 @@ export function Workspace() {
         // Ignore storage errors
       }
       setHydrated(true);
+
+      const params = new URLSearchParams(window.location.search);
+      const wantsTour = params.get("tour") === "1";
+      if (wantsTour) {
+        params.delete("tour");
+        const nextQuery = params.toString();
+        const cleanUrl =
+          window.location.pathname +
+          (nextQuery ? `?${nextQuery}` : "") +
+          window.location.hash;
+        window.history.replaceState(null, "", cleanUrl);
+
+        let dismissed = false;
+        try {
+          dismissed = window.sessionStorage.getItem(TOUR_DISMISSED_KEY) === "1";
+        } catch {
+          // Ignore storage errors
+        }
+        if (!dismissed) {
+          ensureTourPreviewContent(
+            active.snapshot.rawText,
+            active.snapshot.projectTypeChoice,
+            active.snapshot.ledger
+          );
+          setTourStep(0);
+          setMobileShowOriginal(true);
+          setActiveTab("audit");
+          setTourOpen(true);
+        }
+      }
+
       if (window.location.hash.startsWith("#reply=")) {
         consumeReplyHash(window.location.hash);
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [applyDraftSnapshot, consumeReplyHash]);
+  }, [applyDraftSnapshot, consumeReplyHash, ensureTourPreviewContent]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -320,6 +449,7 @@ export function Workspace() {
       removedChecklistIds,
       customChecklistItems,
       signOffOptions,
+      clientRelay,
     });
     briefIndexRef.current = nextIndex;
     saveBriefIndex(nextIndex);
@@ -340,6 +470,7 @@ export function Workspace() {
     removedChecklistIds,
     customChecklistItems,
     signOffOptions,
+    clientRelay,
   ]);
 
   const currentSnapshot = useCallback(
@@ -575,6 +706,7 @@ export function Workspace() {
     setSelectedRequirementId(null);
     setCheckedChecklistIds([]);
     setRemovedChecklistIds([]);
+    setClientRelay(null);
 
     // 2. Call /api/analyze with PII-masked text and merge verified hybrid result
     setIsAnalyzing(true);
@@ -991,6 +1123,7 @@ export function Workspace() {
               <>
                 <button
                   type="button"
+                  data-tour="reply-loop-diff"
                   onClick={() => {
                     setReplyModalMode("diff");
                     setReplyModalOpen(true);
@@ -1014,6 +1147,7 @@ export function Workspace() {
                 </button>
                 <button
                   type="button"
+                  data-tour="quote-draft-audit"
                   onClick={() => setQuoteModalOpen(true)}
                   className="glass-surface-solid inline-flex min-h-[44px] items-center rounded-full px-4 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
                 >
@@ -1219,6 +1353,14 @@ export function Workspace() {
             </div>
 
             <ThemeToggle />
+
+            <button
+              type="button"
+              onClick={handleStartTour}
+              className="glass-surface-solid min-h-[44px] rounded-full px-3.5 text-xs font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)]"
+            >
+              {t(locale, "tour60s")}
+            </button>
 
             <button
               type="button"
@@ -1430,6 +1572,8 @@ export function Workspace() {
                 setReplyModalMode("creep");
                 setReplyModalOpen(true);
               }}
+              clientRelay={clientRelay}
+              onUpdateClientRelay={setClientRelay}
               locale={locale}
             />
           </div>
@@ -1447,6 +1591,7 @@ export function Workspace() {
         simulateOutage={simulateOutage}
         prefilledReplyText={prefilledReplyText}
         loadedFromLink={replyLoadedFromLink}
+        clientRelay={clientRelay}
         onClearPrefill={() => {
           setPrefilledReplyText(null);
           setReplyLoadedFromLink(false);
@@ -1465,6 +1610,13 @@ export function Workspace() {
       <ManualCopyModal
         text={manualCopyText}
         onClose={() => setManualCopyText(null)}
+      />
+
+      <WorkspaceTour
+        isOpen={tourOpen}
+        currentStep={tourStep}
+        onStepChange={handleTourStepChange}
+        onDismiss={handleDismissTour}
       />
 
       {toastMessage && (

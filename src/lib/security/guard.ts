@@ -1,6 +1,7 @@
 export const MAX_INPUT_CHARS = 8_000;
 export const RATE_LIMIT_MAX = 15;
 export const RATE_LIMIT_WINDOW_MS = 60_000;
+const UPSTASH_TIMEOUT_MS = 1_500;
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -96,10 +97,82 @@ export class SlidingWindowRateLimiter {
 
 const defaultRateLimiter = new SlidingWindowRateLimiter();
 
-export function checkIpRateLimit(
+async function checkUpstashIpRateLimit(
+  ip: string,
+  now: number,
+  url: string,
+  token: string
+): Promise<RateLimitResult | null> {
+  const key = ip || "unknown";
+  const windowBucket = Math.floor(now / RATE_LIMIT_WINDOW_MS);
+  const windowSeconds = Math.ceil(RATE_LIMIT_WINDOW_MS / 1_000);
+  const redisKey = `briefready:rl:${key}:${windowBucket}`;
+  const endpoint = `${url.replace(/\/+$/, "")}/pipeline`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTASH_TIMEOUT_MS);
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["INCR", redisKey],
+        ["EXPIRE", redisKey, windowSeconds],
+      ]),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+
+    const payload = (await res.json()) as unknown;
+    if (!Array.isArray(payload) || payload.length === 0) return null;
+    const first = payload[0] as { result?: unknown; error?: unknown } | null;
+    if (!first || first.error || typeof first.result !== "number") return null;
+
+    const count = first.result;
+    if (count > RATE_LIMIT_MAX) {
+      const windowEndMs = (windowBucket + 1) * RATE_LIMIT_WINDOW_MS;
+      const retryAfterMs = Math.max(1_000, windowEndMs - now);
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSeconds: Math.ceil(retryAfterMs / 1_000),
+      };
+    }
+
+    return {
+      allowed: true,
+      remaining: Math.max(0, RATE_LIMIT_MAX - count),
+      retryAfterSeconds: 0,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function checkIpRateLimit(
   ip: string,
   now = Date.now()
-): RateLimitResult {
+): Promise<RateLimitResult> {
+  const upstashUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+
+  if (upstashUrl && upstashToken) {
+    const distributed = await checkUpstashIpRateLimit(
+      ip,
+      now,
+      upstashUrl,
+      upstashToken
+    );
+    if (distributed) {
+      return distributed;
+    }
+  }
+
   return defaultRateLimiter.check(ip, now);
 }
 

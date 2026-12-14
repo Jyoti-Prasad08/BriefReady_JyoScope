@@ -29,10 +29,17 @@ export interface ClientLinkQuestion {
   o?: Array<[OptionLetter, string]>;
 }
 
+export interface ClientRelayCredentials {
+  rid: string;
+  rk: string;
+}
+
 export interface ClientLinkPayload {
   v: 1;
   pt?: ProjectType;
   lang?: Locale;
+  rid?: string;
+  rk?: string;
   q: ClientLinkQuestion[];
 }
 
@@ -125,6 +132,21 @@ function encodePayloadToBase64Url(payload: ClientLinkPayload): string {
   return bytesToBase64Url(bytes);
 }
 
+export const RELAY_ID_RE =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9_-]{16,64})$/i;
+
+export function isValidRelayId(val: unknown): val is string {
+  return typeof val === "string" && RELAY_ID_RE.test(val);
+}
+
+export function isValidRelayKey(val: unknown): val is string {
+  if (typeof val !== "string" || !/^[A-Za-z0-9_-]{43,44}$/.test(val)) {
+    return false;
+  }
+  const bytes = base64UrlToBytes(val);
+  return bytes !== null && bytes.length === 32;
+}
+
 /**
  * Encodes open P0/P1 questions into a compact URL fragment (base64url of minified JSON).
  * Preserves each question's 1-based index in `questions` so option codes align with parseOptionReply.
@@ -134,9 +156,14 @@ export function encodeClientLinkPayload(
   questions: DraftQuestion[],
   projectType: ProjectType = "general",
   maxFragmentChars: number = MAX_CLIENT_LINK_FRAGMENT_CHARS,
-  lang?: Locale
+  lang?: Locale,
+  relay?: ClientRelayCredentials
 ): EncodeClientLinkResult {
   const langPatch = lang && isLocale(lang) ? { lang } : {};
+  const relayPatch =
+    relay && isValidRelayId(relay.rid) && isValidRelayKey(relay.rk)
+      ? { rid: relay.rid, rk: relay.rk }
+      : {};
   const eligible: ClientLinkQuestion[] = [];
 
   for (let i = 0; i < questions.length; i++) {
@@ -171,6 +198,7 @@ export function encodeClientLinkPayload(
       v: 1,
       pt: projectType,
       ...langPatch,
+      ...relayPatch,
       q: [],
     };
     return {
@@ -188,6 +216,7 @@ export function encodeClientLinkPayload(
     v: 1,
     pt: projectType,
     ...langPatch,
+    ...relayPatch,
     q: current,
   };
   let fragment = encodePayloadToBase64Url(payload);
@@ -200,7 +229,7 @@ export function encodeClientLinkPayload(
     for (let i = current.length - 1; i >= 0 && current.length > 1; i--) {
       if (current[i].p === "P1") {
         current.splice(i, 1);
-        payload = { v: 1, pt: projectType, ...langPatch, q: current };
+        payload = { v: 1, pt: projectType, ...langPatch, ...relayPatch, q: current };
         fragment = encodePayloadToBase64Url(payload);
         if (fragment.length <= maxFragmentChars) break;
       }
@@ -209,7 +238,7 @@ export function encodeClientLinkPayload(
     // Drop trailing questions if still over the limit
     while (current.length > 1 && fragment.length > maxFragmentChars) {
       current.pop();
-      payload = { v: 1, pt: projectType, ...langPatch, q: current };
+      payload = { v: 1, pt: projectType, ...langPatch, ...relayPatch, q: current };
       fragment = encodePayloadToBase64Url(payload);
     }
 
@@ -231,6 +260,7 @@ export function encodeClientLinkPayload(
           v: 1,
           pt: projectType,
           ...langPatch,
+          ...relayPatch,
           q: current,
         });
         if (candidateFrag.length <= maxFragmentChars) {
@@ -242,7 +272,7 @@ export function encodeClientLinkPayload(
       }
 
       current[0] = { ...current[0], t: best };
-      payload = { v: 1, pt: projectType, ...langPatch, q: current };
+      payload = { v: 1, pt: projectType, ...langPatch, ...relayPatch, q: current };
       fragment = encodePayloadToBase64Url(payload);
     }
   }
@@ -365,12 +395,15 @@ export function decodeClientLinkFragment(
     return { ok: false, error: "No open questions were found in this link." };
   }
 
+  const hasValidRelay = isValidRelayId(obj.rid) && isValidRelayKey(obj.rk);
+
   return {
     ok: true,
     payload: {
       v: 1,
       ...(isProjectType(obj.pt) ? { pt: obj.pt } : {}),
       ...(isLocale(obj.lang) ? { lang: obj.lang } : {}),
+      ...(hasValidRelay ? { rid: obj.rid as string, rk: obj.rk as string } : {}),
       q: validatedQuestions,
     },
   };

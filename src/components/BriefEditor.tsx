@@ -115,6 +115,7 @@ export function BriefEditor({
           return (
             <div
               key={decision}
+              data-tour={decision === DECISION_ORDER[0] ? "added-by-you" : undefined}
               className={`rounded-xl border p-3.5 transition-colors ${
                 isUnresolved
                   ? "border-dashed border-amber-400/70 bg-[var(--status-unclear-bg)]/45"

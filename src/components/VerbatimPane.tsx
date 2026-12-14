@@ -169,6 +169,7 @@ export function VerbatimPane({
   return (
     <section
       aria-label="Verbatim Source View"
+      data-tour="verbatim-trace"
       className="glass-card-sm p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border-subtle)] pb-3">

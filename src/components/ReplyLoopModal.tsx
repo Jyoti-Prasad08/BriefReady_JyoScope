@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { decryptRelayReply } from "@/lib/client/relayCrypto";
 import { DIFF_ACTION_DISPLAY_LABELS } from "@/lib/displayLabels";
+import type { ClientRelayCredentials } from "@/lib/storage/drafts";
 import { parseOptionReply, type OptionPick } from "@/lib/core/optionReply";
 import {
   maskWithOffsetMap,
@@ -50,6 +52,7 @@ export function ReplyLoopModal({
   simulateOutage,
   prefilledReplyText,
   loadedFromLink = false,
+  clientRelay = null,
   onClearPrefill,
   onClose,
   onApply,
@@ -64,6 +67,7 @@ export function ReplyLoopModal({
   simulateOutage: boolean;
   prefilledReplyText?: string | null;
   loadedFromLink?: boolean;
+  clientRelay?: ClientRelayCredentials | null;
   onClearPrefill?: () => void;
   onClose: () => void;
   onApply: (payload: ReconcilePreviewPayload) => void | Promise<void>;
@@ -78,6 +82,102 @@ export function ReplyLoopModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [preview, setPreview] = useState<ReconcilePreviewPayload | null>(null);
   const [creepReport, setCreepReport] = useState<ScopeCreepReport | null>(null);
+  const [relayChecking, setRelayChecking] = useState(false);
+  const [relayNotice, setRelayNotice] = useState<{
+    kind: "ok" | "info" | "error";
+    text: string;
+  } | null>(null);
+  const autoCheckedRidRef = useRef<string | null>(null);
+
+  const handleCheckClientReply = useCallback(
+    async (silent = false) => {
+      if (!clientRelay?.rid || !clientRelay?.rk) return;
+      setRelayChecking(true);
+      if (!silent) {
+        setRelayNotice(null);
+      }
+      try {
+        const res = await fetch(
+          `/api/relay?id=${encodeURIComponent(clientRelay.rid)}`
+        );
+        if (res.status === 404) {
+          if (!silent) {
+            setRelayNotice({
+              kind: "info",
+              text: "No client reply received at the relay yet.",
+            });
+          }
+          return;
+        }
+        if (!res.ok) {
+          if (!silent) {
+            setRelayNotice({
+              kind: "error",
+              text: "Encrypted relay unavailable — paste the client's reply code manually.",
+            });
+          }
+          return;
+        }
+        const json = (await res.json()) as { iv?: unknown; ct?: unknown };
+        if (typeof json.iv !== "string" || typeof json.ct !== "string") {
+          if (!silent) {
+            setRelayNotice({
+              kind: "error",
+              text: "Malformed encrypted relay payload.",
+            });
+          }
+          return;
+        }
+        const plaintext = await decryptRelayReply(
+          json.iv,
+          json.ct,
+          clientRelay.rk
+        );
+        setReplyText(plaintext);
+        setModeOverride("diff");
+        setPreview(null);
+        setErrorMsg(null);
+        setRelayNotice({
+          kind: "ok",
+          text: "Encrypted client reply decrypted — click Preview Diff",
+        });
+      } catch {
+        if (!silent) {
+          setRelayNotice({
+            kind: "error",
+            text: "Could not decrypt or reach relay — paste the client's reply code manually.",
+          });
+        }
+      } finally {
+        setRelayChecking(false);
+      }
+    },
+    [clientRelay]
+  );
+
+  useEffect(() => {
+    if (!isOpen) {
+      autoCheckedRidRef.current = null;
+      return;
+    }
+    if (
+      modalMode === "diff" &&
+      clientRelay?.rid &&
+      !prefilledReplyText &&
+      !replyText &&
+      autoCheckedRidRef.current !== clientRelay.rid
+    ) {
+      autoCheckedRidRef.current = clientRelay.rid;
+      void handleCheckClientReply(true);
+    }
+  }, [
+    isOpen,
+    modalMode,
+    clientRelay?.rid,
+    prefilledReplyText,
+    replyText,
+    handleCheckClientReply,
+  ]);
 
   useEffect(() => {
     if (isOpen && prefilledReplyText) {
@@ -103,6 +203,7 @@ export function ReplyLoopModal({
         setPreview(null);
         setCreepReport(null);
         setErrorMsg(null);
+        setRelayNotice(null);
         onClearPrefill?.();
         onClose();
       }
@@ -247,6 +348,7 @@ export function ReplyLoopModal({
     setPreview(null);
     setCreepReport(null);
     setErrorMsg(null);
+    setRelayNotice(null);
     onClearPrefill?.();
     onClose();
   };
@@ -430,6 +532,20 @@ export function ReplyLoopModal({
                 Client answers loaded from link — click Preview Diff
               </div>
             )}
+            {relayNotice && (
+              <div
+                role="status"
+                className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+                  relayNotice.kind === "ok"
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/50 dark:text-emerald-200"
+                    : relayNotice.kind === "info"
+                      ? "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-700/60 dark:bg-sky-950/50 dark:text-sky-200"
+                      : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-200"
+                }`}
+              >
+                {relayNotice.text}
+              </div>
+            )}
             <div className="flex items-center justify-between text-xs text-[var(--ink-muted)]">
               <span>
                 {replyPiiCount > 0
@@ -461,6 +577,16 @@ export function ReplyLoopModal({
             )}
 
             <div className="flex flex-wrap justify-end gap-3">
+              {clientRelay?.rid && clientRelay?.rk && modalMode === "diff" && (
+                <button
+                  type="button"
+                  disabled={relayChecking || loading}
+                  onClick={() => void handleCheckClientReply(false)}
+                  className="min-h-[44px] rounded-full border border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink-navy)] hover:border-[var(--ink-blue)] disabled:opacity-40"
+                >
+                  {relayChecking ? "Checking..." : "Check Client Reply"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleResetAndClose}

@@ -56,6 +56,9 @@ export const I18N_DICT = {
     dictate: "Dictate",
     listening: "Listening...",
     voiceUnsupportedTitle: "Voice input not supported in this browser",
+    uploadVoiceNote: "Upload Voice Note",
+    transcribingAudio: "Transcribing audio...",
+    tour60s: "60s Tour",
     auditScope: "Audit Scope",
     reAuditScope: "Re-Audit Scope",
     auditing: "Auditing...",
@@ -87,6 +90,11 @@ export const I18N_DICT = {
     rSendWhatsApp: "Send via WhatsApp",
     rReturnToWorkspace: "Return Answers to Workspace",
     rManualCopyTitle: "Copy Your Reply Code",
+    rSendEncrypted: "Send Encrypted Answers",
+    rSendingEncrypted: "Encrypting & sending...",
+    rEncryptedSent: "Answers encrypted & sent to your freelancer's workspace",
+    rRelayFallbackNotice:
+      "Direct relay unavailable right now — use Copy reply code, WhatsApp, or Return Answers to Workspace below.",
   },
   hi: {
     appTitle: "BriefReady v3.0",
@@ -141,6 +149,9 @@ export const I18N_DICT = {
     dictate: "Bolein",
     listening: "Sun raha hai...",
     voiceUnsupportedTitle: "Is browser mein voice input support nahi hai",
+    uploadVoiceNote: "Voice Note Laayein",
+    transcribingAudio: "Audio padha ja raha hai...",
+    tour60s: "60s Tour",
     auditScope: "Scope Audit Karein",
     reAuditScope: "Dobara Audit Karein",
     auditing: "Audit ho raha hai...",
@@ -172,6 +183,11 @@ export const I18N_DICT = {
     rSendWhatsApp: "WhatsApp par bhejein",
     rReturnToWorkspace: "Jawab Workspace mein bhejein",
     rManualCopyTitle: "Apna Reply Code Copy Karein",
+    rSendEncrypted: "Encrypted Jawab Bhejein",
+    rSendingEncrypted: "Encrypt karke bhej rahe hain...",
+    rEncryptedSent: "Jawab encrypt hokar aapke freelancer ke workspace par bhej diye gaye",
+    rRelayFallbackNotice:
+      "Direct relay abhi uplabdh nahi hai — neeche Reply code copy karein, WhatsApp par bhejein, ya Workspace par wapas jaayein.",
   },
 } as const satisfies Record<Locale, Record<string, string>>;
 

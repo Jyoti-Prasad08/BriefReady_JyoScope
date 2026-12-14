@@ -129,6 +129,14 @@ export function HeroSection({
                 <span>Watch the 60-second demo</span>
               </button>
 
+              <Link
+                href="/workspace?tour=1"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 text-xs font-semibold text-[var(--ink-blue)] underline-offset-4 hover:underline"
+              >
+                <span>60s Interactive Tour</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+
               {stickmanSlot}
             </div>
 

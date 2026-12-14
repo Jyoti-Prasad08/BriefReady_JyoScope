@@ -68,10 +68,34 @@ export const SAMPLE_PRESETS: readonly SamplePreset[] = [
 
 const MAX_INPUT_CHARS = 8000;
 const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/png",
   "image/jpeg",
   "image/webp",
+]);
+const ALLOWED_AUDIO_EXTENSIONS = new Set([
+  ".ogg",
+  ".opus",
+  ".m4a",
+  ".mp3",
+  ".wav",
+  ".webm",
+]);
+const ALLOWED_AUDIO_MIME_TYPES = new Set([
+  "audio/ogg",
+  "application/ogg",
+  "audio/opus",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/wave",
+  "audio/x-wav",
+  "audio/webm",
+  "video/webm",
 ]);
 
 interface SpeechRecognitionAlternativeLike {
@@ -147,6 +171,7 @@ export function InputComposer({
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const screenshotInputRef = useRef<HTMLInputElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const rawTextRef = useRef(rawText);
   rawTextRef.current = rawText;
@@ -158,6 +183,7 @@ export function InputComposer({
   const [speechLang, setSpeechLang] = useState<"en-IN" | "hi-IN">("en-IN");
   const [isListening, setIsListening] = useState(false);
   const [isTranscribingImage, setIsTranscribingImage] = useState(false);
+  const [isTranscribingAudio, setIsTranscribingAudio] = useState(false);
   const [ocrNotice, setOcrNotice] = useState<{
     kind: "success" | "warning";
     message: string;
@@ -345,6 +371,100 @@ export function InputComposer({
     }
   };
 
+  const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    const dotIdx = file.name.lastIndexOf(".");
+    const ext = dotIdx === -1 ? "" : file.name.slice(dotIdx).toLowerCase();
+    const baseMime = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
+
+    if (
+      (ext && !ALLOWED_AUDIO_EXTENSIONS.has(ext)) ||
+      (baseMime && !ALLOWED_AUDIO_MIME_TYPES.has(baseMime)) ||
+      (!ext && !baseMime)
+    ) {
+      setOcrNotice({
+        kind: "warning",
+        message:
+          "Unsupported audio format. Please upload a WhatsApp voice note (.ogg, .opus, .m4a, .mp3, .wav, .webm).",
+      });
+      return;
+    }
+
+    if (file.size === 0) {
+      setOcrNotice({
+        kind: "warning",
+        message: "Selected voice note file is empty.",
+      });
+      return;
+    }
+
+    if (file.size > MAX_AUDIO_BYTES) {
+      setOcrNotice({
+        kind: "warning",
+        message:
+          "Voice note exceeds the 4 MB size limit. Please trim it, paste text, or use live mic dictation.",
+      });
+      return;
+    }
+
+    if (simulateOutage) {
+      setOcrNotice({
+        kind: "warning",
+        message:
+          "Offline/Outage mode is active — voice note transcription is unavailable. Please paste text or use live mic dictation.",
+      });
+      return;
+    }
+
+    setIsTranscribingAudio(true);
+    setOcrNotice(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await fetch("/api/intake-audio", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await response.json()) as {
+        ok?: boolean;
+        text?: string;
+        error?: string;
+      };
+      if (response.ok && json.ok && typeof json.text === "string") {
+        const transcript = json.text.trim();
+        const current = rawTextRef.current;
+        const next = current.trim()
+          ? `${current.replace(/\s+$/, "")}\n${transcript}`
+          : transcript;
+        onChangeRawText(next.slice(0, MAX_INPUT_CHARS));
+        setSpeakerOverrides({});
+        setOcrNotice({
+          kind: "success",
+          message:
+            "Transcribed from voice note — review before auditing (PII shield + firewall still apply).",
+        });
+      } else {
+        setOcrNotice({
+          kind: "warning",
+          message:
+            json.error ??
+            "Voice note transcription unavailable. Please paste text or use live mic dictation.",
+        });
+      }
+    } catch {
+      setOcrNotice({
+        kind: "warning",
+        message:
+          "Could not transcribe voice note. Please paste text or use live mic dictation instead.",
+      });
+    } finally {
+      setIsTranscribingAudio(false);
+    }
+  };
+
   const piiSummary = useMemo(() => {
     if (!rawText) return { total: 0, breakdown: "" };
     const masked = maskWithOffsetMap(rawText);
@@ -480,7 +600,7 @@ export function InputComposer({
           <button
             type="button"
             disabled={!speechSupported || isListening}
-            aria-label="Dictation language"
+            aria-label={`Dictation language: ${speechLang}`}
             title={
               speechSupported
                 ? "Toggle voice dictation language (en-IN / hi-IN)"
@@ -494,6 +614,26 @@ export function InputComposer({
             {speechLang}
           </button>
         </div>
+
+        <input
+          ref={audioInputRef}
+          type="file"
+          accept=".ogg,.opus,.m4a,.mp3,.wav,.webm,audio/ogg,audio/opus,audio/mp4,audio/mpeg,audio/wav,audio/webm"
+          onChange={handleAudioUpload}
+          className="hidden"
+          aria-label="Upload WhatsApp voice note audio file"
+        />
+        <button
+          type="button"
+          disabled={isTranscribingAudio}
+          onClick={() => audioInputRef.current?.click()}
+          title="Upload WhatsApp voice note (.ogg, .opus, .m4a, .mp3, .wav, .webm · max 4 MB)"
+          className="min-h-[44px] rounded-xl border border-dashed border-[var(--glass-border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-navy)] transition-colors hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue)] disabled:opacity-60"
+        >
+          {isTranscribingAudio
+            ? t(locale, "transcribingAudio")
+            : t(locale, "uploadVoiceNote")}
+        </button>
 
         <input
           ref={screenshotInputRef}
@@ -514,6 +654,12 @@ export function InputComposer({
             : t(locale, "importScreenshot")}
         </button>
       </div>
+
+      {simulateOutage && (
+        <p className="mt-2 text-[11px] font-medium text-[var(--status-unclear-fg)]">
+          Offline/Outage mode active: voice-note upload &amp; screenshot OCR are paused — paste text, import WhatsApp .txt, or use live mic dictation.
+        </p>
+      )}
 
       {ocrNotice && (
         <div
@@ -633,6 +779,7 @@ export function InputComposer({
             type="button"
             role="switch"
             aria-checked={simulateOutage}
+            data-tour="outage-fallback"
             onClick={() => onToggleOutage(!simulateOutage)}
             className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-xs font-medium ${
               simulateOutage

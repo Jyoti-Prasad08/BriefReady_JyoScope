@@ -27,7 +27,7 @@ const VALID_E2E_FAULTS = new Set<E2EGeminiFault>([
 
 export async function POST(request: Request): Promise<NextResponse> {
   const ip = extractClientIp(request);
-  const rate = checkIpRateLimit(ip);
+  const rate = await checkIpRateLimit(ip);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Too many requests. Please wait before trying again." },

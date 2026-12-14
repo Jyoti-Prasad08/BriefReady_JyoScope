@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "synthetic",
-  "note": "All 20 cases below were written for BriefReady and do not copy any external repository example. Text, businesses, dates, and prices are fictional.",
+  "note": "All 32 cases below were written for BriefReady and do not copy any external repository example. Text, businesses, dates, and prices are fictional.",
   "cases": [
     {
       "id": "syn01-hinglish-post-negation-payment",
